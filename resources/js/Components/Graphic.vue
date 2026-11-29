@@ -1,14 +1,36 @@
 <script setup>
-import { computed } from "vue";
+import { computed, watch } from "vue";
+import { trackBibleView } from "../lib/bibleTracking";
 import { fitsText } from "../lib/graphics";
 const props = defineProps({ snapshot: Object });
 const s = computed(() => props.snapshot);
+watch(
+    () =>
+        JSON.stringify([
+            s.value.kind,
+            s.value.body,
+            s.value.reference,
+            s.value.fums_token,
+        ]),
+    () => {
+        if (s.value.kind === "bible") trackBibleView(s.value.fums_token);
+    },
+    { immediate: true },
+);
 const partial = computed(() => ["left", "right"].includes(s.value.layout));
 const fontSize = computed(() =>
     fitsText(
         s.value.body,
         partial.value ? 730 : 1600,
-        s.value.layout === "quarter" ? 160 : partial.value ? 690 : 660,
+        s.value.layout === "quarter"
+            ? s.value.kind === "bible"
+                ? 105
+                : 160
+            : partial.value
+              ? s.value.kind === "bible"
+                  ? 600
+                  : 690
+              : 660,
         s.value.font_size || 86,
     ),
 );
@@ -60,6 +82,15 @@ const fontSize = computed(() =>
                 </div>
             </div>
             <div class="card-accent"></div>
+            <div
+                v-if="s.kind === 'bible' && s.copyright"
+                class="bible-copyright"
+                :style="{
+                    fontSize: `${fitsText(s.copyright, partial ? 780 : 1740, s.layout === 'quarter' ? 36 : 110, 16, 12)}px`,
+                }"
+            >
+                {{ s.copyright }}
+            </div>
         </div>
     </div>
 </template>

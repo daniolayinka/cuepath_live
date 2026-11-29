@@ -2,6 +2,11 @@
 
 return [
 
+    'bible' => [
+        'base_url' => env('API_BIBLE_REST', 'https://rest.api.bible'),
+        'key' => env('API_BIBLE_KEY'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

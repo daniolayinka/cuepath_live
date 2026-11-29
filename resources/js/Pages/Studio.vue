@@ -31,6 +31,7 @@ import {
 import GraphicStage from "../Components/GraphicStage.vue";
 import GroupEntries from "../Components/GroupEntries.vue";
 import SongSlides from "../Components/SongSlides.vue";
+import BibleWorkspace from "../Components/BibleWorkspace.vue";
 import {
     blankItem,
     copy,
@@ -97,6 +98,12 @@ const tabs = [
         icon: Music2,
         description: "Lyrics, verses & choruses",
     },
+    {
+        key: "bible",
+        label: "Bible",
+        icon: BookOpen,
+        description: "Scripture · read-only translations",
+    },
 ];
 const activeTab = computed(() => tabs.find((t) => t.key === kind.value));
 const grouped = computed(
@@ -115,7 +122,14 @@ const filtered = computed(() =>
                 .includes(query.value.toLowerCase()),
     ),
 );
-const dirty = computed(() => JSON.stringify(draft.value) !== baseline.value);
+const bibleWorkspace = ref(null),
+    biblePreview = ref(null),
+    bibleReady = ref(false);
+const dirty = computed(
+    () =>
+        kind.value !== "bible" &&
+        JSON.stringify(draft.value) !== baseline.value,
+);
 const snapshot = computed(() => {
     const s = snapshotFor(
         draft.value,
@@ -127,24 +141,26 @@ const snapshot = computed(() => {
     return s;
 });
 const preview = computed(() =>
-    grouped.value && !entries.value.length
-        ? null
-        : {
-              ...snapshot.value,
-              ...(snapshot.value.kind === "lower_third"
-                  ? {
-                        name: snapshot.value.name || "Speaker name",
-                        subtitle: snapshot.value.subtitle || "",
-                    }
-                  : {
-                        body:
-                            snapshot.value.body ||
-                            (kind.value === "song"
-                                ? "Your selected lyrics appear here."
-                                : "Your words belong here."),
-                        reference: snapshot.value.reference || "",
-                    }),
-          },
+    kind.value === "bible"
+        ? biblePreview.value
+        : grouped.value && !entries.value.length
+          ? null
+          : {
+                ...snapshot.value,
+                ...(snapshot.value.kind === "lower_third"
+                    ? {
+                          name: snapshot.value.name || "Speaker name",
+                          subtitle: snapshot.value.subtitle || "",
+                      }
+                    : {
+                          body:
+                              snapshot.value.body ||
+                              (kind.value === "song"
+                                  ? "Your selected lyrics appear here."
+                                  : "Your words belong here."),
+                          reference: snapshot.value.reference || "",
+                      }),
+            },
 );
 const liveKind = computed(
     () =>
@@ -380,7 +396,10 @@ async function remove() {
 }
 async function publish() {
     await run(async () => {
-        const next = await api("/studio/live", "POST", payload());
+        const next =
+            kind.value === "bible"
+                ? await bibleWorkspace.value.publish()
+                : await api("/studio/live", "POST", payload());
         if (next.revision >= (live.value?.revision || 0)) live.value = next;
     }, "Sent to Live.");
 }
@@ -531,7 +550,16 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
             </div>
         </div>
         <section class="workspace">
-            <aside class="library panel">
+            <BibleWorkspace
+                v-if="kind === 'bible'"
+                ref="bibleWorkspace"
+                :branding="branding"
+                :logos="logos"
+                :busy="busy"
+                @preview="biblePreview = $event"
+                @ready="bibleReady = $event"
+            />
+            <aside v-else class="library panel">
                 <div class="panel-heading">
                     <div>
                         <p class="eyebrow">YOUR LIBRARY</p>
@@ -598,7 +626,7 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                     reuse.
                 </div>
             </aside>
-            <section class="editor panel">
+            <section v-if="kind !== 'bible'" class="editor panel">
                 <div class="panel-heading">
                     <div>
                         <p class="eyebrow">PREPARE</p>
@@ -868,7 +896,11 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                         <span>Ready for the screen?</span
                         ><button
                             class="primary"
-                            :disabled="busy || (grouped && !entries.length)"
+                            :disabled="
+                                busy ||
+                                (grouped && !entries.length) ||
+                                (kind === 'bible' && !bibleReady)
+                            "
                             @click="publish"
                         >
                             Send to Live <ArrowRight :size="18" />

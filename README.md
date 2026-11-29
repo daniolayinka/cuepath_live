@@ -38,7 +38,9 @@ Lower-third groups have a saved list of names and titles with a shared design, u
 
 Songs use one lyrics box. A blank line starts a new slide; single line breaks stay within the slide. The first slide contains the song title and optional author/artist. Lyric slides show lyrics without repeating the title or artist. Click a slide to prepare it, then Send to Live. Song designs support fullscreen and lower quarter. Lyrics are entered by the operator; no external song catalogue is bundled.
 
-The Bible tab is planned and is not part of this release. No Bible API credentials or licensed translation texts are bundled.
+The Bible tab reads NIV, NKJV and NLT through API.Bible. Configure `API_BIBLE_REST=https://rest.api.bible` and `API_BIBLE_KEY` on the server, then refresh Laravel's configuration cache. No credentials or translation texts are bundled. Your API account must enable the requested translations.
+
+Choose a translation, book and chapter, then click a verse to prepare it. Shift-click selects a range; Ctrl/Cmd-click adds or removes individual verses. Long selections split into slides at verse boundaries. Choose a slide, check Preview and Send to Live. Scripture is read-only and is validated against the source again when published. Designs support fullscreen, left half, right half and lower quarter. Translation notices remain visible, provider view tracking runs when scripture is displayed, and API responses are cached for 12 hours to reduce requests.
 
 Branding defaults apply to new items. Editing or deleting a saved item never changes its already-published snapshot. Only one item can be live at a time. Reduced motion makes changes instant.
 

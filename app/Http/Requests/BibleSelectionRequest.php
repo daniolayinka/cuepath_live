@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class BibleSelectionRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'translation' => ['required', Rule::in(['NIV', 'NKJV', 'NLT'])],
+            'book' => ['required', 'regex:/^[A-Z0-9]{3}$/'],
+            'chapter' => ['required', 'regex:/^[A-Z0-9]{3}\.\d{1,3}$/'],
+            'verses' => ['required', 'array', 'min:1', 'max:200'],
+            'verses.*' => ['required', 'integer', 'between:1,200', 'distinct'],
+            'slide_index' => ['sometimes', 'integer', 'between:0,199'],
+            'body' => ['prohibited'], 'reference' => ['prohibited'], 'text' => ['prohibited'],
+            'config' => ['required', 'array:layout,background,foreground,accent,logo_id,font_size'],
+            'config.layout' => ['required', Rule::in(['full', 'left', 'right', 'quarter'])],
+            'config.background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'config.foreground' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'config.accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'config.logo_id' => ['nullable', 'integer', 'exists:logo_assets,id'],
+            'config.font_size' => ['required', 'integer', 'between:30,110'],
+        ];
+    }
+}

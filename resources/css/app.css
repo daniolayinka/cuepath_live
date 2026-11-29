@@ -1382,6 +1382,30 @@ small {
 .kind-song .card-body {
     font-weight: 600;
 }
+.bible-copyright {
+    position: absolute;
+    bottom: 20px;
+    left: 90px;
+    right: 90px;
+    font-size: 16px;
+    line-height: 1.3;
+    text-align: center;
+    color: var(--fg);
+    opacity: 0.8;
+}
+.kind-bible .card-accent {
+    display: none;
+}
+.kind-bible.layout-quarter .text-card {
+    padding-bottom: 65px;
+}
+.kind-bible.layout-quarter .card-content {
+    gap: 10px;
+}
+.kind-bible.layout-quarter .bible-copyright {
+    bottom: 10px;
+    font-size: 14px;
+}
 .graphic-fade-enter-active,
 .graphic-fade-leave-active {
     transition: opacity var(--fade, 300ms) ease;
