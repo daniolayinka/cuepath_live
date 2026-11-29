@@ -2,7 +2,6 @@
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import {
-    Radio,
     Type,
     Quote,
     Music2,
@@ -236,6 +235,7 @@ async function run(action, message) {
     if (busy.value) return;
     busy.value = true;
     error.value = "";
+    notice.value = "";
     try {
         await action();
         if (message) notice.value = message;
@@ -444,6 +444,7 @@ async function savePreferences() {
     }, "Branding saved. New items will use these defaults.");
 }
 async function copyLink() {
+    notice.value = "";
     try {
         if (navigator.clipboard) {
             await navigator.clipboard.writeText(outputUrl.value);
@@ -479,6 +480,33 @@ function beforeLeave(e) {
         e.returnValue = "";
     }
 }
+let noticeTimer, errorTimer;
+watch(
+    notice,
+    (value) => {
+        clearTimeout(noticeTimer);
+        if (value)
+            noticeTimer = setTimeout(() => {
+                notice.value = "";
+            }, 4000);
+    },
+    { flush: "sync" },
+);
+watch(
+    error,
+    (value) => {
+        clearTimeout(errorTimer);
+        if (value)
+            errorTimer = setTimeout(() => {
+                error.value = "";
+            }, 8000);
+    },
+    { flush: "sync" },
+);
+onUnmounted(() => {
+    clearTimeout(noticeTimer);
+    clearTimeout(errorTimer);
+});
 onMounted(() => window.addEventListener("beforeunload", beforeLeave));
 onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
 </script>
@@ -486,10 +514,13 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
     <main class="studio-app">
         <Head title="Control room" />
         <header class="topbar">
-            <a href="/" class="wordbrand"
-                ><span class="brand-symbol"><Radio :size="22" /></span
-                ><span>{{ branding.name }} <b>Graphics</b></span></a
-            >
+            <a href="/" class="wordbrand" aria-label="NewTribes Assembly home">
+                <img
+                    class="studio-logo"
+                    :src="'/newtribes-logo.png'"
+                    alt="NewTribes Assembly"
+                />
+            </a>
             <nav aria-label="Content sections">
                 <button
                     v-for="tab in tabs"
@@ -501,6 +532,15 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                 </button>
             </nav>
             <div class="top-actions">
+                <button
+                    class="secondary obs-link-button"
+                    aria-label="OBS output link"
+                    @click="modal = 'output'"
+                >
+                    <Link2 :size="17" />
+                    <span class="obs-link-label">OBS output link</span>
+                    <ArrowUpRight :size="16" />
+                </button>
                 <button
                     class="icon-button"
                     title="Branding and transitions"
@@ -521,18 +561,6 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                 </button>
             </div>
         </header>
-        <section class="workspace-heading">
-            <div>
-                <p class="eyebrow">YOUR CONTROL ROOM</p>
-                <h1>Prepare the next moment<span>.</span></h1>
-                <p class="muted">
-                    Everything starts in Preview. You decide when it goes live.
-                </p>
-            </div>
-            <button class="secondary obs-link-button" @click="modal = 'output'">
-                <Link2 :size="17" /> OBS output link <ArrowUpRight :size="16" />
-            </button>
-        </section>
         <div class="notification-region">
             <div v-if="error" class="banner error" role="alert">
                 <span>{{ error }}</span><button
@@ -955,6 +983,16 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                 </footer>
             </section>
         </section>
+        <footer class="workspace-heading workspace-footer">
+            <div>
+                <p class="eyebrow">YOUR CONTROL ROOM</p>
+                <h1>Prepare the next moment<span>.</span></h1>
+                <p class="muted">
+                    Everything starts in Preview. You decide when it goes live.
+                </p>
+            </div>
+        </footer>
+
         <input
             type="file"
             ref="fileInput"

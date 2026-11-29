@@ -30,6 +30,16 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
                     name: "John",
                     chapters: [{ id: "JHN.3", number: 3 }],
                 },
+                {
+                    id: "1PE",
+                    name: "1 Peter",
+                    chapters: [{ id: "1PE.1", number: 1 }],
+                },
+                {
+                    id: "2PE",
+                    name: "2 Peter",
+                    chapters: [{ id: "2PE.1", number: 1 }],
+                },
             ];
         else if (url.pathname.endsWith("/chapter"))
             data = {
@@ -87,12 +97,42 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         .getByRole("button", { name: "Bible", exact: true })
         .click();
     await page.getByLabel("Bible translation").selectOption("NIV");
-    await page.getByLabel("Find Bible book").fill("John");
+    const bookPicker = page.getByRole("combobox", {
+        name: "Bible book",
+        exact: true,
+    });
+    await expect(page.getByLabel("Find Bible book")).toHaveCount(0);
+    await bookPicker.fill("peter");
     await expect(
-        page.getByLabel("Bible book", { exact: true }).locator("option"),
+        page.getByRole("listbox", { name: "Bible books" }).getByRole("option"),
     ).toHaveCount(2);
-    await page.getByLabel("Bible book", { exact: true }).selectOption("JHN");
-    await page.getByLabel("Bible chapter").selectOption("JHN.3");
+    await expect(
+        page.getByRole("option", { name: "1 Peter", exact: true }),
+    ).toBeVisible();
+    expect(
+        await page
+            .getByRole("listbox", { name: "Bible books" })
+            .evaluate((el) => el.getBoundingClientRect().height),
+    ).toBe(220);
+    await bookPicker.press("ArrowDown");
+    await bookPicker.press("Enter");
+    await expect(bookPicker).toHaveValue("2 Peter");
+    await expect(
+        page.getByRole("listbox", { name: "Bible books" }),
+    ).toHaveCount(0);
+    await bookPicker.fill("no matching book");
+    await expect(page.getByText("No matching results.")).toBeVisible();
+    await bookPicker.press("Escape");
+    await expect(bookPicker).toHaveValue("2 Peter");
+    await bookPicker.fill("John");
+    await page.getByRole("option", { name: "John", exact: true }).click();
+    await page
+        .getByRole("combobox", { name: "Bible chapter", exact: true })
+        .fill("3");
+    await page
+        .getByRole("listbox", { name: "Bible chapters" })
+        .getByRole("option", { name: "3", exact: true })
+        .click();
     const send = page.getByRole("button", {
         name: "Send to Live",
         exact: true,
@@ -157,8 +197,15 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
     await page.getByLabel("Bible translation").selectOption("NLT");
     await expect(page.locator(".bible-verses button")).toHaveCount(0);
     await expect(send).toBeDisabled();
-    await page.getByLabel("Bible book", { exact: true }).selectOption("JHN");
-    await page.getByLabel("Bible chapter").selectOption("JHN.3");
+    await bookPicker.fill("John");
+    await page.getByRole("option", { name: "John", exact: true }).click();
+    await page
+        .getByRole("combobox", { name: "Bible chapter", exact: true })
+        .fill("3");
+    await page
+        .getByRole("listbox", { name: "Bible chapters" })
+        .getByRole("option", { name: "3", exact: true })
+        .click();
     await page.getByRole("button", { name: "Verse 8", exact: true }).click();
     await expect(
         page.locator(".monitor:not(.live-monitor) .card-reference").last(),

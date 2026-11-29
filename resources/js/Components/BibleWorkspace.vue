@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
-import { BookOpen, Search, RefreshCw } from "lucide-vue-next";
+import { BookOpen, RefreshCw } from "lucide-vue-next";
+import SearchPicker from "./SearchPicker.vue";
 import { api } from "../lib/api";
 import { trackBibleView } from "../lib/bibleTracking";
 const props = defineProps({ branding: Object, logos: Array, busy: Boolean });
@@ -12,8 +13,7 @@ const versions = ref([]),
     chapter = ref("");
 const passage = ref(null),
     selected = ref([]),
-    anchor = ref(null),
-    query = ref("");
+    anchor = ref(null);
 const error = ref(""),
     loading = ref(false),
     previewLoading = ref(false),
@@ -28,13 +28,14 @@ const config = ref({
     logo_id: props.branding.logo_id || null,
     font_size: 86,
 });
-const filteredBooks = computed(() =>
-    books.value.filter((b) =>
-        b.name.toLowerCase().includes(query.value.toLowerCase()),
-    ),
-);
 const chapters = computed(
     () => books.value.find((b) => b.id === book.value)?.chapters || [],
+);
+const chapterOptions = computed(() =>
+    chapters.value.map((chapter) => ({
+        id: chapter.id,
+        name: String(chapter.number),
+    })),
 );
 const ready = computed(
     () =>
@@ -107,11 +108,16 @@ async function loadBooks() {
         if (generation === navigationGeneration) loading.value = false;
     }
 }
-function chooseBook() {
+function chooseBook(value) {
+    book.value = value;
     chapter.value = "";
     resetPassage();
     navigationGeneration++;
     loading.value = false;
+}
+function chooseChapter(value) {
+    chapter.value = value;
+    loadChapter();
 }
 async function loadChapter() {
     const value = chapter.value;
@@ -247,43 +253,28 @@ onUnmounted(() => {
                         <RefreshCw :size="14" /> Retry Bible connection
                     </button>
                 </div>
-                <label
-                    >Find a book
-                    <div class="search-box">
-                        <Search :size="16" /><input
-                            v-model="query"
-                            aria-label="Find Bible book"
-                            placeholder="e.g. John"
-                        /></div
-                ></label>
-                <label
-                    >Book<select
-                        v-model="book"
-                        aria-label="Bible book"
-                        @change="chooseBook"
-                    >
-                        <option value="">Choose a book</option>
-                        <option
-                            v-for="b in filteredBooks"
-                            :key="b.id"
-                            :value="b.id"
-                        >
-                            {{ b.name }}
-                        </option>
-                    </select></label
-                >
-                <label
-                    >Chapter<select
-                        v-model="chapter"
-                        aria-label="Bible chapter"
-                        @change="loadChapter"
-                    >
-                        <option value="">Choose a chapter</option>
-                        <option v-for="c in chapters" :key="c.id" :value="c.id">
-                            {{ c.number }}
-                        </option>
-                    </select></label
-                >
+                <SearchPicker
+                    id="bible-book"
+                    label="Book"
+                    aria-label="Bible book"
+                    results-label="Bible books"
+                    placeholder="Search books…"
+                    :options="books"
+                    :model-value="book"
+                    :disabled="busy || !books.length"
+                    @update:model-value="chooseBook"
+                />
+                <SearchPicker
+                    id="bible-chapter"
+                    label="Chapter"
+                    aria-label="Bible chapter"
+                    results-label="Bible chapters"
+                    placeholder="Search chapters…"
+                    :options="chapterOptions"
+                    :model-value="chapter"
+                    :disabled="busy || !chapters.length"
+                    @update:model-value="chooseChapter"
+                />
             </fieldset>
             <p class="bible-attribution">
                 Scripture supplied by
@@ -438,6 +429,9 @@ onUnmounted(() => {
     </div>
 </template>
 <style scoped>
+.bible-library {
+    overflow: visible;
+}
 .bible-workspace {
     display: contents;
 }
@@ -469,9 +463,6 @@ onUnmounted(() => {
     font-size: 12px;
     font-weight: 400;
     color: #253143;
-}
-.bible-library .search-box {
-    margin: 7px 0 0;
 }
 .bible-attribution {
     font-size: 11px;

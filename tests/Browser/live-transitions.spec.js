@@ -135,6 +135,32 @@ test("publishing keeps controls still, holds the previous graphic during a fade,
     ).toBe(true);
     expect(await output.evaluate(() => window.graphicMutations)).toBe(0);
     await expect(output.locator(".graphic").last()).toHaveCSS("opacity", "1");
+    const layout = await page.evaluate(() => ({
+        navigationBottom: document
+            .querySelector(".topbar")
+            .getBoundingClientRect().bottom,
+        controlsTop: document
+            .querySelector(".workspace")
+            .getBoundingClientRect().top,
+        controlsBottom: document
+            .querySelector(".workspace")
+            .getBoundingClientRect().bottom,
+        footerTop: document
+            .querySelector(".workspace-footer")
+            .getBoundingClientRect().top,
+    }));
+    expect(layout.controlsTop - layout.navigationBottom).toBeLessThanOrEqual(
+        24,
+    );
+    expect(layout.footerTop).toBeGreaterThanOrEqual(layout.controlsBottom);
+    await expect(
+        page.locator('.notification-region [role="status"]'),
+    ).toHaveCount(0, { timeout: 6000 });
+    expect(
+        await page
+            .locator(".workspace")
+            .evaluate((element) => element.getBoundingClientRect().top),
+    ).toBe(layout.controlsTop);
     await page.getByRole("button", { name: "Clear Live", exact: true }).click();
     await expect(output.locator(".graphic")).toHaveCount(0);
     await expect(output.locator("body")).toHaveCSS(

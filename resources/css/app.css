@@ -118,7 +118,7 @@ small {
     color: #d0b97b;
 }
 .topbar {
-    height: 80px;
+    height: 56px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -126,6 +126,12 @@ small {
     border-bottom: 1px solid #e2e2db;
     background: #fcfcfa;
     gap: 20px;
+}
+.topbar .studio-logo {
+    display: block;
+    height: 44px;
+    width: auto;
+    object-fit: contain;
 }
 .topbar nav {
     display: flex;
@@ -137,7 +143,7 @@ small {
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 12px 20px;
+    padding: 8px 16px;
     border-radius: 7px;
     color: #7a817e;
     font-size: 12px;
@@ -227,7 +233,7 @@ small {
     display: grid;
     grid-template-columns: 232px 320px minmax(400px, 1fr);
     gap: 18px;
-    padding: 0 36px 24px;
+    padding: 20px 36px 12px;
     align-items: start;
     max-width: 1860px;
     margin: 0 auto;
@@ -241,8 +247,8 @@ small {
 }
 .library,
 .editor {
-    height: calc(100vh - 222px);
-    min-height: 620px;
+    height: calc(100vh - 100px);
+    min-height: 560px;
     max-height: 960px;
     display: flex;
     flex-direction: column;
@@ -973,7 +979,33 @@ small {
     top: 70%;
 }
 .notification-region {
-    min-height: 64px;
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    width: min(420px, calc(100vw - 32px));
+    z-index: 120;
+    pointer-events: none;
+}
+.notification-region .banner {
+    margin: 0 0 10px;
+    box-shadow: 0 8px 28px #1722391a;
+    pointer-events: auto;
+}
+.workspace-footer {
+    max-width: 1860px;
+    margin: 0 auto;
+    padding-top: 12px;
+    padding-bottom: 22px;
+    opacity: 0.8;
+}
+.workspace-heading.workspace-footer h1 {
+    font-size: 18px;
+}
+.workspace-footer .eyebrow {
+    font-size: 8px;
+}
+.workspace-footer .muted {
+    font-size: 11px;
 }
 .banner {
     margin: 0 36px 15px;
@@ -1455,7 +1487,7 @@ small {
     .workspace {
         grid-template-columns: 190px 280px minmax(340px, 1fr);
         gap: 12px;
-        padding: 0 20px 20px;
+        padding: 20px 20px 12px;
     }
     .workspace-heading {
         padding-left: 20px;
@@ -1524,28 +1556,41 @@ small {
 @media (max-width: 620px) {
     .topbar {
         height: auto;
-        min-height: 70px;
-        padding: 15px;
+        min-height: 56px;
+        padding: 8px 15px;
         flex-wrap: wrap;
     }
     .topbar nav {
         order: 3;
         width: 100%;
         justify-content: space-between;
-        margin-top: 10px;
+        margin-top: 4px;
     }
     .topbar nav button {
         font-size: 11px;
+        padding: 8px;
     }
     .workspace-heading {
         display: block;
         padding: 20px 15px;
     }
-    .obs-link-button {
-        margin-top: 17px;
+    .topbar .obs-link-button {
+        padding: 8px;
+    }
+    .topbar .obs-link-label,
+    .topbar .obs-link-button > svg:last-child {
+        display: none;
+    }
+    .notification-region {
+        top: auto;
+        bottom: 18px;
+        right: 16px;
+    }
+    .workspace-footer {
+        padding-top: 10px;
     }
     .workspace {
-        padding: 0 15px 20px;
+        padding: 16px 15px 12px;
         grid-template-columns: 1fr;
     }
     .library {
