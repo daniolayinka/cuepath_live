@@ -1,0 +1,337 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Events\LiveStateChanged;
+use App\Models\GraphicItem;
+use App\Models\StudioState;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia;
+use Tests\TestCase;
+
+class StudioWorkflowTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
+        Event::fake([LiveStateChanged::class]);
+    }
+
+    private function owner(): StudioState
+    {
+        $this->actingAs(User::factory()->create());
+
+        return StudioState::factory()->create();
+    }
+
+    private function graphic(): array
+    {
+        return GraphicItem::factory()->make()->only('kind', 'title', 'config', 'sections');
+    }
+
+    public function test_seeding_keeps_first_owner_registration_available(): void
+    {
+        $this->seed();
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('studio_states', 0);
+        $this->get('/login')->assertInertia(fn (AssertableInertia $page) => $page->component('Auth')->where('setup', true)->etc());
+    }
+
+    public function test_blank_lines_build_song_slides_and_only_the_title_slide_shows_artist(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $body['kind'] = 'song';
+        $body['title'] = 'A song of hope';
+        $body['artist'] = 'Studio Choir';
+        $body['config']['layout'] = 'quarter';
+        $body['lyrics'] = "First line\r\nSecond line\r\n \t\r\n\r\nNext verse\r\nLast line";
+        $id = $this->postJson('/studio/items', $body)->assertCreated()->assertJsonCount(2, 'sections')->assertJsonPath('sections.0.text', "First line\nSecond line")->assertJsonPath('sections.1.text', "Next verse\nLast line")->json('id');
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.body', 'A song of hope')->assertJsonPath('snapshot.reference', 'Studio Choir');
+        $published = $state->fresh()->snapshot;
+        $body['artist'] = 'Another Artist';
+        $this->putJson('/studio/items/'.$id, $body)->assertOk();
+        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->postJson('/studio/live', [...$body, 'section_index' => 1])->assertOk()->assertJsonPath('snapshot.body', "First line\nSecond line")->assertJsonPath('snapshot.reference', '');
+        $this->postJson('/studio/live', [...$body, 'section_index' => 2])->assertOk()->assertJsonPath('snapshot.body', "Next verse\nLast line")->assertJsonPath('snapshot.reference', '');
+        $this->assertDatabaseHas('graphic_items', ['id' => $id, 'artist' => 'Another Artist']);
+    }
+
+    public function test_song_slide_validation_does_not_replace_live(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $body['kind'] = 'song';
+        $body['config']['layout'] = 'full';
+        $body['lyrics'] = '';
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.body', $body['title'])->assertJsonPath('snapshot.reference', '');
+        $published = $state->fresh()->snapshot;
+        $this->postJson('/studio/live', [...$body, 'section_index' => 1])->assertUnprocessable();
+        $this->postJson('/studio/live', [...$body, 'section_index' => 101])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'lyrics' => ['invalid']])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'artist' => str_repeat('x', 151)])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'lyrics' => str_repeat('x', 1201)])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'lyrics' => implode("\n\n", array_fill(0, 101, 'A slide'))])->assertUnprocessable();
+        $body['lyrics'] = implode("\n\n", array_fill(0, 100, 'A slide'));
+        $this->postJson('/studio/live', [...$body, 'section_index' => 100])->assertOk()->assertJsonPath('snapshot.body', 'A slide');
+        $this->assertSame('song', $state->fresh()->snapshot['kind']);
+    }
+
+    public function test_existing_song_text_and_design_survive_the_lyrics_upgrade(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $body['kind'] = 'song';
+        $body['config']['layout'] = 'full';
+        $body['sections'] = [['label' => 'Verse 1', 'text' => "First line\nSecond line\n\nNext verse"], ['label' => 'Chorus', 'text' => 'A chorus']];
+        $legacy = GraphicItem::create($body);
+        $original = $legacy->only('id', 'title', 'config', 'sections', 'people', 'excerpts');
+        $updatedAt = $legacy->getRawOriginal('updated_at');
+        $this->postJson('/studio/live', $body)->assertOk();
+        $published = $state->fresh()->snapshot;
+        $migration = require database_path('migrations/2026_11_28_235811_add_lyrics_and_artist_to_graphic_items_table.php');
+        $migration->down();
+        $migration->up();
+        $upgraded = $legacy->fresh();
+        $this->assertSame($original, $upgraded->only('id', 'title', 'config', 'sections', 'people', 'excerpts'));
+        $this->assertSame($updatedAt, $upgraded->getRawOriginal('updated_at'));
+        $this->assertSame("First line\nSecond line\n\nNext verse\n\nA chorus", $upgraded->lyrics);
+        $this->assertNull($upgraded->artist);
+        $this->assertSame($published, $state->fresh()->snapshot);
+    }
+
+    public function test_excerpt_groups_publish_one_selection_and_keep_live_independent_of_saved_edits(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $body['kind'] = 'excerpt';
+        $body['title'] = 'Sunday Excerpts';
+        $body['config']['layout'] = 'left';
+        $body['excerpts'] = [['body' => 'The Lord our God', 'reference' => 'Brendy Mba'], ['body' => 'Serve with gladness', 'reference' => 'Psalm 100:2']];
+        $body['excerpt_index'] = 1;
+        $id = $this->postJson('/studio/items', $body)->assertCreated()->assertJsonCount(2, 'excerpts')->json('id');
+        $this->assertNull($state->fresh()->snapshot);
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.body', 'Serve with gladness')->assertJsonPath('snapshot.reference', 'Psalm 100:2')->assertJsonPath('snapshot.layout', 'left')->assertJsonMissingPath('snapshot.excerpts');
+        $published = $state->fresh()->snapshot;
+        $body['excerpts'][1]['body'] = 'A revised excerpt';
+        $this->putJson('/studio/items/'.$id, $body)->assertOk();
+        $this->assertSame($published, $state->fresh()->snapshot);
+        array_splice($body['excerpts'], 0, 1);
+        $this->putJson('/studio/items/'.$id, $body)->assertOk()->assertJsonCount(1, 'excerpts');
+        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->postJson('/studio/live', $body)->assertUnprocessable();
+        $body['excerpt_index'] = 0;
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.body', 'A revised excerpt');
+        $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page->where('items.0.title', 'Sunday Excerpts')->has('items.0.excerpts', 1)->etc());
+    }
+
+    public function test_empty_or_invalid_excerpt_lists_do_not_replace_live(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $body['kind'] = 'excerpt';
+        $body['config']['layout'] = 'full';
+        $body['excerpts'] = [['body' => 'An excerpt without a reference', 'reference' => null]];
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.reference', '');
+        $published = $state->fresh()->snapshot;
+        $this->postJson('/studio/live', [...$body, 'excerpts' => []])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'excerpts' => [['body' => ' ']]])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'excerpts' => [['body' => str_repeat('x', 1201)]]])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'excerpts' => array_fill(0, 101, ['body' => 'An excerpt'])])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$this->graphic(), 'excerpts' => $body['excerpts']])->assertUnprocessable();
+        $this->assertSame($published, $state->fresh()->snapshot);
+    }
+
+    public function test_existing_excerpts_keep_their_text_attribution_and_design_during_upgrade(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $body['kind'] = 'excerpt';
+        $body['title'] = 'Sunday Excerpts';
+        $body['config'] = [...$body['config'], 'layout' => 'left', 'body' => "The Lord\nour God", 'reference' => '- Brendy Mba'];
+        $legacy = GraphicItem::create($body);
+        $original = $legacy->only('id', 'title', 'config', 'sections', 'people');
+        $updatedAt = $legacy->getRawOriginal('updated_at');
+        $this->postJson('/studio/live', $body)->assertOk();
+        $published = $state->fresh()->snapshot;
+        $migration = require database_path('migrations/2026_11_28_232806_add_excerpts_to_graphic_items_table.php');
+        $migration->down();
+        $migration->up();
+        $upgraded = $legacy->fresh();
+        $this->assertSame($original, $upgraded->only('id', 'title', 'config', 'sections', 'people'));
+        $this->assertSame($updatedAt, $upgraded->getRawOriginal('updated_at'));
+        $this->assertSame([['body' => "The Lord\nour God", 'reference' => '- Brendy Mba']], $upgraded->excerpts);
+        $this->assertSame($published, $state->fresh()->snapshot);
+    }
+
+    public function test_groups_keep_multiple_names_and_publish_only_the_selected_person(): void
+    {
+        $state = $this->owner();
+        $body = [...$this->graphic(), 'title' => 'Sundays', 'people' => [
+            ['name' => 'Brendy Mba', 'subtitle' => 'Senior Elder'],
+            ['name' => 'Carol Ndukwe', 'subtitle' => 'Minister'],
+            ['name' => 'Pastor Bukcle', 'subtitle' => ''],
+        ], 'person_index' => 1];
+        $id = $this->postJson('/studio/items', $body)->assertCreated()->assertJsonCount(3, 'people')->json('id');
+        $this->assertNull($state->fresh()->snapshot);
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.name', 'Carol Ndukwe')->assertJsonPath('snapshot.subtitle', 'Minister')->assertJsonMissingPath('snapshot.people');
+        $published = $state->fresh()->snapshot;
+        $body['people'][0]['subtitle'] = 'Elder';
+        $body['config']['background'] = '#112233';
+        $this->putJson('/studio/items/'.$id, $body)->assertOk()->assertJsonPath('people.0.subtitle', 'Elder');
+        $this->assertSame($published, $state->fresh()->snapshot);
+        array_splice($body['people'], 1, 1);
+        $this->putJson('/studio/items/'.$id, $body)->assertOk()->assertJsonCount(2, 'people');
+        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.name', 'Pastor Bukcle')->assertJsonPath('snapshot.background', '#112233');
+        $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page->where('items.0.title', 'Sundays')->has('items.0.people', 2)->etc());
+    }
+
+    public function test_invalid_or_missing_group_names_cannot_replace_live(): void
+    {
+        $state = $this->owner();
+        $body = [...$this->graphic(), 'people' => [['name' => 'Carol Ndukwe', 'subtitle' => null]]];
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.subtitle', '');
+        $published = $state->fresh()->snapshot;
+        $this->postJson('/studio/live', [...$body, 'person_index' => 1])->assertUnprocessable();
+        $this->postJson('/studio/live', [...$body, 'people' => []])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'people' => [['name' => ' ']]])->assertUnprocessable();
+        $this->postJson('/studio/items', [...$body, 'people' => array_fill(0, 101, ['name' => 'Person'])])->assertUnprocessable();
+        $body['kind'] = 'excerpt';
+        $body['config']['layout'] = 'full';
+        $this->postJson('/studio/items', $body)->assertUnprocessable();
+        $this->assertSame($published, $state->fresh()->snapshot);
+    }
+
+    public function test_existing_lower_thirds_keep_their_name_and_design_during_the_group_upgrade(): void
+    {
+        $state = $this->owner();
+        $legacy = GraphicItem::factory()->create(['title' => 'Sundays']);
+        $original = $legacy->only('id', 'title', 'config', 'sections');
+        $updatedAt = $legacy->getRawOriginal('updated_at');
+        $this->postJson('/studio/live', $legacy->only('kind', 'title', 'config', 'sections'))->assertOk();
+        $published = $state->fresh()->snapshot;
+        $migration = require database_path('migrations/2026_11_28_230508_add_people_to_graphic_items_table.php');
+        $migration->down();
+        $migration->up();
+        $upgraded = $legacy->fresh();
+        $this->assertSame($original, $upgraded->only('id', 'title', 'config', 'sections'));
+        $this->assertSame($updatedAt, $upgraded->getRawOriginal('updated_at'));
+        $this->assertSame([['name' => $legacy->config['name'], 'subtitle' => $legacy->config['subtitle']]], $upgraded->people);
+        $this->assertSame($published, $state->fresh()->snapshot);
+    }
+
+    public function test_only_the_first_owner_can_register_and_guests_cannot_edit(): void
+    {
+        $this->get('/')->assertRedirect('/login');
+        $this->postJson('/studio/live', $this->graphic())->assertUnauthorized();
+        $this->get('/login')->assertInertia(fn (AssertableInertia $page) => $page->component('Auth')->where('setup', true)->etc());
+        $credentials = ['name' => 'Studio Owner', 'email' => 'owner@example.test', 'password' => 'Long-local-password!', 'password_confirmation' => 'Long-local-password!'];
+        $this->post('/setup', $credentials)->assertRedirect('/');
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('studio_states', 1);
+        $this->post('/setup', [...$credentials, 'email' => 'second@example.test'])->assertForbidden();
+        $this->post('/logout')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'owner@example.test', 'password' => 'Long-local-password!'])->assertRedirect('/');
+    }
+
+    public function test_preview_edits_and_deletion_never_mutate_the_published_snapshot(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $id = $this->postJson('/studio/items', $body)->assertCreated()->json('id');
+        $this->assertNull($state->fresh()->snapshot);
+        $published = $this->postJson('/studio/live', $body)->assertOk()->json('snapshot');
+        $body['config']['name'] = 'A different name';
+        $this->putJson('/studio/items/'.$id, $body)->assertOk();
+        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->deleteJson('/studio/items/'.$id)->assertOk();
+        $this->getJson('/output/'.$state->output_token.'/state')->assertJsonPath('snapshot.name', $published['name']);
+        $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page->component('Studio')->where('live.snapshot.name', $published['name'])->etc());
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.name', 'A different name')->assertJsonPath('revision', 2);
+        $this->deleteJson('/studio/live')->assertOk()->assertJsonPath('snapshot', null)->assertJsonPath('revision', 3);
+    }
+
+    public function test_all_layouts_publish_and_songs_publish_only_the_selected_section(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $body['kind'] = 'excerpt';
+        $body['config']['body'] = 'The message for this moment.';
+        foreach (['full', 'left', 'right', 'quarter'] as $layout) {
+            $body['config']['layout'] = $layout;
+            $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.layout', $layout);
+        }
+        $body['kind'] = 'song';
+        $body['title'] = 'An original song';
+        $body['sections'] = [['label' => 'Verse 1', 'text' => 'Verse words'], ['label' => 'Chorus', 'text' => "Chorus line one\nChorus line two"]];
+        $body['section_index'] = 1;
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.body', "Chorus line one\nChorus line two")->assertJsonPath('snapshot.reference', '')->assertJsonMissingPath('sections');
+        $body['section_index'] = 99;
+        $this->postJson('/studio/live', $body)->assertUnprocessable();
+        $this->assertSame('song', $state->fresh()->snapshot['kind']);
+    }
+
+    public function test_invalid_inputs_and_empty_content_are_rejected_without_touching_live(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $this->postJson('/studio/live', $body)->assertOk();
+        $body['config']['background'] = 'url(https://evil.example)';
+        $this->postJson('/studio/live', $body)->assertUnprocessable();
+        $body = $this->graphic();
+        $body['config']['layout'] = 'left';
+        $this->postJson('/studio/live', $body)->assertUnprocessable();
+        $body = $this->graphic();
+        $body['config']['name'] = '';
+        $this->postJson('/studio/live', $body)->assertUnprocessable();
+        $body = $this->graphic();
+        $body['config']['logo_id'] = 999;
+        $this->postJson('/studio/live', $body)->assertUnprocessable();
+        $body = $this->graphic();
+        $body['config']['template'] = 'logo';
+        $this->postJson('/studio/live', $body)->assertUnprocessable();
+        $this->assertSame(1, $state->fresh()->revision);
+    }
+
+    public function test_logo_upload_and_snapshot_use_only_managed_image_assets(): void
+    {
+        $this->owner();
+        Storage::fake('public');
+        $asset = $this->postJson('/studio/logos', ['logo' => UploadedFile::fake()->image('logo.png', 300, 200)])->assertCreated()->json();
+        Storage::disk('public')->assertExists($asset['path']);
+        $body = $this->graphic();
+        $body['config']['template'] = 'logo';
+        $body['config']['logo_id'] = $asset['id'];
+        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.logo_url', $asset['url']);
+        $this->postJson('/studio/logos', ['logo' => UploadedFile::fake()->create('script.svg', 1, 'image/svg+xml')])->assertUnprocessable();
+    }
+
+    public function test_regeneration_revokes_the_old_url_and_channel_without_leaking_the_new_token(): void
+    {
+        $state = $this->owner();
+        $old = $state->output_token;
+        $this->postJson('/studio/live', $this->graphic())->assertOk();
+        $new = $this->postJson('/studio/output/regenerate')->assertOk()->json('token');
+        $this->assertNotSame($old, $new);
+        $this->get('/output/'.$old)->assertNotFound();
+        $this->getJson('/output/'.$old.'/state')->assertNotFound();
+        $this->getJson('/output/'.$new.'/state')->assertOk()->assertJsonPath('revision', 2)->assertJsonMissingPath('output_token')->assertJsonMissingPath('branding');
+        Event::assertDispatched(LiveStateChanged::class, fn ($event) => $event->revoked && $event->token === $old && $event->broadcastWith() === [] && $event->broadcastAs() === 'output.revoked');
+    }
+
+    public function test_branding_changes_do_not_restyle_live_content_and_fade_is_saved(): void
+    {
+        $state = $this->owner();
+        $body = $this->graphic();
+        $this->postJson('/studio/live', $body)->assertOk();
+        $branding = [...StudioState::defaultBranding(), 'background' => '#112233', 'fade_ms' => 650, 'reduced_motion' => false];
+        $this->putJson('/studio/branding', $branding)->assertOk()->assertJsonPath('fade_ms', 650);
+        $this->assertSame($body['config']['background'], $state->fresh()->snapshot['background']);
+        $this->assertSame('#112233', $state->fresh()->branding['background']);
+    }
+}

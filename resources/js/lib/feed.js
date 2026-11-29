@@ -1,0 +1,97 @@
+import { ref, onUnmounted, watch, toValue } from "vue";
+import Echo from "laravel-echo";
+import Pusher from "pusher-js";
+export function useLiveFeed(url, token, settings, initial) {
+    const state = ref(initial),
+        connection = ref("Connecting"),
+        revoked = ref(false);
+    let stopped = false,
+        echo = null,
+        busy = false,
+        generation = 0;
+    const receive = (data, g = generation) => {
+        if (
+            g === generation &&
+            !revoked.value &&
+            (!state.value || data.revision > state.value.revision)
+        )
+            state.value = data;
+    };
+    async function sync() {
+        if (stopped || busy) return;
+        const g = generation;
+        busy = true;
+        try {
+            const r = await fetch(toValue(url), {
+                cache: "no-store",
+                headers: { Accept: "application/json" },
+            });
+            if (g !== generation) return;
+            if (r.status === 404 || r.status === 410) {
+                revoke(g);
+                return;
+            }
+            if (!r.ok) throw Error();
+            receive(await r.json(), g);
+            connection.value =
+                echo?.connector?.pusher?.connection?.state === "connected"
+                    ? "Connected"
+                    : "Connected · syncing";
+        } catch {
+            if (g === generation) connection.value = "Reconnecting";
+        } finally {
+            busy = false;
+        }
+    }
+    function revoke(g) {
+        if (g !== generation) return;
+        revoked.value = true;
+        state.value = null;
+        stopped = true;
+        connection.value = "Link expired";
+        echo?.disconnect();
+    }
+    function connect() {
+        generation++;
+        const g = generation;
+        stopped = false;
+        revoked.value = false;
+        echo?.disconnect();
+        echo = null;
+        if (settings?.key) {
+            window.Pusher = Pusher;
+            echo = new Echo({
+                broadcaster: "reverb",
+                key: settings.key,
+                wsHost: settings.host,
+                wsPort: settings.port,
+                wssPort: settings.port,
+                forceTLS: settings.scheme === "https",
+                enabledTransports: ["ws", "wss"],
+                disableStats: true,
+            });
+            echo.channel(`output.${toValue(token)}`)
+                .listen(".live.changed", (data) => receive(data, g))
+                .listen(".output.revoked", () => revoke(g));
+            echo.connector.pusher.connection.bind("connected", () => {
+                if (g === generation) {
+                    connection.value = "Connected";
+                    sync();
+                }
+            });
+            echo.connector.pusher.connection.bind("disconnected", () => {
+                if (g === generation) connection.value = "Reconnecting";
+            });
+        }
+        sync();
+    }
+    watch(() => toValue(token), connect, { immediate: true });
+    const timer = setInterval(sync, 2000);
+    onUnmounted(() => {
+        stopped = true;
+        generation++;
+        clearInterval(timer);
+        echo?.disconnect();
+    });
+    return { state, connection, revoked, sync };
+}

@@ -1,0 +1,23 @@
+<script setup>
+import GraphicStage from "../Components/GraphicStage.vue";
+import { useLiveFeed } from "../lib/feed";
+const props = defineProps({ token: String, settings: Object, initial: Object });
+const { state } = useLiveFeed(
+    `/output/${props.token}/state`,
+    props.token,
+    props.settings,
+    props.initial,
+);
+document.documentElement.classList.add("obs-document");
+</script>
+<template>
+    <main class="obs-output">
+        <GraphicStage
+            :snapshot="state?.snapshot"
+            :revision="state?.revision"
+            :fade="state?.fade_ms ?? 300"
+            :reduced="state?.reduced_motion"
+            output
+        />
+    </main>
+</template>

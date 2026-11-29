@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Events\LiveStateChanged;
+use App\Http\Requests\GraphicRequest;
+use App\Models\GraphicItem;
+use App\Models\LogoAsset;
+use App\Models\StudioState;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class StudioController extends Controller
+{
+    public function index(): Response
+    {
+        $state = StudioState::findOrFail(1);
+
+        return Inertia::render('Studio', ['items' => GraphicItem::latest('updated_at')->get(), 'logos' => LogoAsset::latest()->get(), 'branding' => $state->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'settings' => OutputController::reverbSettings()]);
+    }
+
+    public function store(GraphicRequest $request): JsonResponse
+    {
+        return response()->json(GraphicItem::create($request->safe()->except(['section_index', 'person_index', 'excerpt_index'])), 201);
+    }
+
+    public function update(GraphicRequest $request, GraphicItem $item): JsonResponse
+    {
+        $item->update($request->safe()->except(['section_index', 'person_index', 'excerpt_index']));
+
+        return response()->json($item);
+    }
+
+    public function destroy(GraphicItem $item): JsonResponse
+    {
+        $item->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function upload(Request $request): JsonResponse
+    {
+        $request->validate(['logo' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096', 'dimensions:max_width=4096,max_height=4096']]);
+        $file = $request->file('logo');
+        $logo = LogoAsset::create(['name' => Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 120, ''), 'path' => $file->store('logos', 'public')]);
+
+        return response()->json($logo, 201);
+    }
+
+    public function publish(GraphicRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $config = $data['config'];
+        $config['name'] = $config['name'] ?? '';
+        $config['subtitle'] = $config['subtitle'] ?? '';
+        $config['body'] = $config['body'] ?? '';
+        $config['reference'] = $config['reference'] ?? '';
+        if ($data['kind'] === 'lower_third' && array_key_exists('people', $data)) {
+            $person = $data['people'][$data['person_index'] ?? 0] ?? null;
+            if ($person === null) {
+                throw ValidationException::withMessages(['person' => 'Add and select a name before sending this group to Live.']);
+            }
+            $config['name'] = $person['name'];
+            $config['subtitle'] = $person['subtitle'] ?? '';
+        }
+        if ($data['kind'] === 'excerpt' && array_key_exists('excerpts', $data)) {
+            $excerpt = $data['excerpts'][$data['excerpt_index'] ?? 0] ?? null;
+            if ($excerpt === null) {
+                throw ValidationException::withMessages(['excerpt' => 'Add and select an excerpt before sending this group to Live.']);
+            }
+            $config['body'] = $excerpt['body'];
+            $config['reference'] = $excerpt['reference'] ?? '';
+        }
+        if ($data['kind'] === 'song') {
+            $index = $data['section_index'] ?? 0;
+            $hasTitleSlide = array_key_exists('lyrics', $data);
+            $config['body'] = $hasTitleSlide && $index === 0 ? $data['title'] : ($data['sections'][$hasTitleSlide ? $index - 1 : $index]['text'] ?? '');
+            $config['reference'] = $hasTitleSlide && $index === 0 ? ($data['artist'] ?? '') : '';
+        }
+        if (trim($data['kind'] === 'lower_third' ? $config['name'] : $config['body']) === '') {
+            throw ValidationException::withMessages(['content' => 'Add text before sending this item to Live.']);
+        }
+        if ($data['kind'] === 'lower_third' && $config['template'] === 'logo' && empty($config['logo_id'])) {
+            throw ValidationException::withMessages(['logo' => 'Choose a logo or use the template without a logo.']);
+        }
+        $config['logo_url'] = empty($config['logo_id']) ? null : LogoAsset::findOrFail($config['logo_id'])->url;
+        $state = DB::transaction(function () use ($data, $config) {
+            $state = StudioState::lockForUpdate()->findOrFail(1);
+            $state->snapshot = ['kind' => $data['kind'], ...$config];
+            $state->revision++;
+            $state->save();
+
+            return $state;
+        });
+        $this->notify($state);
+
+        return response()->json($state->livePayload());
+    }
+
+    public function clear(): JsonResponse
+    {
+        $state = DB::transaction(function () {
+            $state = StudioState::lockForUpdate()->findOrFail(1);
+            $state->snapshot = null;
+            $state->revision++;
+            $state->save();
+
+            return $state;
+        });
+        $this->notify($state);
+
+        return response()->json($state->livePayload());
+    }
+
+    public function branding(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'foreground' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo_id' => ['nullable', 'integer', 'exists:logo_assets,id'], 'fade_ms' => ['required', 'integer', 'between:100,1500'], 'reduced_motion' => ['required', 'boolean']]);
+        $state = DB::transaction(function () use ($data) {
+            $state = StudioState::lockForUpdate()->findOrFail(1);
+            $state->branding = collect($data)->except(['fade_ms', 'reduced_motion'])->all();
+            $state->fade_ms = $data['fade_ms'];
+            $state->reduced_motion = $data['reduced_motion'];
+            $state->revision++;
+            $state->save();
+
+            return $state;
+        });
+        $this->notify($state);
+
+        return response()->json(['branding' => $state->branding, ...$state->livePayload()]);
+    }
+
+    public function regenerate(): JsonResponse
+    {
+        [$old, $state] = DB::transaction(function () {
+            $state = StudioState::lockForUpdate()->findOrFail(1);
+            $old = $state->output_token;
+            $state->output_token = Str::random(64);
+            $state->revision++;
+            $state->save();
+
+            return [$old, $state];
+        });
+        try {
+            event(new LiveStateChanged($old, [], true));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return response()->json(['token' => $state->output_token, 'url' => route('output', $state->output_token)]);
+    }
+
+    private function notify(StudioState $state): void
+    {
+        try {
+            event(new LiveStateChanged($state->output_token, $state->livePayload()));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+    }
+}

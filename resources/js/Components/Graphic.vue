@@ -1,0 +1,65 @@
+<script setup>
+import { computed } from "vue";
+import { fitsText } from "../lib/graphics";
+const props = defineProps({ snapshot: Object });
+const s = computed(() => props.snapshot);
+const partial = computed(() => ["left", "right"].includes(s.value.layout));
+const fontSize = computed(() =>
+    fitsText(
+        s.value.body,
+        partial.value ? 730 : 1600,
+        s.value.layout === "quarter" ? 160 : partial.value ? 690 : 660,
+        s.value.font_size || 86,
+    ),
+);
+</script>
+<template>
+    <div
+        class="graphic"
+        :class="[`kind-${s.kind}`, `layout-${s.layout}`]"
+        :style="{
+            '--bg': s.background,
+            '--fg': s.foreground,
+            '--accent': s.accent,
+        }"
+    >
+        <div v-if="s.kind === 'lower_third'" class="tag">
+            <div v-if="s.template === 'logo' && s.logo_url" class="tag-logo">
+                <img :src="s.logo_url" alt="" />
+            </div>
+            <div class="tag-copy">
+                <div
+                    class="tag-name"
+                    :style="{
+                        fontSize: `${fitsText(s.name, 1320, 110, s.font_size || 80, 36)}px`,
+                    }"
+                >
+                    {{ s.name }}
+                </div>
+                <div
+                    v-if="s.subtitle"
+                    class="tag-subtitle"
+                    :style="{
+                        fontSize: `${fitsText(s.subtitle, 1310, 75, 36, 22)}px`,
+                    }"
+                >
+                    {{ s.subtitle }}
+                </div>
+            </div>
+        </div>
+        <div v-else class="text-card">
+            <div v-if="s.logo_url && s.layout !== 'quarter'" class="card-brand">
+                <img :src="s.logo_url" alt="" />
+            </div>
+            <div class="card-content">
+                <div class="card-body" :style="{ fontSize: `${fontSize}px` }">
+                    {{ s.body }}
+                </div>
+                <div v-if="s.reference" class="card-reference">
+                    {{ s.reference }}
+                </div>
+            </div>
+            <div class="card-accent"></div>
+        </div>
+    </div>
+</template>
