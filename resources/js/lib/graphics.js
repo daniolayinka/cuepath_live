@@ -1,16 +1,9 @@
-export const layouts = {
-    lower_third: [["lower", "Lower third"]],
-    excerpt: [
-        ["full", "Fullscreen"],
-        ["left", "Left half"],
-        ["right", "Right half"],
-        ["quarter", "Lower quarter"],
-    ],
-    song: [
-        ["full", "Fullscreen"],
-        ["quarter", "Lower quarter"],
-    ],
-};
+export const screenFormats = [
+    ["full", "Fullscreen"],
+    ["left", "Left half"],
+    ["right", "Right half"],
+    ["quarter", "Lower quarter"],
+];
 export function blankItem(kind, brand = {}) {
     return {
         id: null,
@@ -59,16 +52,21 @@ export function songLyrics(item) {
     );
 }
 export function songSlides(item) {
+    const remaining = [...(item.sections || [])];
     return [
         {
+            id: "title",
             label: "Title & artist",
             text: item.title || "Song title",
             reference: item.artist || "",
         },
-        ...splitLyrics(songLyrics(item)).map((section) => ({
-            ...section,
-            reference: "",
-        })),
+        ...splitLyrics(songLyrics(item)).map((section) => {
+            const index = remaining.findIndex(
+                (stored) => stored.text === section.text,
+            );
+            const stored = index < 0 ? null : remaining.splice(index, 1)[0];
+            return { ...section, id: stored?.id, reference: "" };
+        }),
     ];
 }
 export function snapshotFor(item, section = 0, entry = 0) {

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import {
     Type,
@@ -16,6 +16,7 @@ import {
     Link2,
     Upload,
     Monitor,
+    Presentation,
     LogOut,
     X,
     Check,
@@ -28,6 +29,7 @@ import {
     CheckCircle2,
 } from "lucide-vue-next";
 import GraphicStage from "../Components/GraphicStage.vue";
+import ScreenFormats from "../Components/ScreenFormats.vue";
 import GroupEntries from "../Components/GroupEntries.vue";
 import SongSlides from "../Components/SongSlides.vue";
 import BibleWorkspace from "../Components/BibleWorkspace.vue";
@@ -35,11 +37,17 @@ import {
     blankItem,
     copy,
     snapshotFor,
-    layouts,
     songLyrics,
     songSlides,
     splitLyrics,
 } from "../lib/graphics";
+import {
+    useWorkspace,
+    identifiedItem,
+    identifyEntries,
+    moveEntry,
+    sameGraphic,
+} from "../lib/workspace";
 import { api } from "../lib/api";
 import { useLiveFeed } from "../lib/feed";
 const props = defineProps({
@@ -52,12 +60,26 @@ const props = defineProps({
     settings: Object,
     user: Object,
 });
-const items = ref(props.items),
+const { state: workspace, flush: flushWorkspace } = useWorkspace(props.user);
+const initialKind = ["lower_third", "excerpt", "song", "bible"].includes(
+    workspace.activeKind,
+)
+    ? workspace.activeKind
+    : "lower_third";
+const studioRoot = ref(null);
+const items = ref(
+        props.items.map((item) =>
+            identifiedItem(
+                item,
+                workspace.items[`${item.kind}:${item.id}`]?.draft,
+            ),
+        ),
+    ),
     logos = ref(props.logos),
     branding = ref(props.branding),
-    kind = ref("lower_third"),
+    kind = ref(initialKind),
     query = ref(""),
-    draft = ref(blankItem("lower_third", props.branding)),
+    draft = ref(blankItem(initialKind, props.branding)),
     selectedSection = ref(0),
     selectedEntry = ref(0),
     entryFormDirty = ref(false),
@@ -121,6 +143,10 @@ const filtered = computed(() =>
                 .includes(query.value.toLowerCase()),
     ),
 );
+const bibleMounted = ref(initialKind === "bible");
+watch(kind, (value) => {
+    if (value === "bible") bibleMounted.value = true;
+});
 const bibleWorkspace = ref(null),
     biblePreview = ref(null),
     bibleReady = ref(false);
@@ -178,25 +204,114 @@ function canLeave() {
         )
     );
 }
+const memoryKey = computed(() => `${kind.value}:${draft.value.id || "new"}`);
+const formMemory = computed(() => (workspace.forms[memoryKey.value] ||= {}));
+function captureWorkspace() {
+    const section = (workspace.sections[kind.value] ||= { scroll: {} });
+    section.itemKey = memoryKey.value;
+    section.query = query.value;
+    section.pageScroll = window.scrollY;
+    workspace.activeKind = kind.value;
+    if (kind.value !== "bible")
+        workspace.items[memoryKey.value] = {
+            draft: copy(draft.value),
+            baseline: baseline.value,
+            editorTab: editorTab.value,
+            selectedEntry: selectedEntry.value,
+            selectedEntryId: entries.value[selectedEntry.value]?.id,
+            selectedSection: selectedSection.value,
+            selectedSlideId: songSlides(draft.value)[selectedSection.value]?.id,
+        };
+}
+function restoreItem(saved) {
+    draft.value = identifiedItem(copy(saved.draft), saved.draft);
+    baseline.value = saved.baseline || JSON.stringify(draft.value);
+    editorTab.value = saved.editorTab === "design" ? "design" : "content";
+    const list =
+        kind.value === "excerpt" ? draft.value.excerpts : draft.value.people;
+    const index = list.findIndex((entry) => entry.id === saved.selectedEntryId);
+    selectedEntry.value = Math.max(
+        0,
+        index < 0 ? Math.min(saved.selectedEntry || 0, list.length - 1) : index,
+    );
+    const slideIndex = songSlides(draft.value).findIndex(
+        (slide) => slide.id === saved.selectedSlideId,
+    );
+    selectedSection.value =
+        slideIndex < 0
+            ? Math.min(
+                  saved.selectedSection || 0,
+                  songSlides(draft.value).length - 1,
+              )
+            : slideIndex;
+    entryFormDirty.value = false;
+    entriesKey.value++;
+}
+async function restoreScroll() {
+    const scroll = { ...(workspace.sections[kind.value]?.scroll || {}) };
+    const pageScroll = workspace.sections[kind.value]?.pageScroll || 0;
+    await nextTick();
+    window.scrollTo(0, pageScroll);
+    studioRoot.value
+        ?.querySelectorAll("[data-memory-scroll]")
+        .forEach((element) => {
+            element.scrollTop = scroll[element.dataset.memoryScroll] || 0;
+        });
+}
+function rememberPageScroll() {
+    const section = (workspace.sections[kind.value] ||= { scroll: {} });
+    section.pageScroll = window.scrollY;
+}
+function rememberScroll(event) {
+    const key = event.target?.dataset?.memoryScroll;
+    if (!key || (key === "bible-editor" && kind.value !== "bible")) return;
+    const section = (workspace.sections[kind.value] ||= { scroll: {} });
+    section.scroll ||= {};
+    section.scroll[key] = event.target.scrollTop;
+}
+function restoreSection() {
+    const section = workspace.sections[kind.value];
+    query.value = section?.query || "";
+    const saved = section && workspace.items[section.itemKey];
+    if (
+        saved &&
+        (!saved.draft.id ||
+            items.value.some((item) => item.id === saved.draft.id))
+    )
+        restoreItem(saved);
+    else {
+        draft.value = blankItem(kind.value, branding.value);
+        resetEntries();
+        rememberBaseline();
+    }
+    restoreScroll();
+}
 function changeKind(next) {
-    if (busy.value || next === kind.value || !canLeave()) return;
+    if (busy.value || next === kind.value) return;
+    captureWorkspace();
     kind.value = next;
-    query.value = "";
-    draft.value = blankItem(next, branding.value);
-    selectedSection.value = 0;
-    resetEntries();
-    rememberBaseline();
+    restoreSection();
 }
 function newItem() {
-    if (busy.value || !canLeave()) return;
+    if (busy.value || (!draft.value.id && !canLeave())) return;
+    captureWorkspace();
+    delete workspace.forms[`${kind.value}:new`];
+    delete workspace.items[`${kind.value}:new`];
     draft.value = blankItem(kind.value, branding.value);
     selectedSection.value = 0;
     resetEntries();
     rememberBaseline();
 }
 function loadItem(item) {
-    if (busy.value || !canLeave()) return;
-    draft.value = copy(item);
+    if (busy.value) return;
+    captureWorkspace();
+    const saved = workspace.items[`${kind.value}:${item.id}`];
+    if (saved) {
+        restoreItem(saved);
+        restoreScroll();
+        return;
+    }
+    draft.value = identifiedItem(copy(item));
     draft.value.sections ||= [];
     if (draft.value.kind === "song") {
         draft.value.lyrics = songLyrics(draft.value);
@@ -282,7 +397,7 @@ async function save() {
             payload(),
         );
         items.value = [item, ...items.value.filter((i) => i.id !== item.id)];
-        draft.value = copy(item);
+        draft.value = identifiedItem(copy(item), draft.value);
         rememberBaseline();
     }, "Saved to your library.");
 }
@@ -293,7 +408,10 @@ async function saveSongLyrics(lyrics, artist) {
             ...payload(),
             lyrics,
             artist,
-            sections: splitLyrics(lyrics),
+            sections: identifyEntries(
+                splitLyrics(lyrics),
+                draft.value.sections,
+            ),
         };
         const item = await api(
             draft.value.id
@@ -303,7 +421,7 @@ async function saveSongLyrics(lyrics, artist) {
             body,
         );
         items.value = [item, ...items.value.filter((i) => i.id !== item.id)];
-        draft.value = copy(item);
+        draft.value = identifiedItem(copy(item), draft.value);
         selectedSection.value = Math.min(
             selectedSection.value,
             songSlides(item).length - 1,
@@ -334,7 +452,7 @@ async function persistEntries(nextEntries, selection) {
                 item,
                 ...items.value.filter((i) => i.id !== item.id),
             ];
-            draft.value = copy(item);
+            draft.value = identifiedItem(copy(item), draft.value);
             selectedEntry.value = selection;
             entryFormDirty.value = false;
             rememberBaseline();
@@ -349,7 +467,11 @@ async function persistEntries(nextEntries, selection) {
 async function saveEntry(index, entry) {
     const nextEntries = copy(entries.value);
     if (index === null) nextEntries.push(entry);
-    else nextEntries[index] = entry;
+    else nextEntries[index] = { ...entry, id: nextEntries[index].id };
+    if (index === null)
+        nextEntries[nextEntries.length - 1] = identifyEntries([
+            nextEntries[nextEntries.length - 1],
+        ])[0];
     return persistEntries(
         nextEntries,
         index === null ? nextEntries.length - 1 : index,
@@ -367,6 +489,52 @@ async function removeEntry(index) {
               );
     return persistEntries(nextEntries, selection);
 }
+async function reorderEntries(from, to) {
+    const selectedId = entries.value[selectedEntry.value]?.id;
+    const next = moveEntry(entries.value, from, to);
+    return persistEntries(
+        next,
+        Math.max(
+            0,
+            next.findIndex((entry) => entry.id === selectedId),
+        ),
+    );
+}
+async function reorderSong(from, to) {
+    if (from < 1 || to < 1) return;
+    const selectedId = songSlides(draft.value)[selectedSection.value]?.id;
+    const sections = moveEntry(draft.value.sections, from - 1, to - 1);
+    const saved = await saveSongLyrics(
+        sections.map((section) => section.text).join("\n\n"),
+        draft.value.artist || "",
+    );
+    if (saved)
+        selectedSection.value = Math.max(
+            0,
+            songSlides(draft.value).findIndex(
+                (slide) => slide.id === selectedId,
+            ),
+        );
+}
+function entryIsLive(index) {
+    const snapshot = snapshotFor(
+        draft.value,
+        kind.value === "song" ? index : selectedSection.value,
+        kind.value === "song" ? selectedEntry.value : index,
+    );
+    snapshot.logo_url =
+        logos.value.find((logo) => logo.id === Number(snapshot.logo_id))?.url ||
+        null;
+    return sameGraphic(snapshot, live.value?.snapshot);
+}
+async function publishEntry(index) {
+    if (kind.value === "song") selectedSection.value = index;
+    else selectedEntry.value = index;
+    await publish();
+}
+function openProjector() {
+    window.open(`/projector/${token.value}`, "_blank", "noopener,noreferrer");
+}
 async function duplicate() {
     if (!draft.value.id) return;
     await run(async () => {
@@ -374,7 +542,7 @@ async function duplicate() {
         body.title = `${body.title} (copy)`.slice(0, 160);
         const item = await api("/studio/items", "POST", body);
         items.value.unshift(item);
-        draft.value = copy(item);
+        draft.value = identifiedItem(copy(item), draft.value);
         rememberBaseline();
     }, "Copy created.");
 }
@@ -388,17 +556,21 @@ async function remove() {
         return;
     await run(async () => {
         await api(`/studio/items/${draft.value.id}`, "DELETE");
+        delete workspace.forms[memoryKey.value];
+        delete workspace.items[memoryKey.value];
         items.value = items.value.filter((i) => i.id !== draft.value.id);
         draft.value = blankItem(kind.value, branding.value);
         resetEntries();
         rememberBaseline();
     }, "Item deleted.");
 }
-async function publish() {
+async function publish(bibleSelection) {
     await run(async () => {
         const next =
             kind.value === "bible"
-                ? await bibleWorkspace.value.publish()
+                ? await bibleWorkspace.value.publish(
+                      bibleSelection?.verses ? bibleSelection : undefined,
+                  )
                 : await api("/studio/live", "POST", payload());
         if (next.revision >= (live.value?.revision || 0)) live.value = next;
     }, "Sent to Live.");
@@ -475,7 +647,9 @@ async function regenerate() {
     }, "New OBS link created. Update the Browser Source in OBS.");
 }
 function beforeLeave(e) {
-    if (dirty.value || entryFormDirty.value) {
+    captureWorkspace();
+    const stored = flushWorkspace();
+    if (!stored && (dirty.value || entryFormDirty.value)) {
         e.preventDefault();
         e.returnValue = "";
     }
@@ -507,11 +681,24 @@ onUnmounted(() => {
     clearTimeout(noticeTimer);
     clearTimeout(errorTimer);
 });
-onMounted(() => window.addEventListener("beforeunload", beforeLeave));
-onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
+restoreSection();
+watch(
+    [draft, query, editorTab, selectedEntry, selectedSection, baseline],
+    captureWorkspace,
+    { deep: true },
+);
+onMounted(() => {
+    window.addEventListener("beforeunload", beforeLeave);
+    window.addEventListener("scroll", rememberPageScroll, { passive: true });
+    restoreScroll();
+});
+onUnmounted(() => {
+    window.removeEventListener("beforeunload", beforeLeave);
+    window.removeEventListener("scroll", rememberPageScroll);
+});
 </script>
 <template>
-    <main class="studio-app">
+    <main ref="studioRoot" class="studio-app" @scroll.capture="rememberScroll">
         <Head title="Control room" />
         <header class="topbar">
             <a href="/" class="wordbrand" aria-label="NewTribes Assembly home">
@@ -521,14 +708,15 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                     alt="NewTribes Assembly"
                 />
             </a>
-            <nav aria-label="Content sections">
+            <nav class="top-navigation" aria-label="Main navigation">
                 <button
                     v-for="tab in tabs"
                     :key="tab.key"
                     :class="{ active: kind === tab.key }"
+                    :aria-current="kind === tab.key ? 'page' : undefined"
                     @click="changeKind(tab.key)"
                 >
-                    <component :is="tab.icon" :size="17" />{{ tab.label }}
+                    <component :is="tab.icon" :size="16" />{{ tab.label }}
                 </button>
             </nav>
             <div class="top-actions">
@@ -540,6 +728,17 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                     <Link2 :size="17" />
                     <span class="obs-link-label">OBS output link</span>
                     <ArrowUpRight :size="16" />
+                </button>
+                <button
+                    class="secondary projector-link-button"
+                    title="Open projector"
+                    aria-label="Open projector"
+                    @click="openProjector"
+                >
+                    <Presentation :size="19" /><span
+                        class="projector-link-label"
+                        >Projector</span
+                    >
                 </button>
                 <button
                     class="icon-button"
@@ -561,6 +760,22 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                 </button>
             </div>
         </header>
+        <nav class="section-rail" aria-label="Content sections">
+            <button
+                v-for="tab in tabs"
+                :key="tab.key"
+                :class="{ active: kind === tab.key }"
+                :aria-label="tab.label"
+                :aria-current="kind === tab.key ? 'page' : undefined"
+                :title="tab.label"
+                @click="changeKind(tab.key)"
+            >
+                <component :is="tab.icon" :size="17" /><span
+                    class="rail-label"
+                    >{{ tab.label }}</span
+                >
+            </button>
+        </nav>
         <div class="notification-region">
             <div v-if="error" class="banner error" role="alert">
                 <span>{{ error }}</span><button
@@ -579,15 +794,20 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
         </div>
         <section class="workspace">
             <BibleWorkspace
-                v-if="kind === 'bible'"
+                v-if="bibleMounted"
+                v-show="kind === 'bible'"
                 ref="bibleWorkspace"
                 :branding="branding"
+                :memory="workspace.bible"
+                :live-snapshot="live?.snapshot"
+                :active="kind === 'bible'"
+                @send="publish"
                 :logos="logos"
                 :busy="busy"
                 @preview="biblePreview = $event"
                 @ready="bibleReady = $event"
             />
-            <aside v-else class="library panel">
+            <aside v-if="kind !== 'bible'" class="library panel">
                 <div class="panel-heading">
                     <div>
                         <p class="eyebrow">YOUR LIBRARY</p>
@@ -610,7 +830,7 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                         aria-label="Search saved items"
                     />
                 </div>
-                <div class="library-items">
+                <div class="library-items" data-memory-scroll="library">
                     <button
                         v-for="item in filtered"
                         :key="item.id"
@@ -674,7 +894,7 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                         >Unsaved</span
                     >
                 </div>
-                <div class="editor-scroll">
+                <div class="editor-fixed-controls">
                     <label
                         >{{ grouped ? "Group name" : "Song title"
                         }}<input
@@ -715,6 +935,8 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                             Design
                         </button>
                     </nav>
+                </div>
+                <div class="editor-scroll" data-memory-scroll="editor">
                     <GroupEntries
                         v-if="grouped"
                         v-show="editorTab === 'content'"
@@ -725,6 +947,10 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                         :busy="busy"
                         :save-entry="saveEntry"
                         :remove-entry="removeEntry"
+                        :memory="formMemory"
+                        :is-live="entryIsLive"
+                        @send="publishEntry"
+                        @reorder="reorderEntries"
                         @select="selectedEntry = $event"
                         @dirty="entryFormDirty = $event"
                     />
@@ -774,30 +1000,20 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                         :selected="selectedSection"
                         :busy="busy"
                         :save-lyrics="saveSongLyrics"
+                        :memory="formMemory"
+                        :is-live="entryIsLive"
+                        @send="publishEntry"
+                        @reorder="reorderSong"
                         @select="selectedSection = $event"
                         @dirty="entryFormDirty = $event"
                     />
-                    <template
+                    <ScreenFormats
                         v-if="
                             (kind === 'song' || kind === 'excerpt') &&
                             editorTab === 'design'
                         "
-                        ><label class="field-title">Screen format</label>
-                        <div class="layout-options">
-                            <button
-                                v-for="layout in layouts[kind]"
-                                :key="layout[0]"
-                                :class="{
-                                    chosen: draft.config.layout === layout[0],
-                                }"
-                                @click="draft.config.layout = layout[0]"
-                            >
-                                <span class="layout-symbol" :class="layout[0]"
-                                    ><i></i></span
-                                >{{ layout[1] }}
-                            </button>
-                        </div></template
-                    >
+                        v-model="draft.config.layout"
+                    />
                     <template v-if="editorTab === 'design'">
                         <div class="editor-divider"></div>
                         <div class="field-row">
@@ -907,32 +1123,36 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
             <section class="monitor-column">
                 <div class="monitor panel">
                     <div class="monitor-heading">
-                        <h2><span class="preview-dot"></span>Preview</h2>
-                        <span>Only you can see this</span>
+                        <h2 title="Only you can see this">
+                            <span class="preview-dot"></span>Preview
+                        </h2>
+                        <div class="monitor-header-actions">
+                            <span class="monitor-hint"
+                                >Ready for the screen?</span
+                            >
+                            <button
+                                class="primary"
+                                :disabled="
+                                    busy ||
+                                    (grouped && !entries.length) ||
+                                    (kind === 'bible' && !bibleReady)
+                                "
+                                @click="publish()"
+                            >
+                                Send to Live <ArrowRight :size="14" />
+                            </button>
+                        </div>
                     </div>
                     <GraphicStage
                         :snapshot="preview"
                         :revision="'preview'"
                         checker
+                        fit
                     />
                     <div class="preview-caption">
                         <span>{{ activeTab.description }}</span><span
                             >1920 × 1080</span
                         >
-                    </div>
-                    <div class="publish-bar">
-                        <span>Ready for the screen?</span
-                        ><button
-                            class="primary"
-                            :disabled="
-                                busy ||
-                                (grouped && !entries.length) ||
-                                (kind === 'bible' && !bibleReady)
-                            "
-                            @click="publish"
-                        >
-                            Send to Live <ArrowRight :size="18" />
-                        </button>
                     </div>
                 </div>
                 <div class="monitor live-monitor panel">
@@ -944,11 +1164,21 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                             ></span
                             >Live
                         </h2>
-                        <span
-                            class="live-label"
-                            :class="{ on: live?.snapshot }"
-                            >{{ live?.snapshot ? "ON AIR" : "CLEAR" }}</span
-                        >
+                        <div class="monitor-header-actions">
+                            <span class="monitor-kind">{{ liveKind }}</span>
+                            <span
+                                class="live-label"
+                                :class="{ on: live?.snapshot }"
+                                >{{ live?.snapshot ? "ON AIR" : "CLEAR" }}</span
+                            >
+                            <button
+                                class="clear-button"
+                                :disabled="busy || !live?.snapshot"
+                                @click="clear"
+                            >
+                                <Square :size="13" />Clear Live
+                            </button>
+                        </div>
                     </div>
                     <GraphicStage
                         :snapshot="live?.snapshot"
@@ -956,16 +1186,8 @@ onUnmounted(() => window.removeEventListener("beforeunload", beforeLeave));
                         :fade="live?.fade_ms ?? 300"
                         :reduced="live?.reduced_motion"
                         checker
+                        fit
                     />
-                    <div class="live-caption">
-                        <span>{{ liveKind }}</span><button
-                            class="clear-button"
-                            :disabled="busy || !live?.snapshot"
-                            @click="clear"
-                        >
-                            <Square :size="13" />Clear Live
-                        </button>
-                    </div>
                 </div>
                 <footer class="studio-status">
                     <span

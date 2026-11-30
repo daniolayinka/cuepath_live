@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Plus, Pencil, Trash2, Search, Users, Check } from "lucide-vue-next";
+import { Plus, Pencil, Trash2, Search, Users, Send } from "lucide-vue-next";
 
+import OrderHandle from "./OrderHandle.vue";
 const props = defineProps({
     entries: Array,
     type: String,
@@ -9,30 +10,59 @@ const props = defineProps({
     busy: Boolean,
     saveEntry: Function,
     removeEntry: Function,
+    memory: { type: Object, default: () => ({}) },
+    isLive: Function,
 });
-const emit = defineEmits(["select", "dirty"]);
-const query = ref("");
-const editing = ref(null);
-const formOpen = ref(!props.entries.length);
+const emit = defineEmits(["select", "dirty", "send", "reorder"]);
+const dragged = ref(null);
+const query = ref(props.memory.query || "");
+const restoredIndex = props.entries.findIndex(
+    (entry) => entry.id === props.memory.editingId,
+);
+const editing = ref(restoredIndex < 0 ? null : restoredIndex);
+const formOpen = ref(props.memory.formOpen ?? !props.entries.length);
 const isExcerpt = computed(() => props.type === "excerpt");
 const noun = computed(() => (isExcerpt.value ? "excerpt" : "name"));
 const primary = computed(() => (isExcerpt.value ? "body" : "name"));
 const secondary = computed(() => (isExcerpt.value ? "reference" : "subtitle"));
-const name = ref("");
-const subtitle = ref("");
-const baseline = ref(JSON.stringify(["", ""]));
+const name = ref(props.memory.name || "");
+const subtitle = ref(props.memory.subtitle || "");
+const baseline = ref(props.memory.baseline || JSON.stringify(["", ""]));
 const changed = computed(
     () =>
         formOpen.value &&
         JSON.stringify([name.value, subtitle.value]) !== baseline.value,
 );
-watch(changed, (value) => emit("dirty", value));
+watch(changed, (value) => emit("dirty", value), { immediate: true });
+watch(
+    [query, editing, formOpen, name, subtitle, baseline],
+    () =>
+        Object.assign(props.memory, {
+            query: query.value,
+            editingId:
+                editing.value === null
+                    ? null
+                    : props.entries[editing.value]?.id,
+            formOpen: formOpen.value,
+            name: name.value,
+            subtitle: subtitle.value,
+            baseline: baseline.value,
+        }),
+    { flush: "sync" },
+);
+function drop(to) {
+    if (dragged.value !== null && !props.busy && !changed.value)
+        emit("reorder", dragged.value, to);
+    dragged.value = null;
+}
+
 const filtered = computed(() =>
     props.entries
         .map((entry, index) => ({
             name: entry[primary.value],
             subtitle: entry[secondary.value],
             index,
+            id: entry.id,
         }))
         .filter((person) =>
             `${person.name} ${person.subtitle || ""}`
@@ -119,13 +149,24 @@ async function remove(index) {
         >
             <div
                 v-for="person in filtered"
-                :key="person.index"
+                :key="person.id || person.index"
+                @dragover.prevent
+                @drop.prevent="drop(person.index)"
                 class="person-row"
                 :class="{
                     selected: selected === person.index,
                     'excerpt-row': isExcerpt,
                 }"
             >
+                <OrderHandle
+                    :index="person.index"
+                    :count="entries.length"
+                    :label="person.name"
+                    :disabled="busy || changed || !!query"
+                    @drag="dragged = $event"
+                    @end="dragged = null"
+                    @move="emit('reorder', person.index, $event)"
+                />
                 <button
                     class="person-select"
                     :disabled="busy"
@@ -144,9 +185,24 @@ async function remove(index) {
                             person.subtitle
                         }}</small></span
                     >
-                    <Check v-if="selected === person.index" :size="14" />
+                    <span
+                        v-if="isLive?.(person.index)"
+                        class="row-live"
+                        role="img"
+                        aria-label="Live"
+                        title="Live"
+                    ></span>
                 </button>
                 <div class="person-actions">
+                    <button
+                        class="icon-button send-row"
+                        :disabled="busy"
+                        :aria-label="`Send ${person.name} to Live`"
+                        title="Send to Live"
+                        @click="emit('send', person.index)"
+                    >
+                        <Send :size="14" />
+                    </button>
                     <button
                         class="icon-button"
                         :disabled="busy"

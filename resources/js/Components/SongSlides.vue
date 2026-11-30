@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Pencil, Check, Music2 } from "lucide-vue-next";
+import { Pencil, Send, Music2 } from "lucide-vue-next";
+import OrderHandle from "./OrderHandle.vue";
 import { songLyrics, songSlides, splitLyrics } from "../lib/graphics";
 
 const props = defineProps({
@@ -8,18 +9,39 @@ const props = defineProps({
     selected: Number,
     busy: Boolean,
     saveLyrics: Function,
+    memory: { type: Object, default: () => ({}) },
+    isLive: Function,
 });
-const emit = defineEmits(["select", "dirty"]);
-const editing = ref(!songLyrics(props.item).trim());
-const lyrics = ref(songLyrics(props.item));
-const artist = ref(props.item.artist || "");
-const baseline = ref(JSON.stringify([lyrics.value, artist.value]));
+const emit = defineEmits(["select", "dirty", "send", "reorder"]);
+const dragged = ref(null);
+function drop(to) {
+    if (dragged.value !== null && to > 0 && !props.busy && !dirty.value)
+        emit("reorder", dragged.value, to);
+    dragged.value = null;
+}
+const editing = ref(props.memory.editing ?? !songLyrics(props.item).trim());
+const lyrics = ref(props.memory.lyrics ?? songLyrics(props.item));
+const artist = ref(props.memory.artist ?? props.item.artist ?? "");
+const baseline = ref(
+    props.memory.baseline || JSON.stringify([lyrics.value, artist.value]),
+);
 const dirty = computed(
     () =>
         editing.value &&
         JSON.stringify([lyrics.value, artist.value]) !== baseline.value,
 );
-watch(dirty, (value) => emit("dirty", value));
+watch(dirty, (value) => emit("dirty", value), { immediate: true });
+watch(
+    [editing, lyrics, artist, baseline],
+    () =>
+        Object.assign(props.memory, {
+            editing: editing.value,
+            lyrics: lyrics.value,
+            artist: artist.value,
+            baseline: baseline.value,
+        }),
+    { flush: "sync" },
+);
 const slides = computed(() => songSlides(props.item));
 const draftCount = computed(() => splitLyrics(lyrics.value).length);
 function open() {
@@ -54,34 +76,70 @@ async function save() {
             Click a slide to preview it, then send it to Live.
         </p>
         <div class="people-list" aria-label="Song slides">
-            <button
+            <div
                 v-for="(slide, index) in slides"
-                :key="index"
+                :key="slide.id || index"
                 class="person-row song-slide"
                 :class="{ selected: selected === index }"
-                :disabled="busy"
-                :aria-pressed="selected === index"
-                :aria-label="
-                    index === 0
-                        ? 'Preview title slide'
-                        : `Preview lyrics ${index}`
-                "
-                @click="emit('select', index)"
+                @dragover.prevent
+                @drop.prevent="drop(index)"
             >
-                <span class="person-initial"
-                    ><Music2 v-if="index === 0" :size="14" /><template v-else>{{
-                        index
-                    }}</template></span
+                <OrderHandle
+                    v-if="index > 0"
+                    :index="index - 1"
+                    :count="slides.length - 1"
+                    :label="`lyrics ${index}`"
+                    :disabled="busy || dirty"
+                    @drag="dragged = $event + 1"
+                    @end="dragged = null"
+                    @move="emit('reorder', index, $event + 1)"
+                />
+                <button
+                    class="person-select"
+                    :disabled="busy"
+                    :aria-pressed="selected === index"
+                    :aria-label="
+                        index === 0
+                            ? 'Preview title slide'
+                            : `Preview lyrics ${index}`
+                    "
+                    @click="emit('select', index)"
                 >
-                <span class="person-description"
-                    ><small class="slide-label">{{ slide.label }}</small
-                    ><strong>{{ slide.text }}</strong
-                    ><small v-if="slide.reference">{{
-                        slide.reference
-                    }}</small></span
+                    <span class="person-initial"
+                        ><Music2 v-if="index === 0" :size="14" /><template
+                            v-else
+                            >{{ index }}</template
+                        ></span
+                    >
+                    <span class="person-description"
+                        ><small class="slide-label">{{ slide.label }}</small
+                        ><strong>{{ slide.text }}</strong
+                        ><small v-if="slide.reference">{{
+                            slide.reference
+                        }}</small></span
+                    >
+                    <span
+                        v-if="isLive?.(index)"
+                        class="row-live"
+                        role="img"
+                        aria-label="Live"
+                        title="Live"
+                    ></span>
+                </button>
+                <button
+                    class="icon-button send-row"
+                    :disabled="busy"
+                    :aria-label="
+                        index === 0
+                            ? 'Send title slide to Live'
+                            : `Send lyrics ${index} to Live`
+                    "
+                    title="Send to Live"
+                    @click="emit('send', index)"
                 >
-                <Check v-if="selected === index" :size="14" />
-            </button>
+                    <Send :size="14" />
+                </button>
+            </div>
         </div>
         <form v-if="editing" class="person-form" @submit.prevent="save">
             <h3>Edit song</h3>

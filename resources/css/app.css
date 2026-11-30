@@ -1519,8 +1519,6 @@ small {
     }
     .monitor-column {
         grid-column: 1/-1;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
         gap: 12px;
     }
     .studio-status {
@@ -1668,11 +1666,6 @@ small {
 }
 
 @media (min-width: 1251px) {
-    .monitor-column {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        align-items: start;
-    }
     .studio-status {
         grid-column: 1/-1;
     }
@@ -1687,5 +1680,339 @@ small {
     }
     .live-monitor .graphic-stage {
         margin-bottom: 40px;
+    }
+}
+
+/* Operator navigation stays available while panels and the page scroll. */
+.studio-app {
+    min-height: 100dvh;
+    background-color: #f5f4f0;
+    background-image: url("./studio-pattern.svg");
+    background-repeat: repeat;
+    background-size: 360px 360px;
+}
+.studio-app > .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 80;
+}
+.section-rail {
+    position: fixed;
+    left: 0;
+    top: 56px;
+    bottom: 0;
+    width: 56px;
+    padding: 14px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    background: #fcfcfa;
+    border-right: 1px solid #e2e2db;
+    z-index: 70;
+}
+.section-rail button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 7px;
+    color: #7a817e;
+}
+.section-rail button.active {
+    background: #e9ede0;
+    color: #172239;
+}
+.section-rail button:hover {
+    background: #f0f1eb;
+}
+.rail-label {
+    position: absolute;
+    left: 46px;
+    padding: 7px 10px;
+    border-radius: 5px;
+    white-space: nowrap;
+    background: #172239;
+    color: white;
+    font-size: 11px;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+}
+.section-rail button:hover .rail-label,
+.section-rail button:focus-visible .rail-label {
+    visibility: visible;
+    opacity: 1;
+}
+.studio-app > .workspace {
+    padding-left: 80px;
+    padding-right: 24px;
+}
+.studio-app > .workspace-footer {
+    padding-left: 80px;
+}
+.row-live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #df6058;
+    box-shadow: 0 0 0 2px #fff;
+    flex: none;
+}
+.send-row {
+    color: #6d8057;
+    flex: none;
+}
+.send-row:hover {
+    background: #e9ede0;
+}
+.person-actions {
+    flex: none;
+}
+.song-slide {
+    padding: 0;
+}
+.person-row > .order-controls {
+    padding-left: 3px;
+}
+@media (max-width: 960px) {
+    .studio-app > .workspace {
+        padding-left: 72px;
+        padding-right: 16px;
+    }
+}
+@media (max-width: 620px) {
+    .studio-app {
+        padding-bottom: 56px;
+    }
+    .studio-app > .topbar {
+        flex-wrap: nowrap;
+        height: 60px;
+        padding: 8px 15px;
+    }
+    .section-rail {
+        top: auto;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 100%;
+        height: 52px;
+        flex-direction: row;
+        justify-content: space-around;
+        padding: 4px 10px;
+        border-right: 0;
+        border-top: 1px solid #e2e2db;
+    }
+    .rail-label {
+        left: 50%;
+        bottom: 48px;
+        transform: translateX(-50%);
+    }
+    .studio-app > .workspace {
+        padding-left: 15px;
+        padding-right: 15px;
+    }
+    .studio-app > .workspace-footer {
+        padding-left: 15px;
+    }
+    .notification-region {
+        bottom: 70px;
+    }
+}
+
+@media (max-width: 620px) {
+    .projector-link-label {
+        display: none;
+    }
+    .projector-link-button {
+        padding: 8px;
+    }
+}
+
+.person-row,
+.bible-verse-row {
+    position: relative;
+}
+.row-live {
+    position: absolute;
+    right: 7px;
+    top: 4px;
+}
+
+.editor-fixed-controls {
+    flex: none;
+    padding: 16px 19px 0;
+}
+.editor-fixed-tabs {
+    flex: none;
+    margin: 16px 19px 0;
+}
+.editor-scroll {
+    min-height: 0;
+}
+.topbar .top-navigation {
+    margin-left: auto;
+    margin-right: auto;
+}
+@media (max-width: 1100px) {
+    .topbar .top-navigation button {
+        padding: 8px;
+        gap: 5px;
+        font-size: 11px;
+    }
+    .topbar .projector-link-label {
+        display: none;
+    }
+}
+@media (max-width: 800px) {
+    .topbar .top-navigation {
+        display: none;
+    }
+}
+
+/* Keep the desktop control room within one shared panel height. */
+@media (min-width: 961px) {
+    .studio-app > .workspace {
+        grid-template-columns:
+            clamp(190px, 17vw, 240px) clamp(330px, 29vw, 420px)
+            minmax(300px, 1fr);
+        height: calc(100dvh - 76px);
+        min-height: 0;
+    }
+    .workspace .library,
+    .workspace .editor,
+    .workspace .monitor-column {
+        height: 100%;
+        min-height: 0;
+        max-height: none;
+    }
+    .workspace .panel-heading,
+    .workspace .editor-footer,
+    .workspace .library-note {
+        flex-shrink: 0;
+    }
+    .workspace .library-items,
+    .workspace .bible-library > .bible-fields {
+        min-height: 0;
+        overflow-y: auto;
+    }
+    .workspace .monitor-column {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.85fr) auto;
+        gap: 10px;
+    }
+    .workspace .monitor {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+    .workspace .monitor-heading {
+        min-height: 38px;
+        padding: 9px 16px;
+        flex-shrink: 0;
+    }
+    .workspace .monitor .graphic-stage {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+        aspect-ratio: auto;
+        margin: 8px 16px 0;
+        width: calc(100% - 32px);
+        border: 0;
+        border-radius: 0;
+    }
+    .workspace .preview-caption {
+        min-height: 22px;
+        padding: 5px 16px;
+        flex-shrink: 0;
+    }
+    .workspace .publish-bar,
+    .workspace .live-caption {
+        min-height: 46px;
+        padding: 6px 16px;
+        flex-shrink: 0;
+    }
+    .workspace .live-monitor .graphic-stage {
+        margin-bottom: 8px;
+    }
+}
+
+.monitor-heading {
+    gap: 12px;
+}
+.monitor-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-left: auto;
+    min-width: 0;
+}
+.monitor-hint,
+.monitor-kind {
+    color: #939b89;
+    font-size: 9px;
+}
+.monitor-heading .primary,
+.monitor-heading .clear-button {
+    min-height: 28px;
+    padding: 5px 9px;
+    gap: 6px;
+    font-size: 10px;
+    white-space: nowrap;
+}
+.monitor-heading .primary {
+    background: #87946f;
+}
+.auth-brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    color: #f4f3ec;
+    font-size: 23px;
+    font-weight: 650;
+    letter-spacing: -0.5px;
+}
+.auth-brand img {
+    width: 70px;
+    height: 62px;
+    object-fit: contain;
+    padding: 6px;
+    border-radius: 8px;
+    background: #faf9f3;
+}
+@media (max-width: 620px) {
+    .monitor-hint,
+    .monitor-kind {
+        display: none;
+    }
+    .auth-brand {
+        font-size: 21px;
+    }
+    .auth-brand img {
+        width: 58px;
+        height: 52px;
+    }
+}
+
+.bible-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #87946f;
+    font-size: 10px;
+}
+.bible-spinner {
+    animation: bible-loading-spin 1s linear infinite;
+}
+@keyframes bible-loading-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bible-spinner {
+        animation: none;
     }
 }

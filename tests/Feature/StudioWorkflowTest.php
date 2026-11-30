@@ -270,7 +270,10 @@ class StudioWorkflowTest extends TestCase
         $body['title'] = 'An original song';
         $body['sections'] = [['label' => 'Verse 1', 'text' => 'Verse words'], ['label' => 'Chorus', 'text' => "Chorus line one\nChorus line two"]];
         $body['section_index'] = 1;
-        $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.body', "Chorus line one\nChorus line two")->assertJsonPath('snapshot.reference', '')->assertJsonMissingPath('sections');
+        foreach (['full', 'left', 'right', 'quarter'] as $layout) {
+            $body['config']['layout'] = $layout;
+            $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.layout', $layout)->assertJsonPath('snapshot.body', "Chorus line one\nChorus line two")->assertJsonPath('snapshot.reference', '')->assertJsonMissingPath('sections');
+        }
         $body['section_index'] = 99;
         $this->postJson('/studio/live', $body)->assertUnprocessable();
         $this->assertSame('song', $state->fresh()->snapshot['kind']);

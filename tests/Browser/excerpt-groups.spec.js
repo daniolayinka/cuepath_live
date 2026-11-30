@@ -21,6 +21,12 @@ test("excerpt groups save a list with shared design and publish only the selecte
         .click();
     await page.getByLabel("Group name").fill("Sunday Excerpts test");
     await page.getByRole("button", { name: "Design", exact: true }).click();
+    await expect(
+        page
+            .getByRole("group", { name: "Screen format", exact: true })
+            .getByRole("button"),
+    ).toHaveText(["Fullscreen", "Left half", "Right half", "Lower quarter"]);
+
     await page.getByRole("button", { name: "Left half", exact: true }).click();
     await page.getByLabel("Background hex colour").fill("#234567");
     await page.getByRole("button", { name: "Save group", exact: true }).click();

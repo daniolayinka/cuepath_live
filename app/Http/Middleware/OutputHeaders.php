@@ -11,7 +11,7 @@ class OutputHeaders
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
-        if ($request->is('output/*')) {
+        if ($request->is('output/*', 'projector/*')) {
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('Referrer-Policy', 'no-referrer');
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');

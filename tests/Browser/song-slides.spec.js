@@ -15,7 +15,10 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
     await page
         .getByRole("button", { name: "Open studio", exact: true })
         .click();
-    await page.getByRole("button", { name: "Songs", exact: true }).click();
+    await page
+        .getByRole("navigation", { name: "Content sections" })
+        .getByRole("button", { name: "Songs", exact: true })
+        .click();
     await page.getByLabel("Song title").fill("A new morning");
     await page.getByLabel("Author or artist").fill("Studio Choir");
     const lyrics =
@@ -61,6 +64,39 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         "A new morning",
     );
     await page.getByRole("button", { name: "Design", exact: true }).click();
+    const formats = page.getByRole("group", {
+        name: "Screen format",
+        exact: true,
+    });
+    await expect(formats.getByRole("button")).toHaveText([
+        "Fullscreen",
+        "Left half",
+        "Right half",
+        "Lower quarter",
+    ]);
+    for (const [label, layout] of [
+        ["Fullscreen", "full"],
+        ["Left half", "left"],
+        ["Right half", "right"],
+        ["Lower quarter", "quarter"],
+    ]) {
+        await formats.getByRole("button", { name: label, exact: true }).click();
+        await expect(
+            formats.getByRole("button", { name: label, exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await expect(
+            page.locator(".monitor:not(.live-monitor) .graphic").last(),
+        ).toHaveClass(new RegExp(`layout-${layout}`));
+        await page
+            .getByRole("button", { name: "Send to Live", exact: true })
+            .click();
+        await expect(output.locator(`.layout-${layout}`)).toHaveCount(1);
+    }
+    await page.screenshot({
+        path: "/tmp/newtribes-song-formats.png",
+        fullPage: true,
+    });
+
     await page
         .getByRole("button", { name: "Lower quarter", exact: true })
         .click();
@@ -113,13 +149,22 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         fullPage: true,
     });
     await page.reload();
-    await page.getByRole("button", { name: "Songs", exact: true }).click();
+    await page
+        .getByRole("navigation", { name: "Content sections" })
+        .getByRole("button", { name: "Songs", exact: true })
+        .click();
     await page
         .locator(".library-item")
         .filter({ hasText: "A new morning" })
         .first()
         .click();
     await expect(page.locator(".song-slide")).toHaveCount(5);
+    await expect(page.locator(".song-slide.selected")).toContainText(
+        "A final song of thanks",
+    );
+    await page
+        .getByRole("button", { name: "Preview title slide", exact: true })
+        .click();
     await expect(
         page.locator(".monitor:not(.live-monitor) .card-reference").last(),
     ).toHaveText("Studio Choir");

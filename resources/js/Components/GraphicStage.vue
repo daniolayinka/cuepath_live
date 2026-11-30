@@ -8,14 +8,27 @@ const props = defineProps({
     reduced: { type: Boolean, default: false },
     checker: Boolean,
     output: Boolean,
+    fit: Boolean,
 });
 const container = ref(null),
-    scale = ref(1);
+    scale = ref(1),
+    offset = ref({ x: 0, y: 0 });
 let observer;
 onMounted(() => {
-    observer = new ResizeObserver(
-        ([entry]) => (scale.value = entry.contentRect.width / 1920),
-    );
+    observer = new ResizeObserver(([entry]) => {
+        const { width, height } = entry.contentRect;
+        scale.value =
+            props.output || props.fit
+                ? Math.min(width / 1920, height / 1080)
+                : width / 1920;
+        offset.value =
+            props.output || props.fit
+                ? {
+                      x: (width - 1920 * scale.value) / 2,
+                      y: (height - 1080 * scale.value) / 2,
+                  }
+                : { x: 0, y: 0 };
+    });
     observer.observe(container.value);
 });
 onUnmounted(() => observer?.disconnect());
@@ -29,14 +42,20 @@ const contentKey = computed(() =>
         ref="container"
         class="graphic-stage"
         :class="{
-            checker: checker,
+            checker: checker && !fit,
             'output-stage': output,
             replacing: !!snapshot,
         }"
     >
         <div
             class="canvas"
-            :style="{ transform: `scale(${scale})`, '--fade': `${duration}ms` }"
+            :class="{ checker: checker && fit }"
+            :style="{
+                transform: `scale(${scale})`,
+                left: `${offset.x}px`,
+                top: `${offset.y}px`,
+                '--fade': `${duration}ms`,
+            }"
         >
             <Transition name="graphic-fade" mode="in-out"
                 ><Graphic

@@ -1,11 +1,22 @@
 <script setup>
-import { computed, ref, watch, onMounted, onUnmounted } from "vue";
-import { BookOpen, RefreshCw } from "lucide-vue-next";
+import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { BookOpen, RefreshCw, Send, CornerDownLeft } from "lucide-vue-next";
 import SearchPicker from "./SearchPicker.vue";
+import ScreenFormats from "./ScreenFormats.vue";
 import { api } from "../lib/api";
+import { bibleSlides } from "../lib/bibleSlides";
 import { trackBibleView } from "../lib/bibleTracking";
-const props = defineProps({ branding: Object, logos: Array, busy: Boolean });
-const emit = defineEmits(["preview", "ready"]);
+const props = defineProps({
+    branding: Object,
+    logos: Array,
+    busy: Boolean,
+    active: { type: Boolean, default: true },
+    memory: { type: Object, default: () => ({}) },
+    liveSnapshot: Object,
+});
+const emit = defineEmits(["preview", "ready", "send"]);
+const versePanel = ref(null),
+    verseInput = ref(props.memory.verseInput || "");
 const versions = ref([]),
     books = ref([]),
     translation = ref(""),
@@ -16,10 +27,9 @@ const passage = ref(null),
     anchor = ref(null);
 const error = ref(""),
     loading = ref(false),
-    previewLoading = ref(false),
     slides = ref([]),
     slideIndex = ref(0),
-    tab = ref("verses");
+    tab = ref(props.memory.tab || "verses");
 const config = ref({
     layout: "full",
     background: props.branding.background || "#172239",
@@ -27,6 +37,7 @@ const config = ref({
     accent: props.branding.accent || "#B89A5A",
     logo_id: props.branding.logo_id || null,
     font_size: 86,
+    ...(props.memory.config || {}),
 });
 const chapters = computed(
     () => books.value.find((b) => b.id === book.value)?.chapters || [],
@@ -37,25 +48,54 @@ const chapterOptions = computed(() =>
         name: String(chapter.number),
     })),
 );
-const ready = computed(
+const loadedLocation = ref(null),
+    retryNavigation = ref(null);
+const passageCurrent = computed(
     () =>
-        !loading.value &&
-        !previewLoading.value &&
-        !!slides.value[slideIndex.value],
+        !!passage.value &&
+        loadedLocation.value?.translation === translation.value &&
+        loadedLocation.value?.book === book.value &&
+        loadedLocation.value?.chapter === chapter.value,
+);
+const canUsePassage = computed(
+    () => passageCurrent.value && !loading.value && !retryNavigation.value,
+);
+const ready = computed(
+    () => canUsePassage.value && !!slides.value[slideIndex.value],
 );
 let navigationGeneration = 0,
-    previewGeneration = 0,
-    timer;
+    navigationController,
+    restoringSlide = null;
+async function requestBible(url) {
+    navigationController?.abort();
+    const controller = new AbortController();
+    navigationController = controller;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, 20000);
+    try {
+        return await api(url, "GET", undefined, { signal: controller.signal });
+    } catch (error) {
+        if (timedOut)
+            throw new Error(
+                "Scripture took too long to load. Check your connection and retry.",
+            );
+        throw error;
+    } finally {
+        clearTimeout(timeout);
+        if (navigationController === controller) navigationController = null;
+    }
+}
+let restoringWorkspace = true;
 watch(ready, (value) => emit("ready", value), {
     immediate: true,
     flush: "sync",
 });
 function invalidatePreview() {
-    previewGeneration++;
-    clearTimeout(timer);
     slides.value = [];
     slideIndex.value = 0;
-    previewLoading.value = false;
     emit("preview", null);
 }
 function resetPassage() {
@@ -65,85 +105,144 @@ function resetPassage() {
     anchor.value = null;
 }
 async function loadTranslations() {
+    const remembered = JSON.parse(JSON.stringify(props.memory));
     const generation = ++navigationGeneration;
-    resetPassage();
     loading.value = true;
     error.value = "";
+    retryNavigation.value = null;
     try {
-        const result = await api("/studio/bible/translations");
+        const result = await requestBible("/studio/bible/translations");
         if (generation !== navigationGeneration) return;
         versions.value = result;
         if (!result.length)
             throw new Error(
                 "No requested translations are enabled for this API account.",
             );
-        translation.value = result[0].code;
-        await loadBooks();
+        translation.value = result.some(
+            (v) => v.code === remembered.translation,
+        )
+            ? remembered.translation
+            : result[0].code;
+        await loadBooks(remembered);
     } catch (e) {
-        if (generation === navigationGeneration) error.value = e.message;
+        if (generation === navigationGeneration) {
+            error.value = e.message;
+            retryNavigation.value = () => loadTranslations();
+        }
     } finally {
         if (generation === navigationGeneration) loading.value = false;
+        restoringWorkspace = false;
+        if (versions.value.length && !error.value) rememberBible();
     }
 }
-async function loadBooks() {
+async function loadBooks(restore = null) {
     const value = translation.value;
     const generation = ++navigationGeneration;
     books.value = [];
     book.value = "";
     chapter.value = "";
-    resetPassage();
     if (!value) return;
     loading.value = true;
     error.value = "";
+    retryNavigation.value = null;
     try {
-        const result = await api(
+        const result = await requestBible(
             `/studio/bible/books?translation=${encodeURIComponent(value)}`,
         );
         if (generation !== navigationGeneration) return;
         books.value = result;
-        // Keep chapter choice explicit so a new translation never replaces Live.
+        if (restore?.book && result.some((item) => item.id === restore.book)) {
+            book.value = restore.book;
+            if (
+                result
+                    .find((item) => item.id === restore.book)
+                    .chapters.some((item) => item.id === restore.chapter)
+            ) {
+                chapter.value = restore.chapter;
+                await loadChapter(restore);
+            }
+        }
     } catch (e) {
-        if (generation === navigationGeneration) error.value = e.message;
+        if (generation === navigationGeneration) {
+            error.value = e.message;
+            retryNavigation.value = () => loadBooks(restore);
+        }
     } finally {
         if (generation === navigationGeneration) loading.value = false;
     }
 }
 function chooseBook(value) {
+    verseInput.value = "";
+    props.memory.chapterSearch = "";
     book.value = value;
     chapter.value = "";
-    resetPassage();
     navigationGeneration++;
+    navigationController?.abort();
+    retryNavigation.value = null;
+    error.value = "";
     loading.value = false;
 }
 function chooseChapter(value) {
+    verseInput.value = "";
     chapter.value = value;
+    if (canUsePassage.value) return;
     loadChapter();
 }
-async function loadChapter() {
+async function loadChapter(restore = null) {
     const value = chapter.value;
     const generation = ++navigationGeneration;
-    resetPassage();
     if (!value) {
         loading.value = false;
         return;
     }
     loading.value = true;
     error.value = "";
+    retryNavigation.value = null;
+    const location = {
+        translation: translation.value,
+        book: book.value,
+        chapter: value,
+    };
     try {
-        const result = await api(
+        const result = await requestBible(
             `/studio/bible/chapter?${new URLSearchParams({ translation: translation.value, book: book.value, chapter: value })}`,
         );
         if (generation !== navigationGeneration) return;
+        if (
+            !Array.isArray(result.verses) ||
+            !result.verses.length ||
+            !result.reference
+        ) {
+            throw new Error(
+                "The selected chapter could not be loaded. Please retry.",
+            );
+        }
+        resetPassage();
+        loadedLocation.value = location;
         passage.value = result;
-        trackBibleView(result.fums_token);
+        if (props.active) trackBibleView(result.fums_token);
+        if (Array.isArray(restore?.selected)) {
+            restoringSlide = restore.slideIndex || 0;
+            selected.value = restore.selected.filter((number) =>
+                result.verses.some((verse) => verse.number === number),
+            );
+            anchor.value = restore.anchor ?? selected.value[0] ?? null;
+            verseInput.value = restore.verseInput || "";
+            await nextTick();
+            if (versePanel.value)
+                versePanel.value.scrollTop = restore.scrollTop || 0;
+        }
     } catch (e) {
-        if (generation === navigationGeneration) error.value = e.message;
+        if (generation === navigationGeneration) {
+            error.value = e.message;
+            retryNavigation.value = () => loadChapter(restore);
+        }
     } finally {
         if (generation === navigationGeneration) loading.value = false;
     }
 }
 function selectVerse(number, event) {
-    if (props.busy) return;
+    if (props.busy || !canUsePassage.value) return;
     if (event.shiftKey && anchor.value !== null) {
         const low = Math.min(anchor.value, number),
             high = Math.max(anchor.value, number);
@@ -175,27 +274,27 @@ function payload() {
     };
 }
 watch(
-    [selected, config],
+    [selected, config, canUsePassage],
     () => {
-        invalidatePreview();
-        if (!selected.value.length || !passage.value) return;
-        const generation = previewGeneration;
-        const body = payload();
-        previewLoading.value = true;
-        timer = setTimeout(async () => {
-            try {
-                const result = await api("/studio/bible/preview", "POST", body);
-                if (generation !== previewGeneration) return;
-                slides.value = result.slides;
-                error.value = "";
-                emit("preview", slides.value[0] || null);
-            } catch (e) {
-                if (generation === previewGeneration) error.value = e.message;
-            } finally {
-                if (generation === previewGeneration)
-                    previewLoading.value = false;
-            }
-        }, 180);
+        if (!canUsePassage.value) return;
+        const desiredSlide = restoringSlide ?? slideIndex.value;
+        restoringSlide = null;
+        if (!selected.value.length) {
+            invalidatePreview();
+            return;
+        }
+        slides.value = bibleSlides(
+            passage.value,
+            selected.value,
+            config.value,
+            loadedLocation.value.translation,
+            props.logos,
+        );
+        slideIndex.value = Math.min(
+            desiredSlide,
+            Math.max(0, slides.value.length - 1),
+        );
+        emit("preview", slides.value[slideIndex.value] || null);
     },
     { deep: true, flush: "sync" },
 );
@@ -203,17 +302,110 @@ function selectSlide(index) {
     slideIndex.value = index;
     emit("preview", slides.value[index]);
 }
-async function publish() {
-    if (!ready.value)
+async function publish(override) {
+    if (!canUsePassage.value || (!override && !ready.value))
         throw new Error(
             "Select verses and wait for Preview before sending to Live.",
         );
-    return api("/studio/bible/live", "POST", payload());
+    return api("/studio/bible/live", "POST", {
+        ...payload(),
+        ...(override || {}),
+    });
 }
+async function jumpToVerse() {
+    if (props.busy || !canUsePassage.value) return;
+    const numbers = [];
+    for (const part of verseInput.value.trim().split(/\s*,\s*/)) {
+        const match = part.match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+        if (!match) {
+            error.value = "Enter a verse number or range, such as 16 or 16–18.";
+            return;
+        }
+        const from = Number(match[1]),
+            to = Number(match[2] || from);
+        if (from > to || to - from > 199) {
+            error.value = "Enter a valid verse range.";
+            return;
+        }
+        for (let number = from; number <= to; number++) {
+            if (
+                !passage.value.verses.some((verse) => verse.number === number)
+            ) {
+                error.value = `Verse ${number} is not available in this chapter.`;
+                return;
+            }
+            numbers.push(number);
+        }
+    }
+    selected.value = [...new Set(numbers)].sort((a, b) => a - b);
+    anchor.value = selected.value[0];
+    error.value = "";
+    await nextTick();
+    versePanel.value
+        ?.querySelector(`[data-verse="${selected.value[0]}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+}
+function sendVerse(number) {
+    if (props.busy || !canUsePassage.value) return;
+    selectVerse(number, {});
+    emit("send", { verses: [number], slide_index: 0 });
+}
+function verseIsLive(verse) {
+    const live = props.liveSnapshot;
+    return (
+        live?.kind === "bible" &&
+        live.reference?.startsWith(`${passage.value?.reference}:`) &&
+        live.reference?.endsWith(`· ${loadedLocation.value?.translation}`) &&
+        live.body?.split("\n").includes(`${verse.number} ${verse.text}`)
+    );
+}
+function rememberBible() {
+    if (restoringWorkspace || loading.value || retryNavigation.value) return;
+    Object.assign(props.memory, {
+        translation: translation.value,
+        book: book.value,
+        chapter: chapter.value,
+        selected: passageCurrent.value ? [...selected.value] : [],
+        anchor: passageCurrent.value ? anchor.value : null,
+        slideIndex: passageCurrent.value ? slideIndex.value : 0,
+        tab: tab.value,
+        verseInput: verseInput.value,
+        config: { ...config.value },
+    });
+}
+watch(
+    [
+        translation,
+        book,
+        chapter,
+        selected,
+        anchor,
+        slideIndex,
+        tab,
+        verseInput,
+        config,
+        loading,
+    ],
+    rememberBible,
+    { deep: true },
+);
+watch(
+    () => props.active,
+    async (active) => {
+        if (!active) return;
+        await nextTick();
+        if (versePanel.value)
+            versePanel.value.scrollTop = props.memory.scrollTop || 0;
+        emit("preview", slides.value[slideIndex.value] || null);
+        emit("ready", ready.value);
+        if (passage.value) trackBibleView(passage.value.fums_token);
+    },
+);
 defineExpose({ publish });
 onMounted(loadTranslations);
 onUnmounted(() => {
     navigationGeneration++;
+    navigationController?.abort();
     invalidatePreview();
 });
 </script>
@@ -259,6 +451,7 @@ onUnmounted(() => {
                     aria-label="Bible book"
                     results-label="Bible books"
                     placeholder="Search books…"
+                    v-model:search="memory.bookSearch"
                     :options="books"
                     :model-value="book"
                     :disabled="busy || !books.length"
@@ -270,11 +463,41 @@ onUnmounted(() => {
                     aria-label="Bible chapter"
                     results-label="Bible chapters"
                     placeholder="Search chapters…"
+                    v-model:search="memory.chapterSearch"
                     :options="chapterOptions"
                     :model-value="chapter"
                     :disabled="busy || !chapters.length"
                     @update:model-value="chooseChapter"
                 />
+                <div class="verse-jump">
+                    <label for="verse-jump-input">Verse</label>
+                    <div class="verse-jump-controls">
+                        <input
+                            id="verse-jump-input"
+                            v-model="verseInput"
+                            aria-label="Jump to verse"
+                            placeholder="e.g. 16 or 16–18"
+                            :disabled="!canUsePassage"
+                            @keydown.enter.prevent="jumpToVerse"
+                        /><button
+                            class="icon-button"
+                            aria-label="Select verses"
+                            title="Select verses"
+                            :disabled="!canUsePassage"
+                            @click="jumpToVerse"
+                        >
+                            <CornerDownLeft :size="16" /></button
+                        ><button
+                            class="icon-button send-row"
+                            aria-label="Send selected verses to Live"
+                            title="Send selection to Live"
+                            :disabled="!ready"
+                            @click="emit('send')"
+                        >
+                            <Send :size="16" />
+                        </button>
+                    </div>
+                </div>
             </fieldset>
             <p class="bible-attribution">
                 Scripture supplied by
@@ -292,25 +515,64 @@ onUnmounted(() => {
                     <p class="eyebrow">PREPARE</p>
                     <h2>{{ passage?.reference || "Select a chapter" }}</h2>
                 </div>
-                <span v-if="loading || previewLoading" role="status"
-                    >Loading…</span
+                <span v-if="loading" role="status" class="bible-loading"
+                    ><RefreshCw
+                        :size="14"
+                        class="bible-spinner"
+                    />Loading…</span
                 >
             </div>
-            <fieldset :disabled="busy" class="editor-scroll bible-fields">
-                <nav class="editor-tabs" aria-label="Bible settings">
+            <nav
+                class="editor-tabs editor-fixed-tabs"
+                aria-label="Bible settings"
+            >
+                <button
+                    :disabled="busy"
+                    :class="{ active: tab === 'verses' }"
+                    @click="tab = 'verses'"
+                >
+                    Verses</button
+                ><button
+                    :disabled="busy"
+                    :class="{ active: tab === 'design' }"
+                    @click="tab = 'design'"
+                >
+                    Design
+                </button>
+            </nav>
+            <fieldset
+                ref="versePanel"
+                :disabled="busy"
+                class="editor-scroll bible-fields"
+                data-memory-scroll="bible-editor"
+                @scroll.passive="
+                    active && (memory.scrollTop = $event.target.scrollTop)
+                "
+            >
+                <div v-if="error" class="bible-error" role="alert">
+                    <p>{{ error }}</p>
                     <button
-                        :class="{ active: tab === 'verses' }"
-                        @click="tab = 'verses'"
+                        v-if="retryNavigation"
+                        type="button"
+                        class="text-button"
+                        :disabled="loading"
+                        @click="retryNavigation()"
                     >
-                        Verses</button
-                    ><button
-                        :class="{ active: tab === 'design' }"
-                        @click="tab = 'design'"
-                    >
-                        Design
+                        <RefreshCw :size="14" />Retry
                     </button>
-                </nav>
-                <p v-if="error" class="bible-error" role="alert">{{ error }}</p>
+                </div>
+                <p
+                    v-if="
+                        passage &&
+                        (loading || !passageCurrent || retryNavigation)
+                    "
+                    class="field-help"
+                    role="note"
+                >
+                    Showing {{ passage.reference }} ({{
+                        loadedLocation?.translation
+                    }}) until the selected chapter is ready.
+                </p>
                 <template v-if="tab === 'verses'">
                     <p class="field-help">
                         Click a verse to preview. Shift-click for a range;
@@ -332,24 +594,48 @@ onUnmounted(() => {
                             :key="index"
                             :class="{ chosen: slideIndex === index }"
                             :aria-pressed="slideIndex === index"
+                            :disabled="!canUsePassage"
                             @click="selectSlide(index)"
                         >
                             {{ index + 1 }} · {{ slide.reference }}
                         </button>
                     </div>
                     <div class="bible-verses" aria-label="Chapter verses">
-                        <button
+                        <div
                             v-for="verse in passage?.verses || []"
                             :key="verse.number"
-                            :aria-label="`Verse ${verse.number}`"
-                            :aria-pressed="selected.includes(verse.number)"
+                            class="bible-verse-row"
                             :class="{ chosen: selected.includes(verse.number) }"
-                            @click="selectVerse(verse.number, $event)"
+                            :data-verse="verse.number"
                         >
-                            <b>{{ verse.number }}</b><span>{{
-                                verse.text
-                            }}</span>
-                        </button>
+                            <button
+                                class="verse-select"
+                                :aria-label="`Verse ${verse.number}`"
+                                :aria-pressed="selected.includes(verse.number)"
+                                :disabled="!canUsePassage"
+                                @click="selectVerse(verse.number, $event)"
+                            >
+                                <b>{{ verse.number }}</b><span>{{
+                                    verse.text
+                                }}</span
+                                ><span
+                                    v-if="verseIsLive(verse)"
+                                    class="row-live"
+                                    role="img"
+                                    aria-label="Live"
+                                    title="Live"
+                                ></span>
+                            </button>
+                            <button
+                                class="icon-button send-row"
+                                :disabled="busy || !canUsePassage"
+                                :aria-label="`Send verse ${verse.number} to Live`"
+                                title="Send verse to Live"
+                                @click="sendVerse(verse.number)"
+                            >
+                                <Send :size="14" />
+                            </button>
+                        </div>
                     </div>
                     <p v-if="!passage && !loading" class="field-help">
                         Choose a translation, book and chapter to read the
@@ -360,17 +646,7 @@ onUnmounted(() => {
                     </p>
                 </template>
                 <template v-else>
-                    <label
-                        >Screen format<select
-                            v-model="config.layout"
-                            aria-label="Bible screen format"
-                        >
-                            <option value="full">Fullscreen</option>
-                            <option value="left">Left half</option>
-                            <option value="right">Right half</option>
-                            <option value="quarter">Lower quarter</option>
-                        </select></label
-                    >
+                    <ScreenFormats v-model="config.layout" />
                     <div class="colour-fields">
                         <label
                             v-for="[field, title] in [
@@ -470,6 +746,11 @@ onUnmounted(() => {
     color: #747c6c;
     margin: 16px 20px;
 }
+.bible-library > .bible-attribution {
+    margin-top: auto;
+    padding-top: 16px;
+    flex-shrink: 0;
+}
 .bible-attribution a {
     text-decoration: underline;
 }
@@ -482,21 +763,22 @@ onUnmounted(() => {
     flex-direction: column;
     gap: 8px;
 }
-.bible-verses button {
+.bible-verses .verse-select {
     display: flex;
     gap: 10px;
     text-align: left;
     line-height: 1.55;
-    border: 1px solid #dedfd6;
-    border-radius: 6px;
+    border: 0;
+    flex: 1;
+    min-width: 0;
     padding: 12px;
-    background: white;
+    background: none;
     font-size: 13px;
 }
 .bible-verses b {
     color: #7b885f;
 }
-.bible-verses .chosen,
+.bible-verse-row.chosen,
 .bible-pages .chosen {
     background: #eef1e7;
     border-color: #95a77e;
@@ -512,8 +794,47 @@ onUnmounted(() => {
     color: #ad2e24;
     font-size: 13px;
 }
-.bible-verses button:focus-visible {
+.bible-verses .verse-select:focus-visible {
     outline: 2px solid #172239;
     outline-offset: 2px;
+}
+</style>
+
+<style scoped>
+.bible-verse-row {
+    display: flex;
+    align-items: center;
+    border: 1px solid #dedfd6;
+    border-radius: 6px;
+    background: white;
+}
+.bible-verse-row > .send-row {
+    flex: none;
+    margin-right: 6px;
+}
+.verse-jump label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #4f5b5b;
+}
+.verse-jump-controls {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 7px;
+}
+.verse-jump-controls input {
+    min-width: 0;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #e0e2da;
+    border-radius: 5px;
+    background: white;
+    font-size: 12px;
+}
+.verse-jump-controls button {
+    flex: none;
+    padding: 5px;
 }
 </style>

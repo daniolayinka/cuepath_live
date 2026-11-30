@@ -178,7 +178,10 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     await expect(output.locator(".tag-name").last()).toHaveText(
         "Changed in Preview",
     );
-    await page.getByRole("button", { name: "Excerpts", exact: true }).click();
+    await page
+        .getByRole("navigation", { name: "Content sections" })
+        .getByRole("button", { name: "Excerpts", exact: true })
+        .click();
     await page.getByLabel("Group name").fill("Opening scripture");
     await page
         .getByLabel("Excerpt", { exact: true })
@@ -211,7 +214,10 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         path: "test-results/excerpt.png",
         omitBackground: true,
     });
-    await page.getByRole("button", { name: "Songs", exact: true }).click();
+    await page
+        .getByRole("navigation", { name: "Content sections" })
+        .getByRole("button", { name: "Songs", exact: true })
+        .click();
     await page.getByLabel("Song title").fill("An original song");
     await page.getByLabel("Author or artist").fill("Studio Choir");
     await page
@@ -301,6 +307,13 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         .fill("Browser-test-password!");
     await page
         .getByRole("button", { name: "Open studio", exact: true })
+        .click();
+    await page
+        .getByRole("navigation", { name: "Content sections" })
+        .getByRole("button", { name: "Lower thirds", exact: true })
+        .click();
+    await page
+        .getByRole("button", { name: "Create group", exact: true })
         .click();
     await expect(page.getByLabel("Speaker name")).toBeVisible();
     await page.getByLabel("Group name").fill("After signing in again");

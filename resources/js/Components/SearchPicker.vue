@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronDown } from "lucide-vue-next";
 const props = defineProps({
     options: Array,
+    search: { type: String, default: "" },
     id: String,
     label: String,
     ariaLabel: String,
@@ -11,12 +12,13 @@ const props = defineProps({
     modelValue: String,
     disabled: Boolean,
 });
-const emit = defineEmits(["update:modelValue"]);
+const emit = defineEmits(["update:modelValue", "update:search"]);
 const root = ref(null),
+    searchInput = ref(null),
     results = ref(null),
     open = ref(false),
-    above = ref(false),
-    query = ref(""),
+    position = ref({}),
+    query = ref(props.search || ""),
     active = ref(0);
 const selectedTitle = computed(
     () =>
@@ -27,16 +29,21 @@ const filtered = computed(() =>
         book.name.toLowerCase().includes(query.value.trim().toLowerCase()),
     ),
 );
+watch(
+    () => props.search,
+    (value) => {
+        if (value !== query.value) query.value = value || "";
+    },
+);
 watch(query, () => {
+    emit("update:search", query.value);
     active.value = 0;
     if (results.value) results.value.scrollTop = 0;
 });
 watch(
     () => props.options,
     () => {
-        open.value = false;
         active.value = 0;
-        query.value = "";
     },
 );
 watch(
@@ -45,16 +52,40 @@ watch(
         if (value) open.value = false;
     },
 );
-function expand() {
+function placeResults() {
+    if (!open.value) return;
+    const bounds = searchInput.value?.getBoundingClientRect();
+    if (!bounds) return;
+    if (bounds.bottom < 0 || bounds.top > window.innerHeight) {
+        open.value = false;
+        return;
+    }
+    const below = window.innerHeight - bounds.bottom - 8;
+    const above = bounds.top - 8;
+    const openAbove = below < 220 && above > below;
+    const height = Math.min(220, Math.max(40, openAbove ? above : below));
+    const width = Math.min(bounds.width, window.innerWidth - 16);
+    position.value = {
+        left: `${Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8))}px`,
+        top: `${openAbove ? bounds.top - height - 5 : bounds.bottom + 5}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+    };
+}
+watch(
+    open,
+    (value) => {
+        if (value) placeResults();
+    },
+    { flush: "post" },
+);
+async function expand() {
     if (props.disabled || open.value) return;
-    const bounds = root.value?.getBoundingClientRect();
-    above.value =
-        !!bounds &&
-        bounds.bottom + 225 > window.innerHeight &&
-        bounds.top > 225;
-    query.value = "";
     active.value = 0;
     open.value = true;
+    placeResults();
+    await nextTick();
+    searchInput.value?.select();
 }
 function select(book) {
     if (props.disabled) return;
@@ -91,16 +122,29 @@ async function onKeydown(event) {
     }
 }
 function outside(event) {
-    if (!root.value?.contains(event.target)) open.value = false;
+    if (
+        !root.value?.contains(event.target) &&
+        !results.value?.contains(event.target)
+    )
+        open.value = false;
 }
-onMounted(() => document.addEventListener("pointerdown", outside));
-onUnmounted(() => document.removeEventListener("pointerdown", outside));
+onMounted(() => {
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("scroll", placeResults, true);
+    window.addEventListener("resize", placeResults);
+});
+onUnmounted(() => {
+    document.removeEventListener("pointerdown", outside);
+    document.removeEventListener("scroll", placeResults, true);
+    window.removeEventListener("resize", placeResults);
+});
 </script>
 <template>
     <div ref="root" class="search-picker">
         <label :for="`${id}-search`">{{ label }}</label>
         <div class="search-input">
             <input
+                ref="searchInput"
                 :id="`${id}-search`"
                 role="combobox"
                 :aria-label="ariaLabel"
@@ -127,32 +171,36 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
             />
             <ChevronDown :size="14" aria-hidden="true" />
         </div>
-        <div
-            v-if="open"
-            :id="`${id}-options`"
-            ref="results"
-            class="search-results"
-            :class="{ 'open-above': above }"
-            role="listbox"
-            :aria-label="resultsLabel"
-        >
-            <button
-                v-for="(book, index) in filtered"
-                :id="`${id}-${book.id}`"
-                :key="book.id"
-                type="button"
-                role="option"
-                :aria-selected="modelValue === book.id"
-                :class="{ active: active === index }"
-                tabindex="-1"
-                @mousedown.prevent
-                @click="select(book)"
-                @pointermove="active = index"
+        <Teleport to="body">
+            <div
+                v-if="open"
+                :id="`${id}-options`"
+                ref="results"
+                class="search-results"
+                :style="position"
+                role="listbox"
+                :aria-label="resultsLabel"
             >
-                {{ book.name }}
-            </button>
-            <p v-if="!filtered.length" role="status">No matching results.</p>
-        </div>
+                <button
+                    v-for="(book, index) in filtered"
+                    :id="`${id}-${book.id}`"
+                    :key="book.id"
+                    type="button"
+                    role="option"
+                    :aria-selected="modelValue === book.id"
+                    :class="{ active: active === index }"
+                    tabindex="-1"
+                    @mousedown.prevent
+                    @click="select(book)"
+                    @pointermove="active = index"
+                >
+                    {{ book.name }}
+                </button>
+                <p v-if="!filtered.length" role="status">
+                    No matching results.
+                </p>
+            </div>
+        </Teleport>
     </div>
 </template>
 <style scoped>
@@ -190,14 +238,10 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
     color: #798170;
 }
 .search-results {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 50;
+    position: fixed;
+    z-index: 150;
     height: 220px;
     overflow-y: auto;
-    margin-top: 5px;
     padding: 5px;
     background: white;
     border: 1px solid #d9ddd1;
@@ -212,12 +256,6 @@ onUnmounted(() => document.removeEventListener("pointerdown", outside));
     font-size: 12px;
     border-radius: 4px;
     color: #253143;
-}
-.search-results.open-above {
-    top: auto;
-    bottom: calc(100% - 22px);
-    margin-top: 0;
-    margin-bottom: 5px;
 }
 .search-results button.active {
     background: #eef1e7;

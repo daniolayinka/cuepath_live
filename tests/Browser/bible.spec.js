@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 test("Bible selection is read-only, ranges preview separately, and only Send changes Live", async ({
     page,
 }) => {
+    await page.setViewportSize({ width: 1456, height: 806 });
     page.on("dialog", (dialog) => dialog.accept());
     const browserErrors = [];
     page.on("pageerror", (error) => browserErrors.push(error.message));
@@ -11,7 +12,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
     );
     const source = Array.from({ length: 8 }, (_, index) => ({
         number: index + 1,
-        text: `Fixture verse ${index + 1}. Read-only source words.`,
+        text: `Fixture verse ${index + 1}. Read-only source words. ${"More fixture words. ".repeat(4)}`.trim(),
     }));
     let sent = null,
         published = null;
@@ -28,7 +29,10 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
                 {
                     id: "JHN",
                     name: "John",
-                    chapters: [{ id: "JHN.3", number: 3 }],
+                    chapters: Array.from({ length: 50 }, (_, index) => ({
+                        id: `JHN.${index + 1}`,
+                        number: index + 1,
+                    })),
                 },
                 {
                     id: "1PE",
@@ -125,10 +129,40 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
     await bookPicker.press("Escape");
     await expect(bookPicker).toHaveValue("2 Peter");
     await bookPicker.fill("John");
+    await expect(bookPicker).toHaveValue("John");
     await page.getByRole("option", { name: "John", exact: true }).click();
-    await page
-        .getByRole("combobox", { name: "Bible chapter", exact: true })
-        .fill("3");
+    const chapterPicker = page.getByRole("combobox", {
+        name: "Bible chapter",
+        exact: true,
+    });
+    await chapterPicker.click();
+    const chapterList = page.getByRole("listbox", { name: "Bible chapters" });
+    await expect(chapterList).toBeVisible();
+    // The lower part of the list must receive pointer events beyond the fieldset edge.
+    expect(
+        await chapterList.evaluate((el) => {
+            const bounds = el.getBoundingClientRect();
+            return el.contains(
+                document.elementFromPoint(
+                    bounds.x + bounds.width / 2,
+                    bounds.bottom - 12,
+                ),
+            );
+        }),
+    ).toBe(true);
+    await page.screenshot({
+        path: "/tmp/newtribes-dropdown-unclipped.png",
+    });
+    await page.setViewportSize({ width: 1456, height: 600 });
+    await chapterPicker.click();
+    await expect(chapterList).toBeVisible();
+    const inputBounds = await chapterPicker.boundingBox();
+    const menuBounds = await chapterList.boundingBox();
+    expect(menuBounds.y).toBeGreaterThanOrEqual(0);
+    expect(menuBounds.y + menuBounds.height).toBeLessThanOrEqual(inputBounds.y);
+    await chapterPicker.press("Escape");
+    await page.setViewportSize({ width: 1456, height: 806 });
+    await chapterPicker.fill("3");
     await page
         .getByRole("listbox", { name: "Bible chapters" })
         .getByRole("option", { name: "3", exact: true })
@@ -176,7 +210,38 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
     expect(sent).not.toHaveProperty("body");
     expect(sent.config).not.toHaveProperty("body");
     await page.getByRole("button", { name: "Design", exact: true }).click();
-    await page.getByLabel("Bible screen format").selectOption("quarter");
+    const formats = page.getByRole("group", {
+        name: "Screen format",
+        exact: true,
+    });
+    await expect(formats.getByRole("button")).toHaveText([
+        "Fullscreen",
+        "Left half",
+        "Right half",
+        "Lower quarter",
+    ]);
+    for (const [label, layout] of [
+        ["Left half", "left"],
+        ["Right half", "right"],
+        ["Fullscreen", "full"],
+    ]) {
+        await formats.getByRole("button", { name: label, exact: true }).click();
+        await expect(
+            page.locator(".monitor:not(.live-monitor) .graphic").last(),
+        ).toHaveClass(new RegExp(`layout-${layout}`));
+        await expect(
+            page.locator(".live-monitor .card-body").last(),
+        ).toContainText("5 Fixture verse 5.");
+    }
+    await page.screenshot({
+        path: "/tmp/newtribes-bible-formats.png",
+        fullPage: true,
+    });
+
+    await page
+        .getByRole("group", { name: "Screen format", exact: true })
+        .getByRole("button", { name: "Lower quarter", exact: true })
+        .click();
     await expect(
         page.locator(".monitor:not(.live-monitor) .graphic").last(),
     ).toHaveClass(/layout-quarter/);
@@ -195,9 +260,12 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         fullPage: true,
     });
     await page.getByLabel("Bible translation").selectOption("NLT");
-    await expect(page.locator(".bible-verses button")).toHaveCount(0);
+    await expect(
+        page.getByRole("button", { name: "Verse 1", exact: true }),
+    ).toBeDisabled();
     await expect(send).toBeDisabled();
     await bookPicker.fill("John");
+    await expect(bookPicker).toHaveValue("John");
     await page.getByRole("option", { name: "John", exact: true }).click();
     await page
         .getByRole("combobox", { name: "Bible chapter", exact: true })
@@ -214,6 +282,6 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         .getByRole("navigation", { name: "Content sections" })
         .getByRole("button", { name: "Songs", exact: true })
         .click();
-    await expect(page.locator(".bible-library")).toHaveCount(0);
+    await expect(page.locator(".bible-library")).toBeHidden();
     expect(browserErrors).toEqual([]);
 });

@@ -1,4 +1,4 @@
-export async function api(url, method = "GET", body) {
+export async function api(url, method = "GET", body, options = {}) {
     const multipart = body instanceof FormData;
     const tokenCookie = document.cookie
         .split("; ")
@@ -12,6 +12,7 @@ export async function api(url, method = "GET", body) {
           };
     const response = await fetch(url, {
         method,
+        signal: options.signal,
         credentials: "same-origin",
         headers: {
             Accept: "application/json",
@@ -22,7 +23,10 @@ export async function api(url, method = "GET", body) {
         },
         body: body ? (multipart ? body : JSON.stringify(body)) : undefined,
     });
-    const data = await response.json().catch(() => ({}));
+    const data = await response.json().catch((error) => {
+        if (error.name === "AbortError") throw error;
+        return {};
+    });
     if (!response.ok) {
         const error = new Error(
             Object.values(data.errors || {})

@@ -1,7 +1,6 @@
 <script setup>
-import { ref } from "vue";
 import { useForm, Head } from "@inertiajs/vue3";
-import { Radio, ArrowRight } from "lucide-vue-next";
+import { ArrowRight } from "lucide-vue-next";
 const props = defineProps({ setup: Boolean, errors: Object });
 const form = useForm({
     name: "",
@@ -18,8 +17,9 @@ const submit = () =>
     <main class="auth-layout">
         <Head :title="setup ? 'Set up your studio' : 'Welcome back'" />
         <section class="auth-story">
-            <div class="wordbrand">
-                <Radio :size="25" /> NewTribes <span>GRAPHICS</span>
+            <div class="auth-brand">
+                <img :src="'/newtribes-logo.png'" alt="NewTribes Assembly" />
+                <span>Stream Assets</span>
             </div>
             <div>
                 <p class="eyebrow">READY FOR THE MOMENT</p>
