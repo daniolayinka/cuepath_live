@@ -5,7 +5,7 @@ import { Maximize } from "lucide-vue-next";
 import GraphicStage from "../Components/GraphicStage.vue";
 import { useLiveFeed } from "../lib/feed";
 const props = defineProps({ token: String, settings: Object, initial: Object });
-const { state, revoked } = useLiveFeed(
+const { state, revoked, clockOffset } = useLiveFeed(
     `/output/${props.token}/state`,
     props.token,
     props.settings,
@@ -53,6 +53,9 @@ onUnmounted(() => {
         <div ref="screen" class="projector-screen" @dblclick="enterFullscreen">
             <GraphicStage
                 :snapshot="state?.snapshot"
+                :background="state?.background"
+                :quiet="false"
+                :clock-offset="clockOffset"
                 :revision="state?.revision"
                 :fade="state?.fade_ms ?? 300"
                 :reduced="state?.reduced_motion"

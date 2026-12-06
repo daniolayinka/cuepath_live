@@ -125,7 +125,9 @@ test("publishing keeps controls still, holds the previous graphic during a fade,
     await page
         .getByRole("button", { name: "Send to Live", exact: true })
         .click();
-    await expect(page.getByRole("status")).toContainText("Sent to Live.");
+    await expect(
+        page.locator(".notification-region .banner.success"),
+    ).toHaveCount(0);
     await output.waitForTimeout(1200);
     expect(
         await output.evaluate(

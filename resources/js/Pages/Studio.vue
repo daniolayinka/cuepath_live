@@ -2,7 +2,12 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import {
+    Bookmark,
     Type,
+    Users,
+    Mic,
+    Video,
+    FileText,
     Quote,
     Music2,
     Plus,
@@ -26,12 +31,16 @@ import {
     BookOpen,
     PanelBottom,
     LayoutTemplate,
-    CheckCircle2,
 } from "lucide-vue-next";
+import TeamMembers from "../Components/TeamMembers.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
+import TypographyToolbar from "../Components/TypographyToolbar.vue";
+import BackgroundTransparency from "../Components/BackgroundTransparency.vue";
 import ScreenFormats from "../Components/ScreenFormats.vue";
 import GroupEntries from "../Components/GroupEntries.vue";
 import SongSlides from "../Components/SongSlides.vue";
+import MediaWorkspace from "../Components/MediaWorkspace.vue";
+import TranscribeWorkspace from "../Components/TranscribeWorkspace.vue";
 import BibleWorkspace from "../Components/BibleWorkspace.vue";
 import {
     blankItem,
@@ -52,6 +61,7 @@ import { api } from "../lib/api";
 import { useLiveFeed } from "../lib/feed";
 const props = defineProps({
     items: Array,
+    songBookmarks: { type: Array, default: () => [] },
     logos: Array,
     branding: Object,
     live: Object,
@@ -61,11 +71,27 @@ const props = defineProps({
     user: Object,
 });
 const { state: workspace, flush: flushWorkspace } = useWorkspace(props.user);
-const initialKind = ["lower_third", "excerpt", "song", "bible"].includes(
-    workspace.activeKind,
-)
-    ? workspace.activeKind
+const requestedKind = new URLSearchParams(location.search).get("section");
+const initialChoice = requestedKind === "song" ? "song" : workspace.activeKind;
+const initialKind = [
+    "lower_third",
+    "excerpt",
+    "song",
+    "bible",
+    "transcribe",
+    "video",
+    "file",
+].includes(initialChoice)
+    ? initialChoice
     : "lower_third";
+const teamOpen = ref(false);
+const profileMenu = ref(null);
+const songEditor = ref(null);
+const songEditing = ref(false);
+function closeProfile(event) {
+    if (profileMenu.value && !profileMenu.value.contains(event.target))
+        profileMenu.value.open = false;
+}
 const studioRoot = ref(null);
 const items = ref(
         props.items.map((item) =>
@@ -89,12 +115,17 @@ const items = ref(
     busy = ref(false),
     error = ref(""),
     notice = ref(""),
+    noticeArea = ref("editor"),
     modal = ref(null),
     token = ref(props.outputToken),
     outputUrl = ref(props.outputUrl),
     preferences = ref({}),
     fileInput = ref(null);
-const { state: live, connection } = useLiveFeed(
+const {
+    state: live,
+    connection,
+    clockOffset,
+} = useLiveFeed(
     () => `/output/${token.value}/state`,
     token,
     props.settings,
@@ -126,6 +157,71 @@ const tabs = [
         description: "Scripture · read-only translations",
     },
 ];
+tabs.push({
+    key: "transcribe",
+    label: "Transcribe",
+    icon: Mic,
+    description: "Capture and review spoken words",
+});
+const transcribeMounted = ref(initialKind === "transcribe");
+const transcribeBusy = ref(false);
+const transcribeStatus = ref("idle");
+const transcribeSessionOn = computed(() =>
+    ["starting", "listening", "reconnecting", "paused", "stopping"].includes(
+        transcribeStatus.value,
+    ),
+);
+const transcribeIndicator = computed(() =>
+    transcribeStatus.value === "paused"
+        ? "Transcription paused"
+        : "Transcription recording",
+);
+const transcribeWorkspace = ref(null),
+    transcribePreview = ref(null),
+    transcribeReady = ref(false);
+watch(kind, (value) => {
+    if (value === "transcribe") transcribeMounted.value = true;
+});
+tabs.push(
+    {
+        key: "video",
+        label: "Video",
+        icon: Video,
+        description: "Videos and images · account-controlled playback",
+    },
+    {
+        key: "file",
+        label: "Files",
+        icon: FileText,
+        description: "PDF pages and published presentations",
+    },
+);
+const videoMounted = ref(initialKind === "video"),
+    filesMounted = ref(initialKind === "file");
+const videoWorkspace = ref(null),
+    filesWorkspace = ref(null);
+const mediaPreviews = ref({ video: null, file: null }),
+    mediaReady = ref({ video: false, file: false });
+const mediaActive = computed(() => ["video", "file"].includes(kind.value));
+workspace.media ||= { video: {}, file: {} };
+watch(kind, (value) => {
+    if (value === "video") videoMounted.value = true;
+    if (value === "file") filesMounted.value = true;
+});
+const previewBackground = computed(() =>
+    mediaActive.value
+        ? mediaPreviews.value[kind.value]
+        : live.value?.background,
+);
+function mediaChanged(next) {
+    if (next.revision >= (live.value?.revision || 0)) live.value = next;
+}
+async function stopBackground() {
+    await run(
+        async () => mediaChanged(await api("/studio/media/live", "DELETE")),
+        "",
+    );
+}
 const activeTab = computed(() => tabs.find((t) => t.key === kind.value));
 const grouped = computed(
     () => kind.value === "lower_third" || kind.value === "excerpt",
@@ -134,10 +230,32 @@ const entryField = computed(() =>
     kind.value === "excerpt" ? "excerpts" : "people",
 );
 const entries = computed(() => draft.value[entryField.value] || []);
+const songBookmarks = ref(new Set(props.songBookmarks));
+const onlyBookmarks = ref(false);
+const bookmarking = ref(new Set());
+async function toggleBookmark(item) {
+    if (bookmarking.value.has(item.id)) return;
+    bookmarking.value.add(item.id);
+    const next = !songBookmarks.value.has(item.id);
+    try {
+        await api(`/studio/items/${item.id}/bookmark`, "PUT", {
+            bookmarked: next,
+        });
+        if (next) songBookmarks.value.add(item.id);
+        else songBookmarks.value.delete(item.id);
+    } catch (e) {
+        error.value = e.message;
+    } finally {
+        bookmarking.value.delete(item.id);
+    }
+}
 const filtered = computed(() =>
     items.value.filter(
         (i) =>
             i.kind === kind.value &&
+            (kind.value !== "song" ||
+                !onlyBookmarks.value ||
+                songBookmarks.value.has(i.id)) &&
             `${i.title} ${i.artist || ""} ${Array.isArray(i.people) && i.kind === "lower_third" ? "" : i.config.name || ""} ${Array.isArray(i.excerpts) && i.kind === "excerpt" ? "" : i.config.body || ""} ${(i.sections || []).map((s) => s.text).join(" ")} ${(i.people || []).map((p) => `${p.name} ${p.subtitle || ""}`).join(" ")} ${(i.excerpts || []).map((e) => `${e.body} ${e.reference || ""}`).join(" ")}`
                 .toLowerCase()
                 .includes(query.value.toLowerCase()),
@@ -152,7 +270,7 @@ const bibleWorkspace = ref(null),
     bibleReady = ref(false);
 const dirty = computed(
     () =>
-        kind.value !== "bible" &&
+        !["bible", "transcribe", "video", "file"].includes(kind.value) &&
         JSON.stringify(draft.value) !== baseline.value,
 );
 const snapshot = computed(() => {
@@ -166,31 +284,41 @@ const snapshot = computed(() => {
     return s;
 });
 const preview = computed(() =>
-    kind.value === "bible"
-        ? biblePreview.value
-        : grouped.value && !entries.value.length
-          ? null
-          : {
-                ...snapshot.value,
-                ...(snapshot.value.kind === "lower_third"
-                    ? {
-                          name: snapshot.value.name || "Speaker name",
-                          subtitle: snapshot.value.subtitle || "",
-                      }
-                    : {
-                          body:
-                              snapshot.value.body ||
-                              (kind.value === "song"
-                                  ? "Your selected lyrics appear here."
-                                  : "Your words belong here."),
-                          reference: snapshot.value.reference || "",
-                      }),
-            },
+    mediaActive.value
+        ? previewBackground.value?.keep_graphics && live.value?.snapshot
+            ? { ...live.value.snapshot, transparent: true }
+            : null
+        : kind.value === "transcribe"
+          ? transcribePreview.value
+          : kind.value === "bible"
+            ? biblePreview.value
+            : grouped.value && !entries.value.length
+              ? null
+              : {
+                    ...snapshot.value,
+                    ...(snapshot.value.kind === "lower_third"
+                        ? {
+                              name: snapshot.value.name || "Speaker name",
+                              subtitle: snapshot.value.subtitle || "",
+                          }
+                        : {
+                              body:
+                                  snapshot.value.body ||
+                                  (kind.value === "song"
+                                      ? "Your selected lyrics appear here."
+                                      : "Your words belong here."),
+                              reference: snapshot.value.reference || "",
+                          }),
+                },
 );
 const liveKind = computed(
     () =>
         tabs.find((t) => t.key === live.value?.snapshot?.kind)?.label ||
-        "Output clear",
+        (live.value?.background
+            ? ["pdf", "slides"].includes(live.value.background.kind)
+                ? "Files"
+                : "Video"
+            : "Output clear"),
 );
 function rememberBaseline() {
     baseline.value = JSON.stringify(draft.value);
@@ -212,7 +340,7 @@ function captureWorkspace() {
     section.query = query.value;
     section.pageScroll = window.scrollY;
     workspace.activeKind = kind.value;
-    if (kind.value !== "bible")
+    if (!["bible", "transcribe", "video", "file"].includes(kind.value))
         workspace.items[memoryKey.value] = {
             draft: copy(draft.value),
             baseline: baseline.value,
@@ -270,6 +398,10 @@ function rememberScroll(event) {
     section.scroll[key] = event.target.scrollTop;
 }
 function restoreSection() {
+    if (["transcribe", "video", "file"].includes(kind.value)) {
+        restoreScroll();
+        return;
+    }
     const section = workspace.sections[kind.value];
     query.value = section?.query || "";
     const saved = section && workspace.items[section.itemKey];
@@ -306,7 +438,11 @@ function loadItem(item) {
     if (busy.value) return;
     captureWorkspace();
     const saved = workspace.items[`${kind.value}:${item.id}`];
-    if (saved) {
+    if (
+        saved &&
+        (JSON.stringify(saved.draft) !== saved.baseline ||
+            saved.draft.updated_at === item.updated_at)
+    ) {
         restoreItem(saved);
         restoreScroll();
         return;
@@ -346,11 +482,16 @@ function resetEntries() {
     entryFormDirty.value = false;
     editorTab.value = "content";
 }
-async function run(action, message) {
+async function run(
+    action,
+    message = "",
+    area = modal.value ? "modal" : "editor",
+) {
     if (busy.value) return;
     busy.value = true;
     error.value = "";
     notice.value = "";
+    noticeArea.value = area;
     try {
         await action();
         if (message) notice.value = message;
@@ -381,10 +522,14 @@ function payload() {
     };
 }
 async function save() {
+    if (kind.value === "song" && songEditor.value?.editing) {
+        if (await songEditor.value.save()) songEditor.value?.finishEditing();
+        return;
+    }
     if (entryFormDirty.value) {
         error.value =
             kind.value === "song"
-                ? "Use Save lyrics to save the song you are editing first."
+                ? "Save the song you are editing first."
                 : `Use Add to list or Save ${kind.value === "excerpt" ? "excerpt" : "name"} to save the entry you are editing first.`;
         return;
     }
@@ -399,7 +544,7 @@ async function save() {
         items.value = [item, ...items.value.filter((i) => i.id !== item.id)];
         draft.value = identifiedItem(copy(item), draft.value);
         rememberBaseline();
-    }, "Saved to your library.");
+    }, "Saved.");
 }
 async function saveSongLyrics(lyrics, artist) {
     let saved = false;
@@ -429,39 +574,29 @@ async function saveSongLyrics(lyrics, artist) {
         entryFormDirty.value = false;
         rememberBaseline();
         saved = true;
-    }, "Lyrics saved. Click a slide to preview it.");
+    }, "Saved.");
     return saved;
 }
 async function persistEntries(nextEntries, selection) {
     let saved = false;
-    await run(
-        async () => {
-            if (!draft.value.title.trim())
-                throw new Error(
-                    "Give this group a name before saving an entry.",
-                );
-            const body = { ...payload(), [entryField.value]: nextEntries };
-            const item = await api(
-                draft.value.id
-                    ? `/studio/items/${draft.value.id}`
-                    : "/studio/items",
-                draft.value.id ? "PUT" : "POST",
-                body,
-            );
-            items.value = [
-                item,
-                ...items.value.filter((i) => i.id !== item.id),
-            ];
-            draft.value = identifiedItem(copy(item), draft.value);
-            selectedEntry.value = selection;
-            entryFormDirty.value = false;
-            rememberBaseline();
-            saved = true;
-        },
-        kind.value === "excerpt"
-            ? "Excerpt list saved. Click an excerpt to preview it."
-            : "Name list saved. Click a name to preview it.",
-    );
+    await run(async () => {
+        if (!draft.value.title.trim())
+            throw new Error("Give this group a name before saving an entry.");
+        const body = { ...payload(), [entryField.value]: nextEntries };
+        const item = await api(
+            draft.value.id
+                ? `/studio/items/${draft.value.id}`
+                : "/studio/items",
+            draft.value.id ? "PUT" : "POST",
+            body,
+        );
+        items.value = [item, ...items.value.filter((i) => i.id !== item.id)];
+        draft.value = identifiedItem(copy(item), draft.value);
+        selectedEntry.value = selection;
+        entryFormDirty.value = false;
+        rememberBaseline();
+        saved = true;
+    }, "Saved.");
     return saved;
 }
 async function saveEntry(index, entry) {
@@ -566,20 +701,29 @@ async function remove() {
 }
 async function publish(bibleSelection) {
     await run(async () => {
-        const next =
-            kind.value === "bible"
+        const next = mediaActive.value
+            ? await (
+                  kind.value === "video"
+                      ? videoWorkspace.value
+                      : filesWorkspace.value
+              ).publish()
+            : kind.value === "transcribe"
+              ? await transcribeWorkspace.value.publish(
+                    bibleSelection?.id ? bibleSelection : undefined,
+                )
+              : kind.value === "bible"
                 ? await bibleWorkspace.value.publish(
                       bibleSelection?.verses ? bibleSelection : undefined,
                   )
                 : await api("/studio/live", "POST", payload());
         if (next.revision >= (live.value?.revision || 0)) live.value = next;
-    }, "Sent to Live.");
+    });
 }
 async function clear() {
     await run(async () => {
         const next = await api("/studio/live", "DELETE");
         if (next.revision >= (live.value?.revision || 0)) live.value = next;
-    }, "Live screen cleared.");
+    });
 }
 async function upload(event) {
     const file = event.target.files?.[0];
@@ -603,20 +747,29 @@ function openPreferences() {
     modal.value = "branding";
 }
 async function savePreferences() {
-    await run(async () => {
-        const result = await api("/studio/branding", "PUT", preferences.value);
-        branding.value = result.branding;
-        live.value = {
-            snapshot: result.snapshot,
-            revision: result.revision,
-            fade_ms: result.fade_ms,
-            reduced_motion: result.reduced_motion,
-        };
-        modal.value = null;
-    }, "Branding saved. New items will use these defaults.");
+    await run(
+        async () => {
+            const result = await api(
+                "/studio/branding",
+                "PUT",
+                preferences.value,
+            );
+            branding.value = result.branding;
+            live.value = {
+                snapshot: result.snapshot,
+                revision: result.revision,
+                fade_ms: result.fade_ms,
+                reduced_motion: result.reduced_motion,
+            };
+            modal.value = null;
+        },
+        "Saved.",
+        "settings",
+    );
 }
 async function copyLink() {
     notice.value = "";
+    noticeArea.value = "modal";
     try {
         if (navigator.clipboard) {
             await navigator.clipboard.writeText(outputUrl.value);
@@ -654,7 +807,7 @@ function beforeLeave(e) {
         e.returnValue = "";
     }
 }
-let noticeTimer, errorTimer;
+let noticeTimer;
 watch(
     notice,
     (value) => {
@@ -666,20 +819,8 @@ watch(
     },
     { flush: "sync" },
 );
-watch(
-    error,
-    (value) => {
-        clearTimeout(errorTimer);
-        if (value)
-            errorTimer = setTimeout(() => {
-                error.value = "";
-            }, 8000);
-    },
-    { flush: "sync" },
-);
 onUnmounted(() => {
     clearTimeout(noticeTimer);
-    clearTimeout(errorTimer);
 });
 restoreSection();
 watch(
@@ -687,12 +828,34 @@ watch(
     captureWorkspace,
     { deep: true },
 );
+let libraryTimer,
+    libraryRefreshing = false;
+async function refreshLibrary() {
+    if (libraryRefreshing || busy.value || document.hidden) return;
+    libraryRefreshing = true;
+    try {
+        const data = await api("/studio/library", "GET", undefined, {
+            signal: AbortSignal.timeout(10000),
+        });
+        items.value = data.items.map((item) => identifiedItem(item));
+        logos.value = data.logos;
+        if (!bookmarking.value.size)
+            songBookmarks.value = new Set(data.songBookmarks || []);
+    } catch {
+    } finally {
+        libraryRefreshing = false;
+    }
+}
 onMounted(() => {
+    libraryTimer = setInterval(refreshLibrary, 5000);
+    window.addEventListener("click", closeProfile);
     window.addEventListener("beforeunload", beforeLeave);
     window.addEventListener("scroll", rememberPageScroll, { passive: true });
     restoreScroll();
 });
 onUnmounted(() => {
+    clearInterval(libraryTimer);
+    window.removeEventListener("click", closeProfile);
     window.removeEventListener("beforeunload", beforeLeave);
     window.removeEventListener("scroll", rememberPageScroll);
 });
@@ -700,6 +863,7 @@ onUnmounted(() => {
 <template>
     <main ref="studioRoot" class="studio-app" @scroll.capture="rememberScroll">
         <Head title="Control room" />
+        <TeamMembers v-if="teamOpen" @close="teamOpen = false" />
         <header class="topbar">
             <a href="/" class="wordbrand" aria-label="NewTribes Assembly home">
                 <img
@@ -713,32 +877,48 @@ onUnmounted(() => {
                     v-for="tab in tabs"
                     :key="tab.key"
                     :class="{ active: kind === tab.key }"
+                    :data-capture-state="
+                        tab.key === 'transcribe' ? transcribeStatus : undefined
+                    "
+                    :title="
+                        tab.key === 'transcribe' && transcribeSessionOn
+                            ? transcribeIndicator
+                            : tab.label
+                    "
+                    :aria-description="
+                        tab.key === 'transcribe' && transcribeSessionOn
+                            ? transcribeIndicator
+                            : undefined
+                    "
                     :aria-current="kind === tab.key ? 'page' : undefined"
                     @click="changeKind(tab.key)"
                 >
-                    <component :is="tab.icon" :size="16" />{{ tab.label }}
+                    <component :is="tab.icon" :size="16" /><span
+                        v-if="tab.key === 'transcribe' && transcribeSessionOn"
+                        class="capture-badge"
+                        :class="{ paused: transcribeStatus === 'paused' }"
+                        :title="transcribeIndicator"
+                        aria-hidden="true"
+                    ></span
+                    >{{ tab.label }}
                 </button>
             </nav>
             <div class="top-actions">
                 <button
-                    class="secondary obs-link-button"
+                    class="icon-button obs-link-button"
                     aria-label="OBS output link"
+                    title="OBS output link"
                     @click="modal = 'output'"
                 >
-                    <Link2 :size="17" />
-                    <span class="obs-link-label">OBS output link</span>
-                    <ArrowUpRight :size="16" />
+                    <Link2 :size="19" />
                 </button>
                 <button
-                    class="secondary projector-link-button"
+                    class="icon-button projector-link-button"
                     title="Open projector"
                     aria-label="Open projector"
                     @click="openProjector"
                 >
-                    <Presentation :size="19" /><span
-                        class="projector-link-label"
-                        >Projector</span
-                    >
+                    <Presentation :size="19" />
                 </button>
                 <button
                     class="icon-button"
@@ -746,18 +926,43 @@ onUnmounted(() => {
                     aria-label="Branding and transitions"
                     @click="openPreferences"
                 >
-                    <Settings2 :size="20" /></button
-                ><span class="user-avatar" :title="user?.name">{{
-                    user?.name?.charAt(0).toUpperCase()
-                }}</span
-                ><button
-                    class="icon-button"
-                    title="Sign out"
-                    aria-label="Sign out"
-                    @click="router.post('/logout')"
-                >
-                    <LogOut :size="18" />
+                    <Settings2 :size="20" />
                 </button>
+                <span
+                    v-if="notice && noticeArea === 'settings'"
+                    class="inline-status"
+                    role="status"
+                    ><Check :size="13" />{{ notice }}</span
+                >
+                <details
+                    ref="profileMenu"
+                    class="profile-menu"
+                    @keydown.esc.prevent="profileMenu.open = false"
+                >
+                    <summary aria-label="Profile menu" title="Profile menu">
+                        <span class="user-avatar">{{
+                            user?.name?.charAt(0).toUpperCase()
+                        }}</span>
+                    </summary>
+                    <div class="profile-dropdown">
+                        <strong>{{ user?.name }}</strong>
+                        <button
+                            v-if="user?.is_owner"
+                            @click="
+                                teamOpen = true;
+                                profileMenu.open = false;
+                            "
+                        >
+                            <Users :size="16" />Team members
+                        </button>
+                        <button
+                            :disabled="transcribeBusy"
+                            @click="router.post('/logout')"
+                        >
+                            <LogOut :size="16" />Sign out
+                        </button>
+                    </div>
+                </details>
             </div>
         </header>
         <nav class="section-rail" aria-label="Content sections">
@@ -765,15 +970,31 @@ onUnmounted(() => {
                 v-for="tab in tabs"
                 :key="tab.key"
                 :class="{ active: kind === tab.key }"
+                :data-capture-state="
+                    tab.key === 'transcribe' ? transcribeStatus : undefined
+                "
+                :title="
+                    tab.key === 'transcribe' && transcribeSessionOn
+                        ? transcribeIndicator
+                        : tab.label
+                "
+                :aria-description="
+                    tab.key === 'transcribe' && transcribeSessionOn
+                        ? transcribeIndicator
+                        : undefined
+                "
                 :aria-label="tab.label"
                 :aria-current="kind === tab.key ? 'page' : undefined"
-                :title="tab.label"
                 @click="changeKind(tab.key)"
             >
                 <component :is="tab.icon" :size="17" /><span
-                    class="rail-label"
-                    >{{ tab.label }}</span
-                >
+                    v-if="tab.key === 'transcribe' && transcribeSessionOn"
+                    class="capture-badge"
+                    :class="{ paused: transcribeStatus === 'paused' }"
+                    :title="transcribeIndicator"
+                    aria-hidden="true"
+                ></span
+                ><span class="rail-label">{{ tab.label }}</span>
             </button>
         </nav>
         <div class="notification-region">
@@ -785,14 +1006,55 @@ onUnmounted(() => {
                     ×
                 </button>
             </div>
-            <div v-if="notice" class="banner success" role="status">
-                <CheckCircle2 :size="17" /><span>{{ notice }}</span
-                ><button aria-label="Dismiss notification" @click="notice = ''">
-                    ×
-                </button>
-            </div>
         </div>
+
         <section class="workspace">
+            <MediaWorkspace
+                v-if="videoMounted"
+                v-show="kind === 'video'"
+                ref="videoWorkspace"
+                kind="video"
+                :active="kind === 'video'"
+                :live="live"
+                :busy="busy"
+                :clock-offset="clockOffset"
+                :memory="workspace.media.video"
+                @preview="mediaPreviews.video = $event"
+                @ready="mediaReady.video = $event"
+                @live="mediaChanged"
+                @send="publish"
+            />
+            <MediaWorkspace
+                v-if="filesMounted"
+                v-show="kind === 'file'"
+                ref="filesWorkspace"
+                kind="file"
+                :active="kind === 'file'"
+                :live="live"
+                :busy="busy"
+                :clock-offset="clockOffset"
+                :memory="workspace.media.file"
+                @preview="mediaPreviews.file = $event"
+                @ready="mediaReady.file = $event"
+                @live="mediaChanged"
+                @send="publish"
+            />
+            <TranscribeWorkspace
+                v-if="transcribeMounted"
+                v-show="kind === 'transcribe'"
+                :active="kind === 'transcribe'"
+                ref="transcribeWorkspace"
+                :branding="branding"
+                :logos="logos"
+                :busy="busy"
+                :live-snapshot="live?.snapshot"
+                @preview="transcribePreview = $event"
+                @ready="transcribeReady = $event"
+                @send="publish"
+                @session-state="transcribeBusy = $event"
+                @capture-state="transcribeStatus = $event"
+                @open="changeKind('transcribe')"
+            />
             <BibleWorkspace
                 v-if="bibleMounted"
                 v-show="kind === 'bible'"
@@ -807,7 +1069,10 @@ onUnmounted(() => {
                 @preview="biblePreview = $event"
                 @ready="bibleReady = $event"
             />
-            <aside v-if="kind !== 'bible'" class="library panel">
+            <aside
+                v-if="!['bible', 'transcribe', 'video', 'file'].includes(kind)"
+                class="library panel"
+            >
                 <div class="panel-heading">
                     <div>
                         <p class="eyebrow">YOUR LIBRARY</p>
@@ -819,6 +1084,14 @@ onUnmounted(() => {
                     <Plus :size="18" />Create
                     {{ grouped ? "group" : "song" }}
                 </button>
+                <a
+                    v-if="kind === 'song'"
+                    class="song-import-link text-button"
+                    href="/studio/songs/import"
+                    target="_blank"
+                    rel="noopener"
+                    ><Upload :size="15" />Import songs</a
+                >
                 <div class="search-box">
                     <Search :size="16" /><input
                         v-model="query"
@@ -830,41 +1103,96 @@ onUnmounted(() => {
                         aria-label="Search saved items"
                     />
                 </div>
-                <div class="library-items" data-memory-scroll="library">
+                <nav
+                    v-if="kind === 'song'"
+                    class="song-library-filters"
+                    aria-label="Song library filter"
+                >
                     <button
+                        :aria-pressed="!onlyBookmarks"
+                        @click="onlyBookmarks = false"
+                    >
+                        All songs
+                    </button>
+                    <button
+                        :aria-pressed="onlyBookmarks"
+                        @click="onlyBookmarks = true"
+                    >
+                        <Bookmark :size="13" />Bookmarked
+                    </button>
+                </nav>
+                <div class="library-items" data-memory-scroll="library">
+                    <div
                         v-for="item in filtered"
                         :key="item.id"
-                        class="library-item"
-                        :class="{ selected: draft.id === item.id }"
-                        @click="loadItem(item)"
+                        class="library-row"
                     >
-                        <span class="item-symbol"
-                            ><component :is="activeTab.icon" :size="18" /></span
-                        ><span class="item-description"
-                            ><strong>{{ item.title }}</strong
-                            ><small>{{
-                                kind === "song"
-                                    ? `${songSlides(item).length} slides`
-                                    : kind === "lower_third"
-                                      ? `${item.people?.length || 0} ${item.people?.length === 1 ? "name" : "names"}`
-                                      : kind === "excerpt"
-                                        ? `${item.excerpts?.length || 0} ${item.excerpts?.length === 1 ? "excerpt" : "excerpts"}`
-                                        : item.config.name ||
-                                          item.config.reference ||
-                                          item.config.layout
-                            }}</small></span
-                        ><ChevronRight :size="14" />
-                    </button>
+                        <button
+                            class="library-item"
+                            :class="{ selected: draft.id === item.id }"
+                            @click="loadItem(item)"
+                        >
+                            <span class="item-symbol"
+                                ><component
+                                    :is="activeTab.icon"
+                                    :size="18" /></span
+                            ><span class="item-description"
+                                ><strong>{{ item.title }}</strong
+                                ><small>{{
+                                    kind === "song"
+                                        ? `${songSlides(item).length} slides`
+                                        : kind === "lower_third"
+                                          ? `${item.people?.length || 0} ${item.people?.length === 1 ? "name" : "names"}`
+                                          : kind === "excerpt"
+                                            ? `${item.excerpts?.length || 0} ${item.excerpts?.length === 1 ? "excerpt" : "excerpts"}`
+                                            : item.config.name ||
+                                              item.config.reference ||
+                                              item.config.layout
+                                }}</small></span
+                            ><ChevronRight :size="14" />
+                        </button>
+                        <button
+                            v-if="kind === 'song'"
+                            class="icon-button song-bookmark"
+                            :class="{ bookmarked: songBookmarks.has(item.id) }"
+                            :aria-label="`Bookmark ${item.title}`"
+                            :title="
+                                songBookmarks.has(item.id)
+                                    ? 'Remove bookmark'
+                                    : 'Bookmark song'
+                            "
+                            :aria-pressed="songBookmarks.has(item.id)"
+                            :disabled="bookmarking.has(item.id)"
+                            @click="toggleBookmark(item)"
+                        >
+                            <Bookmark
+                                :size="15"
+                                :fill="
+                                    songBookmarks.has(item.id)
+                                        ? 'currentColor'
+                                        : 'none'
+                                "
+                            />
+                        </button>
+                    </div>
                     <div v-if="!filtered.length" class="library-empty">
                         <component :is="activeTab.icon" :size="28" />
                         <h3>
-                            {{ query ? "Nothing found" : "A fresh canvas" }}
+                            {{
+                                onlyBookmarks && kind === "song"
+                                    ? "No bookmarked songs"
+                                    : query
+                                      ? "Nothing found"
+                                      : "A fresh canvas"
+                            }}
                         </h3>
                         <p>
                             {{
-                                query
-                                    ? "Try another search."
-                                    : `Create your first ${grouped ? "group" : "song"} and save it here for next time.`
+                                onlyBookmarks && kind === "song"
+                                    ? "Bookmark songs from All songs to find them here."
+                                    : query
+                                      ? "Try another search."
+                                      : `Create your first ${grouped ? "group" : "song"} and save it here for next time.`
                             }}
                         </p>
                     </div>
@@ -874,8 +1202,27 @@ onUnmounted(() => {
                     reuse.
                 </div>
             </aside>
-            <section v-if="kind !== 'bible'" class="editor panel">
-                <div class="panel-heading">
+            <section
+                v-if="!['bible', 'transcribe', 'video', 'file'].includes(kind)"
+                class="editor panel"
+                :class="{
+                    'song-editor': kind === 'song',
+                    'song-editing': kind === 'song' && songEditing,
+                }"
+            >
+                <div v-if="kind === 'song'" class="panel-heading song-heading">
+                    <label
+                        >Song title<input
+                            v-model="draft.title"
+                            aria-label="Song title"
+                            maxlength="160"
+                            placeholder="e.g. Song title"
+                    /></label>
+                    <span class="unsaved" v-if="dirty || entryFormDirty"
+                        >Unsaved</span
+                    >
+                </div>
+                <div v-else class="panel-heading">
                     <div>
                         <p class="eyebrow">PREPARE</p>
                         <h2>
@@ -895,7 +1242,7 @@ onUnmounted(() => {
                     >
                 </div>
                 <div class="editor-fixed-controls">
-                    <label
+                    <label v-if="grouped"
                         >{{ grouped ? "Group name" : "Song title"
                         }}<input
                             v-model="draft.title"
@@ -935,7 +1282,16 @@ onUnmounted(() => {
                             Design
                         </button>
                     </nav>
+                    <TypographyToolbar
+                        v-if="kind === 'song'"
+                        v-model="draft.config"
+                    />
                 </div>
+                <TypographyToolbar
+                    v-if="kind !== 'song'"
+                    v-model="draft.config"
+                    :default-align="kind === 'lower_third' ? 'left' : 'center'"
+                />
                 <div class="editor-scroll" data-memory-scroll="editor">
                     <GroupEntries
                         v-if="grouped"
@@ -993,6 +1349,7 @@ onUnmounted(() => {
                         </p>
                     </template>
                     <SongSlides
+                        ref="songEditor"
                         v-if="kind === 'song'"
                         v-show="editorTab === 'content'"
                         :key="`${draft.id || 'new'}:${entriesKey}`"
@@ -1000,6 +1357,7 @@ onUnmounted(() => {
                         :selected="selectedSection"
                         :busy="busy"
                         :save-lyrics="saveSongLyrics"
+                        @editing="songEditing = $event"
                         :memory="formMemory"
                         :is-live="entryIsLive"
                         @send="publishEntry"
@@ -1015,6 +1373,9 @@ onUnmounted(() => {
                         v-model="draft.config.layout"
                     />
                     <template v-if="editorTab === 'design'">
+                        <BackgroundTransparency
+                            v-model="draft.config.transparent"
+                        />
                         <div class="editor-divider"></div>
                         <div class="field-row">
                             <label class="field-title">Make it yours</label
@@ -1053,20 +1414,7 @@ onUnmounted(() => {
                                     /></div
                             ></label>
                         </div>
-                        <label
-                            >Text size
-                            <span class="range-value">{{
-                                draft.config.font_size
-                            }}</span><input
-                                type="range"
-                                v-model.number="draft.config.font_size"
-                                min="30"
-                                max="110"
-                            /><small
-                                >Maximum size; longer text automatically
-                                fits.</small
-                            ></label
-                        >
+
                         <template
                             v-if="
                                 kind !== 'lower_third' ||
@@ -1094,10 +1442,31 @@ onUnmounted(() => {
                     </template>
                 </div>
                 <footer class="editor-footer">
-                    <button class="secondary" :disabled="busy" @click="save">
+                    <button
+                        class="secondary"
+                        :disabled="
+                            busy || (kind === 'song' && !songEditing && !dirty)
+                        "
+                        @click="save"
+                    >
                         <Save :size="16" />{{
                             grouped ? "Save group" : "Save song"
                         }}
+                    </button>
+                    <span
+                        v-if="notice && noticeArea === 'editor'"
+                        class="inline-status"
+                        role="status"
+                        :title="notice"
+                        ><Check :size="13" />{{ notice }}</span
+                    >
+                    <button
+                        v-if="kind === 'song' && songEditing"
+                        class="text-button"
+                        :disabled="busy"
+                        @click="songEditor?.cancel()"
+                    >
+                        Cancel
                     </button>
                     <div>
                         <button
@@ -1135,7 +1504,10 @@ onUnmounted(() => {
                                 :disabled="
                                     busy ||
                                     (grouped && !entries.length) ||
-                                    (kind === 'bible' && !bibleReady)
+                                    (kind === 'bible' && !bibleReady) ||
+                                    (kind === 'transcribe' &&
+                                        !transcribeReady) ||
+                                    (mediaActive && !mediaReady[kind])
                                 "
                                 @click="publish()"
                             >
@@ -1145,6 +1517,15 @@ onUnmounted(() => {
                     </div>
                     <GraphicStage
                         :snapshot="preview"
+                        :background="previewBackground"
+                        @media-metadata="
+                            mediaActive &&
+                            (kind === 'video'
+                                ? videoWorkspace
+                                : filesWorkspace
+                            )?.rememberMetadata($event)
+                        "
+                        :clock-offset="clockOffset"
                         :revision="'preview'"
                         checker
                         fit
@@ -1160,7 +1541,9 @@ onUnmounted(() => {
                         <h2>
                             <span
                                 class="live-dot"
-                                :class="{ on: live?.snapshot }"
+                                :class="{
+                                    on: live?.snapshot || live?.background,
+                                }"
                             ></span
                             >Live
                         </h2>
@@ -1168,20 +1551,40 @@ onUnmounted(() => {
                             <span class="monitor-kind">{{ liveKind }}</span>
                             <span
                                 class="live-label"
-                                :class="{ on: live?.snapshot }"
-                                >{{ live?.snapshot ? "ON AIR" : "CLEAR" }}</span
+                                :class="{
+                                    on: live?.snapshot || live?.background,
+                                }"
+                                >{{
+                                    live?.snapshot || live?.background
+                                        ? "ON AIR"
+                                        : "CLEAR"
+                                }}</span
                             >
+                            <button
+                                v-if="live?.background"
+                                class="clear-button"
+                                :disabled="busy"
+                                @click="stopBackground"
+                            >
+                                <Square :size="13" />Stop background
+                            </button>
                             <button
                                 class="clear-button"
                                 :disabled="busy || !live?.snapshot"
                                 @click="clear"
                             >
-                                <Square :size="13" />Clear Live
+                                <Square :size="13" />{{
+                                    live?.background
+                                        ? "Clear text"
+                                        : "Clear Live"
+                                }}
                             </button>
                         </div>
                     </div>
                     <GraphicStage
                         :snapshot="live?.snapshot"
+                        :background="live?.background"
+                        :clock-offset="clockOffset"
                         :revision="live?.revision"
                         :fade="live?.fade_ms ?? 300"
                         :reduced="live?.reduced_motion"
@@ -1205,15 +1608,6 @@ onUnmounted(() => {
                 </footer>
             </section>
         </section>
-        <footer class="workspace-heading workspace-footer">
-            <div>
-                <p class="eyebrow">YOUR CONTROL ROOM</p>
-                <h1>Prepare the next moment<span>.</span></h1>
-                <p class="muted">
-                    Everything starts in Preview. You decide when it goes live.
-                </p>
-            </div>
-        </footer>
 
         <input
             type="file"
@@ -1375,6 +1769,13 @@ onUnmounted(() => {
                         Save preferences <Check :size="16" />
                     </button>
                 </form>
+                <p
+                    v-if="notice && noticeArea === 'modal'"
+                    class="inline-status"
+                    role="status"
+                >
+                    <Check :size="13" />{{ notice }}
+                </p>
                 <p v-if="error" class="error" role="alert">{{ error }}</p>
             </section>
         </div>

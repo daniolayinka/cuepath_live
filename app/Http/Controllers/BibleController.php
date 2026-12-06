@@ -46,7 +46,7 @@ class BibleController extends Controller
             throw ValidationException::withMessages(['slide_index' => 'Select an available Bible slide.']);
         }
         $state = DB::transaction(function () use ($snapshot) {
-            $state = StudioState::lockForUpdate()->findOrFail(1);
+            $state = StudioState::forUser(lock: true);
             $state->snapshot = $snapshot;
             $state->revision++;
             $state->save();

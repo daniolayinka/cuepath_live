@@ -156,4 +156,16 @@ class BibleWorkflowTest extends TestCase
         $this->getJson('/studio/bible/translations')->assertStatus(503);
         Event::assertNotDispatched(LiveStateChanged::class);
     }
+
+    public function test_bible_typography_preserves_read_only_scripture_and_published_style(): void
+    {
+        $this->owner();
+        $this->fakeSource();
+        $selection = $this->selection();
+        $selection['config'] = [...$selection['config'], 'bold' => false, 'italic' => true, 'text_align' => 'right'];
+        $this->postJson('/studio/bible/preview', $selection)->assertOk()->assertJsonPath('slides.0.italic', true)->assertJsonPath('slides.0.text_align', 'right');
+        $this->postJson('/studio/bible/live', $selection)->assertOk()->assertJsonPath('snapshot.bold', false)->assertJsonPath('snapshot.italic', true)->assertJsonPath('snapshot.text_align', 'right');
+        $selection['config']['text_align'] = 'invalid';
+        $this->postJson('/studio/bible/live', $selection)->assertUnprocessable();
+    }
 }

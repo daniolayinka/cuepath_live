@@ -69,4 +69,20 @@ class OperatorEnhancementsTest extends TestCase
         $this->get('/projector/'.$old)->assertNotFound();
         $this->get('/projector/'.$new)->assertOk();
     }
+
+    public function test_graphic_typography_is_saved_and_published_for_all_editable_kinds(): void
+    {
+        $this->actingAs(User::factory()->create());
+        StudioState::factory()->create();
+        foreach (['lower_third', 'excerpt', 'song'] as $kind) {
+            $body = GraphicItem::factory()->make()->only('kind', 'title', 'config', 'sections');
+            $body['kind'] = $kind;
+            $body['config'] = [...$body['config'], 'template' => 'plain', 'layout' => $kind === 'lower_third' ? 'lower' : 'full', 'name' => 'Speaker', 'body' => 'Spoken words.', 'bold' => false, 'italic' => true, 'text_align' => 'right'];
+            $body['sections'] = $kind === 'song' ? [['label' => 'Slide 1', 'text' => 'Song words.']] : [];
+            $this->postJson('/studio/items', $body)->assertCreated()->assertJsonPath('config.italic', true)->assertJsonPath('config.text_align', 'right');
+            $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.bold', false)->assertJsonPath('snapshot.italic', true)->assertJsonPath('snapshot.text_align', 'right');
+            $body['config']['text_align'] = 'invalid';
+            $this->postJson('/studio/items', $body)->assertUnprocessable();
+        }
+    }
 }

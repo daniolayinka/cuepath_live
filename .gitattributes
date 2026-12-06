@@ -9,3 +9,8 @@
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
+
+*.pdf binary
+*.mp4 binary
+/public/build/** linguist-generated=true
+/public/build/pdf-assets/** -text -whitespace

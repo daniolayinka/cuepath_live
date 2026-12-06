@@ -1,8 +1,12 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed } from "vue";
+import MediaLayer from "./MediaLayer.vue";
 import Graphic from "./Graphic.vue";
 const props = defineProps({
     snapshot: Object,
+    background: Object,
+    quiet: { type: Boolean, default: true },
+    clockOffset: { type: Number, default: 0 },
     revision: [Number, String],
     fade: { type: Number, default: 300 },
     reduced: { type: Boolean, default: false },
@@ -10,6 +14,7 @@ const props = defineProps({
     output: Boolean,
     fit: Boolean,
 });
+const emit = defineEmits(["media-metadata"]);
 const container = ref(null),
     scale = ref(1),
     offset = ref({ x: 0, y: 0 });
@@ -57,6 +62,13 @@ const contentKey = computed(() =>
                 '--fade': `${duration}ms`,
             }"
         >
+            <MediaLayer
+                v-if="background"
+                :background="background"
+                :quiet="quiet"
+                :clock-offset="clockOffset"
+                @metadata="emit('media-metadata',$event)"
+            />
             <Transition name="graphic-fade" mode="in-out"
                 ><Graphic
                     v-if="snapshot"
@@ -64,7 +76,7 @@ const contentKey = computed(() =>
                     :snapshot="snapshot"
             /></Transition>
         </div>
-        <div v-if="!snapshot && !output" class="empty-stage">
+        <div v-if="!snapshot && !background && !output" class="empty-stage">
             <span>OUTPUT CLEAR</span><small>Your camera stays visible</small>
         </div>
     </div>

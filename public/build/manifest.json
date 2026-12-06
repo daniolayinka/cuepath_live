@@ -1,0 +1,167 @@
+{
+  "__plugin-vue_export-helper-DlAUqK2U.js": {
+    "file": "assets/_plugin-vue_export-helper-DlAUqK2U.js",
+    "name": "_plugin-vue_export-helper"
+  },
+  "_api-cAziBqz1.js": {
+    "file": "assets/api-cAziBqz1.js",
+    "name": "api",
+    "imports": [
+      "_createLucideIcon-BkgHWy9Y.js"
+    ]
+  },
+  "_arrow-right-DUrE_O5C.js": {
+    "file": "assets/arrow-right-DUrE_O5C.js",
+    "name": "arrow-right",
+    "imports": [
+      "_createLucideIcon-BkgHWy9Y.js"
+    ]
+  },
+  "_createLucideIcon-BkgHWy9Y.js": {
+    "file": "assets/createLucideIcon-BkgHWy9Y.js",
+    "name": "createLucideIcon",
+    "imports": [
+      "resources/js/app.js"
+    ]
+  },
+  "_feed-Clwm_xXD.js": {
+    "file": "assets/feed-Clwm_xXD.js",
+    "name": "feed",
+    "imports": [
+      "resources/js/app.js",
+      "__plugin-vue_export-helper-DlAUqK2U.js"
+    ],
+    "dynamicImports": [
+      "node_modules/pdfjs-dist/build/pdf.mjs",
+      "node_modules/hls.js/dist/hls.mjs"
+    ],
+    "css": [
+      "assets/feed-D1cIk0_Y.css"
+    ],
+    "assets": [
+      "assets/pdf.worker.min-CIqJB0yW.mjs"
+    ]
+  },
+  "_feed-D1cIk0_Y.css": {
+    "file": "assets/feed-D1cIk0_Y.css",
+    "src": "_feed-D1cIk0_Y.css"
+  },
+  "node_modules/hls.js/dist/hls.mjs": {
+    "file": "assets/hls-sJrtmf0T.js",
+    "name": "hls",
+    "src": "node_modules/hls.js/dist/hls.mjs",
+    "isDynamicEntry": true
+  },
+  "node_modules/pdfjs-dist/build/pdf.mjs": {
+    "file": "assets/pdf-AVAxhmeW.js",
+    "name": "pdf",
+    "src": "node_modules/pdfjs-dist/build/pdf.mjs",
+    "isDynamicEntry": true
+  },
+  "node_modules/pdfjs-dist/build/pdf.worker.min.mjs": {
+    "file": "assets/pdf.worker.min-CIqJB0yW.mjs",
+    "src": "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
+  },
+  "resources/css/studio-pattern.svg": {
+    "file": "assets/studio-pattern-DIdscCZ3.svg",
+    "src": "resources/css/studio-pattern.svg"
+  },
+  "resources/js/Pages/Auth.vue": {
+    "file": "assets/Auth-C_LD8V3n.js",
+    "name": "Auth",
+    "src": "resources/js/Pages/Auth.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "_arrow-right-DUrE_O5C.js",
+      "_createLucideIcon-BkgHWy9Y.js"
+    ]
+  },
+  "resources/js/Pages/JoinTeam.vue": {
+    "file": "assets/JoinTeam-BztZwSdp.js",
+    "name": "JoinTeam",
+    "src": "resources/js/Pages/JoinTeam.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js"
+    ]
+  },
+  "resources/js/Pages/Output.vue": {
+    "file": "assets/Output-DDC4nJ5B.js",
+    "name": "Output",
+    "src": "resources/js/Pages/Output.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_feed-Clwm_xXD.js",
+      "resources/js/app.js",
+      "__plugin-vue_export-helper-DlAUqK2U.js"
+    ]
+  },
+  "resources/js/Pages/Projector.vue": {
+    "file": "assets/Projector-BZi_FaS8.js",
+    "name": "Projector",
+    "src": "resources/js/Pages/Projector.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "_feed-Clwm_xXD.js",
+      "__plugin-vue_export-helper-DlAUqK2U.js",
+      "_createLucideIcon-BkgHWy9Y.js"
+    ],
+    "css": [
+      "assets/Projector-CopjXuKn.css"
+    ]
+  },
+  "resources/js/Pages/SongImport.vue": {
+    "file": "assets/SongImport-v9zG8BME.js",
+    "name": "SongImport",
+    "src": "resources/js/Pages/SongImport.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "_api-cAziBqz1.js",
+      "__plugin-vue_export-helper-DlAUqK2U.js",
+      "_createLucideIcon-BkgHWy9Y.js"
+    ],
+    "css": [
+      "assets/SongImport-fg9Zws1b.css"
+    ]
+  },
+  "resources/js/Pages/Studio.vue": {
+    "file": "assets/Studio-Ck_Y9ozE.js",
+    "name": "Studio",
+    "src": "resources/js/Pages/Studio.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "_api-cAziBqz1.js",
+      "__plugin-vue_export-helper-DlAUqK2U.js",
+      "_createLucideIcon-BkgHWy9Y.js",
+      "_feed-Clwm_xXD.js",
+      "_arrow-right-DUrE_O5C.js"
+    ],
+    "css": [
+      "assets/Studio-BCKGicZY.css"
+    ]
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-M3bIPxmG.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "dynamicImports": [
+      "resources/js/Pages/Auth.vue",
+      "resources/js/Pages/JoinTeam.vue",
+      "resources/js/Pages/Output.vue",
+      "resources/js/Pages/Projector.vue",
+      "resources/js/Pages/SongImport.vue",
+      "resources/js/Pages/Studio.vue"
+    ],
+    "css": [
+      "assets/app-CEozYlnR.css"
+    ],
+    "assets": [
+      "assets/studio-pattern-DIdscCZ3.svg"
+    ]
+  }
+}

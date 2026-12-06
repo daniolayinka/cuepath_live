@@ -32,15 +32,51 @@ export function copy(value) {
     return JSON.parse(JSON.stringify(value));
 }
 export function splitLyrics(lyrics = "") {
-    return lyrics
+    const sections = [];
+    let lines = [],
+        label = null;
+    function flush() {
+        let text = lines.join("\n").trim();
+        lines = [];
+        if (!text) return;
+        let part = 0;
+        while (text) {
+            const characters = [...text];
+            let end = Math.min(1200, characters.length);
+            if (characters.length > 1200) {
+                const head = characters.slice(0, 1201);
+                let boundary = head.lastIndexOf("\n");
+                if (boundary < 300) boundary = head.lastIndexOf(" ");
+                if (boundary > 0) end = boundary;
+                else end = characters.length;
+            }
+            const body = characters.slice(0, end).join("").trim();
+            text = characters.slice(end).join("").trimStart();
+            part++;
+            sections.push({
+                label: label
+                    ? label + (part > 1 ? ` (${part})` : "")
+                    : `Slide ${sections.length + 1}`,
+                text: body,
+            });
+        }
+        label = null;
+    }
+    for (const line of lyrics
         .replace(/\r\n?/g, "\n")
-        .trim()
-        .split(/\n(?:[\t ]*\n)+/)
-        .filter((text) => text.trim())
-        .map((text, index) => ({
-            label: `Slide ${index + 1}`,
-            text: text.trim(),
-        }));
+        .replace(/\[force-verse-break\]/gi, "\n\n")
+        .split("\n")) {
+        const match = line.match(
+            /^\s*\[?(Verse(?:\s+\d+)?|Chorus(?:\s+\d+)?|Pre[- ]chorus(?:\s+\d+)?|Bridge(?:\s+\d+)?|Refrain|Intro|Outro|Tag|Ending)\]?:?\s*$/i,
+        );
+        if (match) {
+            flush();
+            label = match[1].trim();
+        } else if (!line.trim()) flush();
+        else lines.push(line);
+    }
+    flush();
+    return sections;
 }
 export function songLyrics(item) {
     return (

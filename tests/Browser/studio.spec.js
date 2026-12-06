@@ -100,9 +100,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
             .click();
     }
     await page.getByRole("button", { name: "Save group", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText(
-        "Saved to your library.",
-    );
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await page
         .getByRole("button", { name: "Send to Live", exact: true })
         .click();
@@ -207,9 +205,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         await expect(output.locator(`.layout-${layout}`)).toHaveCount(1);
     }
     await page.getByRole("button", { name: "Save group", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText(
-        "Saved to your library.",
-    );
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await output.screenshot({
         path: "test-results/excerpt.png",
         omitBackground: true,
@@ -225,10 +221,8 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         .fill(
             "We gather with grateful hearts\nWe lift our voices together\n\nA new song rises\nA song of hope and praise",
         );
-    await page
-        .getByRole("button", { name: "Save lyrics", exact: true })
-        .click();
-    await expect(page.getByRole("status")).toContainText("Lyrics saved.");
+    await page.getByRole("button", { name: "Save song", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await page.getByRole("button", { name: "Design", exact: true }).click();
     await page
         .getByRole("button", { name: "Lower quarter", exact: true })
@@ -327,9 +321,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         .getByRole("button", { name: "Without logo", exact: true })
         .click();
     await page.getByRole("button", { name: "Save group", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText(
-        "Saved to your library.",
-    );
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await page
         .getByRole("button", { name: "Send to Live", exact: true })
         .click();

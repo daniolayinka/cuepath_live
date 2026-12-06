@@ -2,6 +2,7 @@ import { ref, onUnmounted, watch, toValue } from "vue";
 import Echo from "laravel-echo";
 import Pusher from "pusher-js";
 export function useLiveFeed(url, token, settings, initial) {
+    const clockOffset = ref(0);
     const state = ref(initial),
         connection = ref("Connecting"),
         revoked = ref(false);
@@ -22,6 +23,7 @@ export function useLiveFeed(url, token, settings, initial) {
         const g = generation;
         busy = true;
         try {
+            const sentAt = Date.now();
             const r = await fetch(toValue(url), {
                 cache: "no-store",
                 headers: { Accept: "application/json" },
@@ -32,7 +34,12 @@ export function useLiveFeed(url, token, settings, initial) {
                 return;
             }
             if (!r.ok) throw Error();
-            receive(await r.json(), g);
+            const data = await r.json();
+            if (g !== generation) return;
+            if (Number.isFinite(data.server_time))
+                clockOffset.value =
+                    data.server_time - (sentAt + Date.now()) / 2;
+            receive(data, g);
             connection.value =
                 echo?.connector?.pusher?.connection?.state === "connected"
                     ? "Connected"
@@ -93,5 +100,5 @@ export function useLiveFeed(url, token, settings, initial) {
         clearInterval(timer);
         echo?.disconnect();
     });
-    return { state, connection, revoked, sync };
+    return { state, connection, revoked, sync, clockOffset };
 }

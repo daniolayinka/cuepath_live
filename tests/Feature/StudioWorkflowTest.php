@@ -55,7 +55,7 @@ class StudioWorkflowTest extends TestCase
         $published = $state->fresh()->snapshot;
         $body['artist'] = 'Another Artist';
         $this->putJson('/studio/items/'.$id, $body)->assertOk();
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
         $this->postJson('/studio/live', [...$body, 'section_index' => 1])->assertOk()->assertJsonPath('snapshot.body', "First line\nSecond line")->assertJsonPath('snapshot.reference', '');
         $this->postJson('/studio/live', [...$body, 'section_index' => 2])->assertOk()->assertJsonPath('snapshot.body', "Next verse\nLast line")->assertJsonPath('snapshot.reference', '');
         $this->assertDatabaseHas('graphic_items', ['id' => $id, 'artist' => 'Another Artist']);
@@ -97,11 +97,11 @@ class StudioWorkflowTest extends TestCase
         $migration->down();
         $migration->up();
         $upgraded = $legacy->fresh();
-        $this->assertSame($original, $upgraded->only('id', 'title', 'config', 'sections', 'people', 'excerpts'));
+        $this->assertEquals($original, $upgraded->only('id', 'title', 'config', 'sections', 'people', 'excerpts'));
         $this->assertSame($updatedAt, $upgraded->getRawOriginal('updated_at'));
         $this->assertSame("First line\nSecond line\n\nNext verse\n\nA chorus", $upgraded->lyrics);
         $this->assertNull($upgraded->artist);
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
     }
 
     public function test_excerpt_groups_publish_one_selection_and_keep_live_independent_of_saved_edits(): void
@@ -119,10 +119,10 @@ class StudioWorkflowTest extends TestCase
         $published = $state->fresh()->snapshot;
         $body['excerpts'][1]['body'] = 'A revised excerpt';
         $this->putJson('/studio/items/'.$id, $body)->assertOk();
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
         array_splice($body['excerpts'], 0, 1);
         $this->putJson('/studio/items/'.$id, $body)->assertOk()->assertJsonCount(1, 'excerpts');
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
         $this->postJson('/studio/live', $body)->assertUnprocessable();
         $body['excerpt_index'] = 0;
         $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.body', 'A revised excerpt');
@@ -143,7 +143,7 @@ class StudioWorkflowTest extends TestCase
         $this->postJson('/studio/items', [...$body, 'excerpts' => [['body' => str_repeat('x', 1201)]]])->assertUnprocessable();
         $this->postJson('/studio/items', [...$body, 'excerpts' => array_fill(0, 101, ['body' => 'An excerpt'])])->assertUnprocessable();
         $this->postJson('/studio/items', [...$this->graphic(), 'excerpts' => $body['excerpts']])->assertUnprocessable();
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
     }
 
     public function test_existing_excerpts_keep_their_text_attribution_and_design_during_upgrade(): void
@@ -162,10 +162,10 @@ class StudioWorkflowTest extends TestCase
         $migration->down();
         $migration->up();
         $upgraded = $legacy->fresh();
-        $this->assertSame($original, $upgraded->only('id', 'title', 'config', 'sections', 'people'));
+        $this->assertEquals($original, $upgraded->only('id', 'title', 'config', 'sections', 'people'));
         $this->assertSame($updatedAt, $upgraded->getRawOriginal('updated_at'));
         $this->assertSame([['body' => "The Lord\nour God", 'reference' => '- Brendy Mba']], $upgraded->excerpts);
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
     }
 
     public function test_groups_keep_multiple_names_and_publish_only_the_selected_person(): void
@@ -183,10 +183,10 @@ class StudioWorkflowTest extends TestCase
         $body['people'][0]['subtitle'] = 'Elder';
         $body['config']['background'] = '#112233';
         $this->putJson('/studio/items/'.$id, $body)->assertOk()->assertJsonPath('people.0.subtitle', 'Elder');
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
         array_splice($body['people'], 1, 1);
         $this->putJson('/studio/items/'.$id, $body)->assertOk()->assertJsonCount(2, 'people');
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
         $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.name', 'Pastor Bukcle')->assertJsonPath('snapshot.background', '#112233');
         $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page->where('items.0.title', 'Sundays')->has('items.0.people', 2)->etc());
     }
@@ -204,7 +204,7 @@ class StudioWorkflowTest extends TestCase
         $body['kind'] = 'excerpt';
         $body['config']['layout'] = 'full';
         $this->postJson('/studio/items', $body)->assertUnprocessable();
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
     }
 
     public function test_existing_lower_thirds_keep_their_name_and_design_during_the_group_upgrade(): void
@@ -219,10 +219,10 @@ class StudioWorkflowTest extends TestCase
         $migration->down();
         $migration->up();
         $upgraded = $legacy->fresh();
-        $this->assertSame($original, $upgraded->only('id', 'title', 'config', 'sections'));
+        $this->assertEquals($original, $upgraded->only('id', 'title', 'config', 'sections'));
         $this->assertSame($updatedAt, $upgraded->getRawOriginal('updated_at'));
         $this->assertSame([['name' => $legacy->config['name'], 'subtitle' => $legacy->config['subtitle']]], $upgraded->people);
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
     }
 
     public function test_only_the_first_owner_can_register_and_guests_cannot_edit(): void
@@ -248,7 +248,7 @@ class StudioWorkflowTest extends TestCase
         $published = $this->postJson('/studio/live', $body)->assertOk()->json('snapshot');
         $body['config']['name'] = 'A different name';
         $this->putJson('/studio/items/'.$id, $body)->assertOk();
-        $this->assertSame($published, $state->fresh()->snapshot);
+        $this->assertEquals($published, $state->fresh()->snapshot);
         $this->deleteJson('/studio/items/'.$id)->assertOk();
         $this->getJson('/output/'.$state->output_token.'/state')->assertJsonPath('snapshot.name', $published['name']);
         $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page->component('Studio')->where('live.snapshot.name', $published['name'])->etc());

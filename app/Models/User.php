@@ -22,10 +22,24 @@ class User extends Authenticatable
      *
      * @return array<string, string>
      */
+    protected $attributes = ['is_active' => true];
+
+    public function workspaceId(): int
+    {
+        return $this->account_owner_id ?? $this->id;
+    }
+
+    public function isOwner(): bool
+    {
+        return $this->account_owner_id === null;
+    }
+
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'is_active' => 'boolean',
+            'account_owner_id' => 'integer',
             'password' => 'hashed',
         ];
     }

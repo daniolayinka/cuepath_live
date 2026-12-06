@@ -32,9 +32,7 @@ test("a lower-third group reuses its design across a saved list of names", async
         .click();
     await page.getByLabel("Background hex colour").fill("#123456");
     await page.getByRole("button", { name: "Save group", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText(
-        "Saved to your library.",
-    );
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await page.getByRole("button", { name: "Names", exact: true }).click();
     for (const [index, [name, title]] of [
         ["Brendy Mba", "Senior Elder"],

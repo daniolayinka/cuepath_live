@@ -24,10 +24,8 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
     const lyrics =
         "We gather in the morning\nWith grateful hearts\n\nA song of hope rises\nWe sing together\n \n\nLet joy fill this place";
     await page.getByLabel("Lyrics", { exact: true }).fill(lyrics);
-    await page
-        .getByRole("button", { name: "Save lyrics", exact: true })
-        .click();
-    await expect(page.getByRole("status")).toContainText("Lyrics saved.");
+    await page.getByRole("button", { name: "Save song", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await expect(page.locator(".song-slide")).toHaveCount(4);
     await expect(
         page.locator(".monitor:not(.live-monitor) .card-body").last(),
@@ -101,9 +99,7 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         .getByRole("button", { name: "Lower quarter", exact: true })
         .click();
     await page.getByRole("button", { name: "Save song", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText(
-        "Saved to your library.",
-    );
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await page.getByRole("button", { name: "Slides", exact: true }).click();
     await page
         .getByRole("button", { name: "Preview lyrics 2", exact: true })
@@ -131,9 +127,7 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
     await page
         .getByLabel("Lyrics", { exact: true })
         .fill(lyrics + "\n\nA final song of thanks");
-    await page
-        .getByRole("button", { name: "Save lyrics", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Save song", exact: true }).click();
     await expect(page.locator(".song-slide")).toHaveCount(5);
     await expect(output.locator(".card-body").last()).toHaveText(
         "A song of hope rises\nWe sing together",
@@ -175,9 +169,7 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         .getByRole("button", { name: "Edit lyrics", exact: true })
         .click();
     await page.getByLabel("Lyrics", { exact: true }).fill("");
-    await page
-        .getByRole("button", { name: "Save lyrics", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Save song", exact: true }).click();
     await expect(page.locator(".song-slide")).toHaveCount(1);
     await expect(
         page.locator(".monitor:not(.live-monitor) .card-body").last(),

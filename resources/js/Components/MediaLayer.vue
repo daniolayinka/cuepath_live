@@ -1,0 +1,325 @@
+<script setup>
+import {
+    ref,
+    computed,
+    watch,
+    onMounted,
+    onBeforeUnmount,
+    nextTick,
+} from "vue";
+import PdfPage from "./PdfPage.vue";
+import { loadYouTube, mediaPosition, shouldPlay } from "../lib/media";
+const props = defineProps({
+    background: Object,
+    quiet: { type: Boolean, default: true },
+    clockOffset: { type: Number, default: 0 },
+});
+const emit = defineEmits(["error", "position", "pages", "metadata"]);
+const video = ref(null),
+    iframe = ref(null),
+    error = ref(""),
+    audioBlocked = ref(false),
+    retryKey = ref(0);
+let player,
+    hls,
+    timer,
+    generation = 0;
+const youtube = computed(() => props.background?.source === "youtube");
+const embedUrl = computed(() =>
+    youtube.value
+        ? `https://www.youtube-nocookie.com/embed/${props.background.metadata.video_id}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}&playsinline=1&controls=0&rel=0`
+        : props.background?.url,
+);
+function fail(message) {
+    error.value = message;
+    emit("error", message);
+}
+async function sync() {
+    const bg = props.background;
+    if (!bg) return;
+    if (youtube.value && player?.getCurrentTime) {
+        try {
+            const duration = player.getDuration();
+            if (duration > 0)
+                emit("metadata", {
+                    id: bg.id,
+                    duration: Math.round(duration * 100) / 100,
+                });
+            const position = mediaPosition(
+                bg,
+                Date.now() + props.clockOffset,
+                duration,
+            );
+            if (Math.abs(player.getCurrentTime() - position) > 1.25)
+                player.seekTo(position, true);
+            player.setVolume(Math.round((bg.volume ?? 1) * 100));
+            props.quiet || bg.muted || audioBlocked.value
+                ? player.mute()
+                : player.unMute();
+            shouldPlay(bg, position, duration)
+                ? player.playVideo()
+                : player.pauseVideo();
+            emit("position", player.getCurrentTime());
+        } catch {}
+    } else if (video.value?.readyState >= 1) {
+        const el = video.value,
+            duration = Number.isFinite(el.duration) ? el.duration : 0;
+        const position = mediaPosition(
+            bg,
+            Date.now() + props.clockOffset,
+            duration,
+        );
+        if (
+            duration > 0 &&
+            Math.abs(el.currentTime - position) > 1.25 &&
+            el.seekable.length
+        )
+            try {
+                el.currentTime = position;
+            } catch {}
+        el.loop = !!bg.loop;
+        el.volume = bg.volume ?? 1;
+        el.muted = props.quiet || !!bg.muted || audioBlocked.value;
+        if (shouldPlay(bg, position, duration)) {
+            if (el.paused)
+                try {
+                    await el.play();
+                } catch (e) {
+                    if (e.name === "NotAllowedError") {
+                        audioBlocked.value = true;
+                        el.muted = true;
+                        el.play().catch(() => {});
+                    } else if (e.name !== "AbortError")
+                        fail(
+                            "Video playback failed. Check the source format and connection.",
+                        );
+                }
+        } else if (!el.paused) el.pause();
+        emit("position", el.currentTime);
+    }
+}
+async function load() {
+    const token = ++generation;
+    player?.destroy();
+    player = null;
+    hls?.destroy();
+    hls = null;
+    error.value = "";
+    audioBlocked.value = false;
+    await nextTick();
+    const bg = props.background;
+    if (!bg || token !== generation) return;
+    if (youtube.value) {
+        try {
+            const YT = await loadYouTube();
+            if (token !== generation || !iframe.value) return;
+            player = new YT.Player(iframe.value, {
+                events: {
+                    onReady: () => sync(),
+                    onAutoplayBlocked: () => {
+                        audioBlocked.value = true;
+                        player.mute();
+                        player.playVideo();
+                    },
+                    onError: () =>
+                        fail(
+                            "YouTube refused playback. Check that the video allows embedding.",
+                        ),
+                },
+            });
+        } catch (e) {
+            if (token === generation) fail(e.message);
+        }
+    } else if (bg.kind === "video" && video.value) {
+        const el = video.value;
+        if (
+            /\.m3u8(?:[?#]|$)/i.test(bg.url || "") ||
+            bg.metadata?.stream_format === "hls"
+        ) {
+            if (el.canPlayType("application/vnd.apple.mpegurl"))
+                el.src = bg.url;
+            else
+                try {
+                    const { default: Hls } = await import("hls.js");
+                    if (token !== generation) return;
+                    if (!Hls.isSupported()) throw Error();
+                    hls = new Hls({ maxBufferLength: 30 });
+                    hls.on(Hls.Events.ERROR, (_, data) => {
+                        if (data.fatal)
+                            fail(
+                                "The stream could not load. Check the link, access and CORS settings.",
+                            );
+                    });
+                    hls.loadSource(bg.url);
+                    hls.attachMedia(el);
+                } catch {
+                    fail("This browser could not open the HLS stream.");
+                }
+        } else el.src = bg.url;
+        if (!hls) el.load();
+    }
+}
+function enableAudio() {
+    audioBlocked.value = false;
+    if (video.value) {
+        video.value.muted = !!props.background?.muted;
+        video.value.play().catch((e) => fail(e.message));
+    }
+    if (player) {
+        player.unMute();
+        player.playVideo();
+    }
+}
+watch(
+    [() => props.background?.id, () => props.background?.url, retryKey],
+    load,
+    { flush: "post" },
+);
+watch(
+    () => props.background,
+    () => sync(),
+    { deep: true },
+);
+onMounted(() => {
+    load();
+    timer = setInterval(sync, 750);
+});
+onBeforeUnmount(() => {
+    generation++;
+    clearInterval(timer);
+    player?.destroy();
+    hls?.destroy();
+});
+</script>
+<template>
+    <div
+        v-if="background"
+        class="media-layer"
+        :class="{ 'media-cover': background.fit === 'cover' }"
+    >
+        <iframe
+            v-if="youtube"
+            :key="background.id + retryKey"
+            ref="iframe"
+            :src="embedUrl"
+            title="Video background"
+            allow="autoplay; encrypted-media; fullscreen"
+            referrerpolicy="origin"
+        ></iframe>
+        <video
+            v-else-if="background.kind === 'video'"
+            ref="video"
+            playsinline
+            preload="auto"
+            @loadedmetadata="
+                emit('metadata', {
+                    id: background.id,
+                    duration: Math.round(video.duration * 100) / 100,
+                });
+                sync();
+            "
+            @error="
+                fail(
+                    'Video unavailable. Check its link, upload and browser-compatible codec.',
+                )
+            "
+        ></video>
+        <img
+            :key="background.id + retryKey"
+            v-else-if="background.kind === 'image'"
+            :src="background.url"
+            alt=""
+            @error="fail('The background image could not load.')"
+        />
+        <PdfPage
+            :key="background.id + retryKey"
+            v-else-if="background.kind === 'pdf'"
+            :url="background.url"
+            :page="background.page || 1"
+            @loaded="
+                emit('metadata', { id: background.id, pages: $event.pages })
+            "
+            @error="fail"
+        />
+        <iframe
+            v-else-if="background.kind === 'slides'"
+            :key="background.id"
+            :src="background.url"
+            title="Presentation background"
+            allowfullscreen
+            referrerpolicy="origin"
+        ></iframe>
+        <button
+            v-if="audioBlocked && !quiet && !background.muted"
+            class="media-enable"
+            @click="enableAudio"
+        >
+            Enable sound
+        </button>
+        <div v-if="error" class="media-error" role="alert">
+            <span>{{ error }}</span><button @click="retryKey++">
+                Retry media
+            </button>
+        </div>
+    </div>
+</template>
+<style scoped>
+.media-layer {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    overflow: hidden;
+}
+.media-layer video,
+.media-layer img,
+.media-layer iframe {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border: 0;
+    display: block;
+}
+.media-cover video,
+.media-cover img {
+    object-fit: cover;
+}
+.media-error {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 20px;
+    padding: 60px;
+    background: #111e;
+    color: #fff;
+    text-align: center;
+    font:
+        26px Arial,
+        sans-serif;
+}
+.media-error button,
+.media-enable {
+    padding: 14px 22px;
+    border: 1px solid #ffffff66;
+    border-radius: 6px;
+    background: #172239;
+    color: #fff;
+    font:
+        18px Arial,
+        sans-serif;
+    cursor: pointer;
+}
+.media-enable {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    z-index: 3;
+}
+</style>
+<style scoped>
+.media-layer iframe {
+    pointer-events: none;
+}
+</style>

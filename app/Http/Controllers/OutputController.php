@@ -18,7 +18,7 @@ class OutputController extends Controller
 
     public function state(string $token): JsonResponse
     {
-        return response()->json(StudioState::where('output_token', $token)->firstOrFail()->livePayload())->header('Cache-Control', 'no-store, private');
+        return response()->json([...StudioState::where('output_token', $token)->firstOrFail()->livePayload(), 'server_time' => (int) round(microtime(true) * 1000)])->header('Cache-Control', 'no-store, private');
     }
 
     public static function reverbSettings(): array

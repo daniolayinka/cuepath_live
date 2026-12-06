@@ -40,9 +40,14 @@ const fontSize = computed(() =>
         class="graphic"
         :class="[`kind-${s.kind}`, `layout-${s.layout}`]"
         :style="{
-            '--bg': s.background,
+            '--bg': s.transparent ? 'transparent' : s.background,
             '--fg': s.foreground,
             '--accent': s.accent,
+            '--text-align':
+                s.text_align || (s.kind === 'lower_third' ? 'left' : 'center'),
+            '--text-style': s.italic ? 'italic' : 'normal',
+            '--text-weight':
+                s.bold === false ? 400 : s.kind === 'lower_third' ? 700 : 600,
         }"
     >
         <div v-if="s.kind === 'lower_third'" class="tag">
@@ -81,7 +86,7 @@ const fontSize = computed(() =>
                     {{ s.reference }}
                 </div>
             </div>
-            <div class="card-accent"></div>
+            <div v-if="s.kind !== 'song'" class="card-accent"></div>
             <div
                 v-if="s.kind === 'bible' && s.copyright"
                 class="bible-copyright"

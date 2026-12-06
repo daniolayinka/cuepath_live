@@ -12,6 +12,15 @@ class LogoAsset extends Model
 
     protected $guarded = [];
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $item): void {
+            if ($item->user_id === null && auth()->user()) {
+                $item->user_id = auth()->user()->workspaceId();
+            }
+        });
+    }
+
     protected $appends = ['url'];
 
     public function getUrlAttribute(): string

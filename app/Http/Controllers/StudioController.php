@@ -7,37 +7,60 @@ use App\Http\Requests\GraphicRequest;
 use App\Models\GraphicItem;
 use App\Models\LogoAsset;
 use App\Models\StudioState;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class StudioController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $state = StudioState::findOrFail(1);
+        $state = StudioState::forUser();
 
-        return Inertia::render('Studio', ['items' => GraphicItem::latest('updated_at')->get(), 'logos' => LogoAsset::latest()->get(), 'branding' => $state->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'settings' => OutputController::reverbSettings()]);
+        return Inertia::render('Studio', ['songBookmarks' => DB::table('song_bookmarks')->where('user_id', $request->user()->id)->pluck('graphic_item_id'), 'items' => GraphicItem::where('user_id', $request->user()->workspaceId())->latest('updated_at')->get(), 'logos' => LogoAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'settings' => OutputController::reverbSettings()]);
+    }
+
+    public function library(Request $request): JsonResponse
+    {
+        return response()->json(['songBookmarks' => DB::table('song_bookmarks')->where('user_id', $request->user()->id)->pluck('graphic_item_id'), 'items' => GraphicItem::where('user_id', $request->user()->workspaceId())->latest('updated_at')->get(), 'logos' => LogoAsset::where('user_id', $request->user()->workspaceId())->latest()->get()]);
+    }
+
+    public function bookmark(Request $request, GraphicItem $item): JsonResponse
+    {
+        abort_unless($item->user_id === $request->user()->workspaceId() && $item->kind === 'song', 404);
+        $data = $request->validate(['bookmarked' => ['required', 'boolean']]);
+        $query = DB::table('song_bookmarks')->where('user_id', $request->user()->id)->where('graphic_item_id', $item->id);
+        if ($data['bookmarked']) {
+            DB::table('song_bookmarks')->insertOrIgnore(['user_id' => $request->user()->id, 'graphic_item_id' => $item->id]);
+        } else {
+            $query->delete();
+        }
+
+        return response()->json(['bookmarked' => $data['bookmarked']]);
     }
 
     public function store(GraphicRequest $request): JsonResponse
     {
-        return response()->json(GraphicItem::create($request->safe()->except(['section_index', 'person_index', 'excerpt_index'])), 201);
+        return response()->json(GraphicItem::create([...$request->safe()->except(['section_index', 'person_index', 'excerpt_index']), 'user_id' => $request->user()->workspaceId()]), 201);
     }
 
     public function update(GraphicRequest $request, GraphicItem $item): JsonResponse
     {
-        $item->update($request->safe()->except(['section_index', 'person_index', 'excerpt_index']));
+        abort_unless($item->user_id === $request->user()->workspaceId(), 404);
+        $item->update([...$request->safe()->except(['section_index', 'person_index', 'excerpt_index']), 'user_id' => $request->user()->workspaceId()]);
 
         return response()->json($item);
     }
 
-    public function destroy(GraphicItem $item): JsonResponse
+    public function destroy(Request $request, GraphicItem $item): JsonResponse
     {
+        abort_unless($item->user_id === $request->user()->workspaceId(), 404);
         $item->delete();
 
         return response()->json(['ok' => true]);
@@ -47,7 +70,7 @@ class StudioController extends Controller
     {
         $request->validate(['logo' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096', 'dimensions:max_width=4096,max_height=4096']]);
         $file = $request->file('logo');
-        $logo = LogoAsset::create(['name' => Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 120, ''), 'path' => $file->store('logos', 'public')]);
+        $logo = LogoAsset::create(['user_id' => $request->user()->workspaceId(), 'name' => Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 120, ''), 'path' => $file->store('logos', 'public')]);
 
         return response()->json($logo, 201);
     }
@@ -90,7 +113,7 @@ class StudioController extends Controller
         }
         $config['logo_url'] = empty($config['logo_id']) ? null : LogoAsset::findOrFail($config['logo_id'])->url;
         $state = DB::transaction(function () use ($data, $config) {
-            $state = StudioState::lockForUpdate()->findOrFail(1);
+            $state = StudioState::forUser(lock: true);
             $state->snapshot = ['kind' => $data['kind'], ...$config];
             $state->revision++;
             $state->save();
@@ -105,7 +128,7 @@ class StudioController extends Controller
     public function clear(): JsonResponse
     {
         $state = DB::transaction(function () {
-            $state = StudioState::lockForUpdate()->findOrFail(1);
+            $state = StudioState::forUser(lock: true);
             $state->snapshot = null;
             $state->revision++;
             $state->save();
@@ -119,10 +142,13 @@ class StudioController extends Controller
 
     public function branding(Request $request): JsonResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'foreground' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo_id' => ['nullable', 'integer', 'exists:logo_assets,id'], 'fade_ms' => ['required', 'integer', 'between:100,1500'], 'reduced_motion' => ['required', 'boolean']]);
+        $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'foreground' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo_id' => ['nullable', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', $request->user()->workspaceId())], 'fade_ms' => ['required', 'integer', 'between:100,1500'], 'reduced_motion' => ['required', 'boolean']]);
         $state = DB::transaction(function () use ($data) {
-            $state = StudioState::lockForUpdate()->findOrFail(1);
-            $state->branding = collect($data)->except(['fade_ms', 'reduced_motion'])->all();
+            $state = StudioState::forUser(lock: true);
+            $shared = StudioState::forUser(User::findOrFail(auth()->user()->workspaceId()), lock: true);
+            $shared->branding = collect($data)->except(['fade_ms', 'reduced_motion'])->all();
+            $shared->save();
+            $state->branding = $shared->branding;
             $state->fade_ms = $data['fade_ms'];
             $state->reduced_motion = $data['reduced_motion'];
             $state->revision++;
@@ -138,7 +164,7 @@ class StudioController extends Controller
     public function regenerate(): JsonResponse
     {
         [$old, $state] = DB::transaction(function () {
-            $state = StudioState::lockForUpdate()->findOrFail(1);
+            $state = StudioState::forUser(lock: true);
             $old = $state->output_token;
             $state->output_token = Str::random(64);
             $state->revision++;

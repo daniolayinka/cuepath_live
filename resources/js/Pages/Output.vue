@@ -2,7 +2,7 @@
 import GraphicStage from "../Components/GraphicStage.vue";
 import { useLiveFeed } from "../lib/feed";
 const props = defineProps({ token: String, settings: Object, initial: Object });
-const { state } = useLiveFeed(
+const { state, clockOffset } = useLiveFeed(
     `/output/${props.token}/state`,
     props.token,
     props.settings,
@@ -14,6 +14,9 @@ document.documentElement.classList.add("obs-document");
     <main class="obs-output">
         <GraphicStage
             :snapshot="state?.snapshot"
+            :background="state?.background"
+            :quiet="false"
+            :clock-offset="clockOffset"
             :revision="state?.revision"
             :fade="state?.fade_ms ?? 300"
             :reduced="state?.reduced_motion"

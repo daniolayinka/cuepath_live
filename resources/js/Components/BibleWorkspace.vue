@@ -2,6 +2,8 @@
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { BookOpen, RefreshCw, Send, CornerDownLeft } from "lucide-vue-next";
 import SearchPicker from "./SearchPicker.vue";
+import TypographyToolbar from "./TypographyToolbar.vue";
+import BackgroundTransparency from "./BackgroundTransparency.vue";
 import ScreenFormats from "./ScreenFormats.vue";
 import { api } from "../lib/api";
 import { bibleSlides } from "../lib/bibleSlides";
@@ -540,6 +542,7 @@ onUnmounted(() => {
                     Design
                 </button>
             </nav>
+            <TypographyToolbar v-model="config" />
             <fieldset
                 ref="versePanel"
                 :disabled="busy"
@@ -647,6 +650,7 @@ onUnmounted(() => {
                 </template>
                 <template v-else>
                     <ScreenFormats v-model="config.layout" />
+                    <BackgroundTransparency v-model="config.transparent" />
                     <div class="colour-fields">
                         <label
                             v-for="[field, title] in [
@@ -668,18 +672,7 @@ onUnmounted(() => {
                                 /></div
                         ></label>
                     </div>
-                    <label
-                        >Text size<input
-                            type="range"
-                            v-model.number="config.font_size"
-                            min="30"
-                            max="110"
-                            aria-label="Bible text size"
-                        /><small
-                            >Maximum size; longer verses fit
-                            automatically.</small
-                        ></label
-                    >
+
                     <label
                         >Logo<select
                             v-model="config.logo_id"

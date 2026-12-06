@@ -2,18 +2,64 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BibleController;
+use App\Http\Controllers\MediaController;
 use App\Http\Controllers\OutputController;
 use App\Http\Controllers\ProjectorController;
+use App\Http\Controllers\SongImportController;
 use App\Http\Controllers\StudioController;
+use App\Http\Controllers\TeamController;
+use App\Http\Controllers\TranscriptController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/join/{token}', [TeamController::class, 'show'])->where('token', '[a-zA-Z0-9]{64}')->name('team.join');
+Route::post('/join/{token}', [TeamController::class, 'accept'])->where('token', '[a-zA-Z0-9]{64}')->middleware('throttle:6,1');
 Route::get('/login', [AuthController::class, 'show'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
 Route::post('/setup', [AuthController::class, 'setup'])->middleware('throttle:6,1');
 Route::get('/output/{token}', [OutputController::class, 'show'])->where('token', '[a-zA-Z0-9]{64}')->name('output');
 Route::get('/projector/{token}', [ProjectorController::class, 'show'])->where('token', '[a-zA-Z0-9]{64}')->name('projector');
 Route::get('/output/{token}/state', [OutputController::class, 'state'])->where('token', '[a-zA-Z0-9]{64}')->name('output.state');
+Route::get('/output/{token}/media/{mediaAsset}', [MediaController::class, 'output'])->where('token', '[a-zA-Z0-9]{64}')->name('output.media');
 Route::middleware('auth')->group(function () {
+    Route::get('/studio/songs/import', [SongImportController::class, 'show'])->name('songs.import');
+    Route::post('/studio/songs/import/preview', [SongImportController::class, 'preview']);
+    Route::post('/studio/songs/import', [SongImportController::class, 'store'])->middleware('throttle:30,1');
+    Route::get('/studio/team', [TeamController::class, 'index']);
+    Route::post('/studio/team/invitations', [TeamController::class, 'invite'])->middleware('throttle:20,1');
+    Route::delete('/studio/team/invitations/{invitation}', [TeamController::class, 'cancel']);
+    Route::patch('/studio/team/members/{member}', [TeamController::class, 'member']);
+    Route::put('/studio/items/{item}/bookmark', [StudioController::class, 'bookmark']);
+    Route::get('/studio/library', [StudioController::class, 'library']);
+    Route::prefix('studio/media')->group(function () {
+        Route::get('/', [MediaController::class, 'index']);
+        Route::post('/groups', [MediaController::class, 'createGroup']);
+        Route::patch('/groups/{mediaGroup}', [MediaController::class, 'renameGroup']);
+        Route::delete('/groups/{mediaGroup}', [MediaController::class, 'deleteGroup']);
+        Route::patch('/assets/{mediaAsset}/group', [MediaController::class, 'move']);
+        Route::post('/assets', [MediaController::class, 'store']);
+        Route::post('/uploads', [MediaController::class, 'prepareUpload'])->middleware('throttle:30,1');
+        Route::post('/assets/{mediaAsset}/resume', [MediaController::class, 'resumeUpload'])->middleware('throttle:30,1');
+        Route::post('/assets/{mediaAsset}/complete', [MediaController::class, 'completeUpload']);
+        Route::patch('/assets/{mediaAsset}/metadata', [MediaController::class, 'metadata']);
+        Route::get('/assets/{mediaAsset}/file', [MediaController::class, 'preview']);
+        Route::delete('/assets/{mediaAsset}', [MediaController::class, 'destroy']);
+        Route::post('/live', [MediaController::class, 'publish']);
+        Route::patch('/live', [MediaController::class, 'control']);
+        Route::delete('/live', [MediaController::class, 'stop']);
+    });
+    Route::prefix('studio/transcribe')->group(function () {
+        Route::get('/groups', [TranscriptController::class, 'index']);
+        Route::post('/groups', [TranscriptController::class, 'store']);
+        Route::patch('/groups/{transcriptGroup}', [TranscriptController::class, 'update']);
+        Route::delete('/groups/{transcriptGroup}', [TranscriptController::class, 'destroy']);
+        Route::post('/groups/{transcriptGroup}/capture', [TranscriptController::class, 'capture']);
+        Route::delete('/groups/{transcriptGroup}/capture', [TranscriptController::class, 'release']);
+        Route::post('/groups/{transcriptGroup}/entries', [TranscriptController::class, 'append']);
+        Route::post('/entries/{transcriptEntry}/merge', [TranscriptController::class, 'merge']);
+        Route::post('/entries/{transcriptEntry}/live', [TranscriptController::class, 'publish']);
+        Route::patch('/entries/{transcriptEntry}', [TranscriptController::class, 'edit']);
+        Route::delete('/entries/{transcriptEntry}', [TranscriptController::class, 'remove']);
+    });
     Route::prefix('studio/bible')->middleware('throttle:120,1')->group(function () {
         Route::get('/translations', [BibleController::class, 'translations']);
         Route::get('/books', [BibleController::class, 'books']);

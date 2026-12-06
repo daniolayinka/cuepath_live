@@ -1,0 +1,272 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Events\LiveStateChanged;
+use App\Models\MediaAsset;
+use App\Models\MediaGroup;
+use App\Models\StudioState;
+use App\R2MediaStorage;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class MediaController extends Controller
+{
+    public function index(Request $request, R2MediaStorage $storage): JsonResponse
+    {
+        return response()->json(['assets' => MediaAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'groups' => MediaGroup::where('user_id', $request->user()->workspaceId())->orderBy('name')->get(), 'cloud_ready' => $storage->configured(), 'max_upload_bytes' => config('media.max_upload_bytes'), 'library_limit_bytes' => config('media.library_limit_bytes')]);
+    }
+
+    public function createGroup(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'kind' => ['required', Rule::in(['video', 'file'])]]);
+
+        return response()->json(MediaGroup::create([...$data, 'user_id' => $request->user()->workspaceId()]), 201);
+    }
+
+    public function renameGroup(Request $request, MediaGroup $mediaGroup): JsonResponse
+    {
+        abort_unless($mediaGroup->user_id === $request->user()->workspaceId(), 404);
+        $mediaGroup->update($request->validate(['name' => ['required', 'string', 'max:160']]));
+
+        return response()->json($mediaGroup);
+    }
+
+    public function deleteGroup(Request $request, MediaGroup $mediaGroup): JsonResponse
+    {
+        abort_unless($mediaGroup->user_id === $request->user()->workspaceId(), 404);
+        $mediaGroup->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function move(Request $request, MediaAsset $mediaAsset): JsonResponse
+    {
+        $this->authorizeAsset($request, $mediaAsset);
+        $data = $request->validate(['group_id' => ['present', 'nullable', 'uuid']]);
+        $this->validateGroup($request, $data['group_id'], $mediaAsset->kind);
+        $mediaAsset->update($data);
+
+        return response()->json($mediaAsset);
+    }
+
+    private function validateGroup(Request $request, ?string $id, string $assetKind): void
+    {
+        if ($id === null) {
+            return;
+        }
+        $kind = in_array($assetKind, ['pdf', 'slides']) ? 'file' : 'video';
+        abort_unless(MediaGroup::whereKey($id)->where('user_id', $request->user()->workspaceId())->where('kind', $kind)->exists(), 422, 'Choose a group from this section.');
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate(['group_id' => ['nullable', 'uuid'], 'title' => ['required', 'string', 'max:160'], 'kind' => ['required', Rule::in(['video', 'image', 'pdf', 'slides'])], 'url' => ['required', 'url:https', 'max:2048']]);
+        $host = strtolower(parse_url($data['url'], PHP_URL_HOST) ?? '');
+        $path = parse_url($data['url'], PHP_URL_PATH) ?? '';
+        $source = 'url';
+        $metadata = [];
+        if (in_array($host, ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtube-nocookie.com'])) {
+            parse_str(parse_url($data['url'], PHP_URL_QUERY) ?? '', $query);
+            $id = $host === 'youtu.be' ? trim($path, '/') : ($query['v'] ?? (preg_match('~/(?:embed|shorts|live)/([^/]+)~', $path, $matches) ? $matches[1] : ''));
+            if (! preg_match('/^[a-zA-Z0-9_-]{11}$/', $id)) {
+                throw ValidationException::withMessages(['url' => 'Enter a valid YouTube video link.']);
+            }
+            $source = 'youtube';
+            $data['kind'] = 'video';
+            $metadata = ['video_id' => $id];
+        } elseif ($data['kind'] === 'slides') {
+            if ($host !== 'docs.google.com' || ! preg_match('~^/presentation/d/e/([a-zA-Z0-9_-]+)/~', $path, $matches)) {
+                throw ValidationException::withMessages(['url' => 'Use the published Google Slides link from File → Share → Publish to web.']);
+            }
+            $source = 'slides';
+            $data['url'] = 'https://docs.google.com/presentation/d/e/'.$matches[1].'/embed?start=false&loop=false&delayms=60000&rm=minimal';
+        }
+        $this->validateGroup($request, $data['group_id'] ?? null, $data['kind']);
+        $asset = MediaAsset::create([...$data, 'source' => $source, 'metadata' => $metadata, 'user_id' => $request->user()->workspaceId()]);
+
+        return response()->json($asset, 201);
+    }
+
+    public function prepareUpload(Request $request, R2MediaStorage $storage): JsonResponse
+    {
+        abort_unless($storage->configured(), 503, 'Connect Cloudflare R2 in the server environment before uploading.');
+        $data = $request->validate(['group_id' => ['nullable', 'uuid'], 'title' => ['required', 'string', 'max:160'], 'content_type' => ['required', Rule::in(config('media.allowed_mimes'))], 'size' => ['required', 'integer', 'min:1', 'max:'.config('media.max_upload_bytes')]]);
+        $kind = str_starts_with($data['content_type'], 'video/') ? 'video' : (str_starts_with($data['content_type'], 'image/') ? 'image' : 'pdf');
+        $this->validateGroup($request, $data['group_id'] ?? null, $kind);
+        $asset = DB::transaction(function () use ($data, $kind, $request): MediaAsset {
+            StudioState::lockForUpdate()->orderBy('id')->firstOrFail();
+            abort_if(MediaAsset::where('source', 'r2')->sum('size') + $data['size'] > config('media.library_limit_bytes'), 422, 'The app’s cloud library allowance has been reached. Remove unused assets before uploading.');
+            $asset = MediaAsset::create([...$data, 'kind' => $kind, 'source' => 'r2', 'status' => 'uploading', 'user_id' => $request->user()->workspaceId()]);
+            $asset->update(['path' => 'stream-assets/'.$request->user()->workspaceId().'/'.$asset->id]);
+
+            return $asset;
+        });
+
+        return response()->json(['asset' => $asset, ...$storage->upload($asset)], 201);
+    }
+
+    public function resumeUpload(Request $request, MediaAsset $mediaAsset, R2MediaStorage $storage): JsonResponse
+    {
+        $this->authorizeAsset($request, $mediaAsset);
+        abort_unless($mediaAsset->source === 'r2' && $mediaAsset->status === 'uploading', 422);
+
+        return response()->json(['asset' => $mediaAsset, ...$storage->upload($mediaAsset)]);
+    }
+
+    public function completeUpload(Request $request, MediaAsset $mediaAsset, R2MediaStorage $storage): JsonResponse
+    {
+        $this->authorizeAsset($request, $mediaAsset);
+        abort_unless($mediaAsset->source === 'r2', 422);
+        $metadata = $request->validate(['duration' => ['nullable', 'numeric', 'min:0', 'max:864000'], 'pages' => ['nullable', 'integer', 'between:1,2000']]);
+        abort_unless($storage->verify($mediaAsset), 422, 'The upload is incomplete or its size/type differs. Retry the upload.');
+        $mediaAsset->update(['status' => 'ready', 'metadata' => $metadata]);
+
+        return response()->json($mediaAsset);
+    }
+
+    public function metadata(Request $request, MediaAsset $mediaAsset): JsonResponse
+    {
+        $this->authorizeAsset($request, $mediaAsset);
+        $data = $request->validate(['duration' => ['sometimes', 'numeric', 'min:0', 'max:864000'], 'pages' => ['sometimes', 'integer', 'between:1,2000']]);
+        $mediaAsset->update(['metadata' => [...($mediaAsset->metadata ?? []), ...$data]]);
+
+        return response()->json($mediaAsset);
+    }
+
+    public function preview(Request $request, MediaAsset $mediaAsset, R2MediaStorage $storage): RedirectResponse
+    {
+        $this->authorizeAsset($request, $mediaAsset);
+        abort_unless($mediaAsset->source === 'r2' && $mediaAsset->status === 'ready', 404);
+
+        return redirect()->away($storage->playback($mediaAsset))->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function output(string $token, MediaAsset $mediaAsset, R2MediaStorage $storage): RedirectResponse
+    {
+        $state = StudioState::where('output_token', $token)->firstOrFail();
+        abort_unless(($state->background['id'] ?? null) === $mediaAsset->id && $mediaAsset->source === 'r2' && $mediaAsset->status === 'ready', 404);
+
+        return redirect()->away($storage->playback($mediaAsset))->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function publish(Request $request): JsonResponse
+    {
+        $data = $request->validate(['asset_id' => ['required', 'uuid'], 'keep_graphics' => ['sometimes', 'boolean'], 'position' => ['sometimes', 'numeric', 'between:0,864000'], 'playing' => ['sometimes', 'boolean'], 'page' => ['sometimes', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
+        $asset = MediaAsset::findOrFail($data['asset_id']);
+        $this->authorizeAsset($request, $asset);
+        abort_unless($asset->status === 'ready', 422, 'Finish uploading before sending this asset to Live.');
+        if ($asset->kind === 'pdf' && isset($asset->metadata['pages'])) {
+            abort_if(($data['page'] ?? 1) > $asset->metadata['pages'], 422, 'Choose an available PDF page.');
+        }
+        $state = DB::transaction(function () use ($asset, $data): StudioState {
+            $state = StudioState::forUser(lock: true);
+            if (array_key_exists('keep_graphics', $data)) {
+                $state->snapshot = $data['keep_graphics'] && $state->snapshot
+                    ? [...$state->snapshot, 'transparent' => true]
+                    : null;
+            }
+            $state->background = ['id' => $asset->id, 'title' => $asset->title, 'kind' => $asset->kind, 'source' => $asset->source, 'url' => $asset->url, 'metadata' => $asset->metadata, 'playback_id' => (string) Str::uuid(), 'playing' => $data['playing'] ?? false, 'position' => $data['position'] ?? 0, 'anchor_at' => (int) round(microtime(true) * 1000), 'page' => $data['page'] ?? 1, 'loop' => $data['loop'] ?? false, 'muted' => $data['muted'] ?? false, 'volume' => $data['volume'] ?? 1, 'fit' => $data['fit'] ?? 'contain'];
+            $state->revision++;
+            $state->save();
+
+            return $state;
+        });
+
+        return $this->changed($state);
+    }
+
+    public function control(Request $request): JsonResponse
+    {
+        $data = $request->validate(['asset_id' => ['required', 'uuid'], 'playback_id' => ['required', 'uuid'], 'action' => ['required', Rule::in(['play', 'pause', 'seek', 'settings', 'page'])], 'position' => ['required_if:action,seek', 'numeric', 'between:0,864000'], 'page' => ['required_if:action,page', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
+        $asset = MediaAsset::findOrFail($data['asset_id']);
+        $this->authorizeAsset($request, $asset);
+        $state = DB::transaction(function () use ($data, $asset): StudioState {
+            $state = StudioState::forUser(lock: true);
+            $background = $state->background;
+            abort_unless(($background['id'] ?? null) === $asset->id && ($background['playback_id'] ?? null) === $data['playback_id'], 409, 'The live media has changed. Refresh its controls.');
+            $now = (int) round(microtime(true) * 1000);
+            $position = $background['position'] + ($background['playing'] ? max(0, $now - $background['anchor_at']) / 1000 : 0);
+            $duration = $asset->metadata['duration'] ?? null;
+            if ($duration > 0) {
+                $position = $background['loop'] ? fmod($position, $duration) : min($position, $duration);
+                if ($data['action'] === 'play' && ! $background['loop'] && $position >= $duration - 0.08) {
+                    $position = 0;
+                }
+            }
+            foreach (['loop', 'muted', 'volume', 'fit'] as $key) {
+                if (array_key_exists($key, $data)) {
+                    $background[$key] = $data[$key];
+                }
+            }
+            $background['position'] = $data['action'] === 'seek' ? $data['position'] : $position;
+            $background['anchor_at'] = $now;
+            if (in_array($data['action'], ['play', 'pause'])) {
+                $background['playing'] = $data['action'] === 'play';
+            }
+            if ($data['action'] === 'page') {
+                abort_unless(in_array($asset->kind, ['pdf', 'slides']), 422);
+                abort_if($data['page'] > ($asset->metadata['pages'] ?? 2000), 422);
+                $background['page'] = $data['page'];
+            }
+            $state->background = $background;
+            $state->revision++;
+            $state->save();
+
+            return $state;
+        });
+
+        return $this->changed($state);
+    }
+
+    public function stop(Request $request): JsonResponse
+    {
+        $state = DB::transaction(function () use ($request): StudioState {
+            $state = StudioState::forUser(lock: true);
+            if (isset($state->background['id'])) {
+                $this->authorizeAsset($request, MediaAsset::findOrFail($state->background['id']));
+            }
+            $state->background = null;
+            $state->revision++;
+            $state->save();
+
+            return $state;
+        });
+
+        return $this->changed($state);
+    }
+
+    public function destroy(Request $request, MediaAsset $mediaAsset): JsonResponse
+    {
+        $this->authorizeAsset($request, $mediaAsset);
+        abort_if(StudioState::where('background->id', $mediaAsset->id)->exists(), 409, 'Stop this background before removing it.');
+        if ($mediaAsset->source === 'r2') {
+            Storage::disk('r2')->delete($mediaAsset->path);
+        }
+        $mediaAsset->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function authorizeAsset(Request $request, MediaAsset $asset): void
+    {
+        abort_unless($asset->user_id === $request->user()->workspaceId(), 404);
+    }
+
+    private function changed(StudioState $state): JsonResponse
+    {
+        try {
+            event(new LiveStateChanged($state->output_token, $state->livePayload()));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return response()->json($state->livePayload());
+    }
+}

@@ -1,8 +1,8 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, nextTick } from "vue";
 import { Pencil, Send, Music2 } from "lucide-vue-next";
 import OrderHandle from "./OrderHandle.vue";
-import { songLyrics, songSlides, splitLyrics } from "../lib/graphics";
+import { songLyrics, songSlides } from "../lib/graphics";
 
 const props = defineProps({
     item: Object,
@@ -12,8 +12,9 @@ const props = defineProps({
     memory: { type: Object, default: () => ({}) },
     isLive: Function,
 });
-const emit = defineEmits(["select", "dirty", "send", "reorder"]);
+const emit = defineEmits(["select", "dirty", "send", "reorder", "editing"]);
 const dragged = ref(null);
+const lyricsInput = ref(null);
 function drop(to) {
     if (dragged.value !== null && to > 0 && !props.busy && !dirty.value)
         emit("reorder", dragged.value, to);
@@ -43,39 +44,55 @@ watch(
     { flush: "sync" },
 );
 const slides = computed(() => songSlides(props.item));
-const draftCount = computed(() => splitLyrics(lyrics.value).length);
+watch(editing, (value) => emit("editing", value), { immediate: true });
 function open() {
     lyrics.value = songLyrics(props.item);
     artist.value = props.item.artist || "";
     baseline.value = JSON.stringify([lyrics.value, artist.value]);
     editing.value = true;
+    nextTick(() => {
+        lyricsInput.value?.focus();
+        lyricsInput.value?.setSelectionRange(0, 0);
+        if (lyricsInput.value) lyricsInput.value.scrollTop = 0;
+    });
 }
 function cancel() {
     if (dirty.value && !confirm("Discard the lyrics you are editing?")) return;
     editing.value = false;
 }
-async function save() {
-    if (await props.saveLyrics(lyrics.value, artist.value.trim())) {
-        editing.value = false;
-        baseline.value = JSON.stringify([lyrics.value, artist.value]);
-    }
+function finishEditing() {
+    lyrics.value = songLyrics(props.item);
+    artist.value = props.item.artist || "";
+    baseline.value = JSON.stringify([lyrics.value, artist.value]);
+    editing.value = false;
 }
+async function save() {
+    const saved = await props.saveLyrics(lyrics.value, artist.value.trim());
+    if (saved) finishEditing();
+    return saved;
+}
+defineExpose({ save, cancel, editing, finishEditing });
 </script>
 
 <template>
-    <div class="song-slides">
-        <div class="field-row">
+    <div class="song-slides" :class="{ 'lyrics-editing': editing }">
+        <div v-if="!editing" class="field-row">
             <h3>
                 Slides <span class="people-count">{{ slides.length }}</span>
             </h3>
-            <button class="text-button" :disabled="busy" @click="open">
+            <button
+                v-if="!editing"
+                class="text-button"
+                :disabled="busy"
+                @click="open"
+            >
                 <Pencil :size="14" /> Edit lyrics
             </button>
         </div>
-        <p class="field-help">
+        <p v-if="!editing" class="field-help">
             Click a slide to preview it, then send it to Live.
         </p>
-        <div class="people-list" aria-label="Song slides">
+        <div v-if="!editing" class="people-list" aria-label="Song slides">
             <div
                 v-for="(slide, index) in slides"
                 :key="slide.id || index"
@@ -142,7 +159,6 @@ async function save() {
             </div>
         </div>
         <form v-if="editing" class="person-form" @submit.prevent="save">
-            <h3>Edit song</h3>
             <label
                 >Author or artist<input
                     v-model="artist"
@@ -152,6 +168,7 @@ async function save() {
             /></label>
             <label
                 >Lyrics<textarea
+                    ref="lyricsInput"
                     v-model="lyrics"
                     aria-label="Lyrics"
                     rows="12"
@@ -164,24 +181,6 @@ async function save() {
                 Enter twice to start a new slide. Enter once for a new line
                 within a slide.
             </p>
-            <p class="field-help">
-                {{ draftCount }} lyric
-                {{ draftCount === 1 ? "slide" : "slides" }} + title slide. The
-                title and artist appear only on the first slide.
-            </p>
-            <div class="person-form-actions">
-                <button type="submit" class="primary" :disabled="busy">
-                    Save lyrics
-                </button>
-                <button
-                    type="button"
-                    class="text-button"
-                    :disabled="busy"
-                    @click="cancel"
-                >
-                    Cancel
-                </button>
-            </div>
         </form>
     </div>
 </template>

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class StudioState extends Model
 {
@@ -15,12 +16,37 @@ class StudioState extends Model
 
     protected function casts(): array
     {
-        return ['snapshot' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+        return ['snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+    }
+
+    public static function forUser(?User $user = null, bool $lock = false): self
+    {
+        $user ??= auth()->user();
+        abort_unless($user && $user->is_active, 403);
+        $state = static::where('user_id', $user->id)->first();
+        if (! $state) {
+            $legacy = $user->isOwner() ? static::whereNull('user_id')->where('id', 1)->first() : null;
+            if ($legacy) {
+                $legacy->update(['user_id' => $user->id]);
+                $state = $legacy;
+            } else {
+                $branding = static::where('user_id', $user->workspaceId())->value('branding') ?? static::defaultBranding();
+                $state = static::firstOrCreate(['user_id' => $user->id], ['output_token' => Str::random(64), 'branding' => $branding]);
+            }
+        }
+
+        return $lock ? static::lockForUpdate()->findOrFail($state->id) : $state;
     }
 
     public function livePayload(): array
     {
-        return $this->only('snapshot', 'revision', 'fade_ms', 'reduced_motion');
+        $payload = $this->only('snapshot', 'revision', 'fade_ms', 'reduced_motion');
+        $payload['background'] = $this->background;
+        if (($payload['background']['source'] ?? null) === 'r2') {
+            $payload['background']['url'] = route('output.media', ['token' => $this->output_token, 'mediaAsset' => $payload['background']['id']]);
+        }
+
+        return $payload;
     }
 
     public static function defaultBranding(): array

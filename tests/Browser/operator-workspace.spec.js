@@ -488,9 +488,7 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
     await page
         .getByLabel("Lyrics", { exact: true })
         .fill("First lyric slide.\n\nSecond lyric slide.");
-    await page
-        .getByRole("button", { name: "Save lyrics", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Save song", exact: true }).click();
     await page
         .getByRole("button", { name: "Send lyrics 2 to Live", exact: true })
         .click();

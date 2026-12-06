@@ -10,6 +10,6 @@ class StudioStateFactory extends Factory
 {
     public function definition(): array
     {
-        return ['id' => 1, 'output_token' => Str::random(64), 'branding' => StudioState::defaultBranding(), 'snapshot' => null];
+        return ['id' => 1, 'user_id' => auth()->id(), 'output_token' => Str::random(64), 'branding' => StudioState::defaultBranding(), 'snapshot' => null];
     }
 }

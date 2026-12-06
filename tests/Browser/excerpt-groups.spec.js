@@ -30,9 +30,7 @@ test("excerpt groups save a list with shared design and publish only the selecte
     await page.getByRole("button", { name: "Left half", exact: true }).click();
     await page.getByLabel("Background hex colour").fill("#234567");
     await page.getByRole("button", { name: "Save group", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText(
-        "Saved to your library.",
-    );
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await page
         .getByRole("navigation", { name: "Group settings" })
         .getByRole("button", { name: "Excerpts", exact: true })
@@ -104,9 +102,7 @@ test("excerpt groups save a list with shared design and publish only the selecte
     await page.getByRole("button", { name: "Design", exact: true }).click();
     await page.getByRole("button", { name: "Right half", exact: true }).click();
     await page.getByRole("button", { name: "Save group", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText(
-        "Saved to your library.",
-    );
+    await expect(page.getByRole("status")).toContainText("Saved.");
     await expect(output.locator(".layout-left")).toHaveCount(1);
     await page
         .getByRole("button", { name: "Send to Live", exact: true })

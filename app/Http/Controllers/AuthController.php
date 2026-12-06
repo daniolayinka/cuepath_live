@@ -34,7 +34,7 @@ class AuthController extends Controller
             return DB::transaction(function () use ($data) {
                 abort_if(User::exists(), 403);
                 $user = User::create($data);
-                StudioState::create(['id' => 1, 'output_token' => Str::random(64), 'branding' => StudioState::defaultBranding()]);
+                StudioState::create(['id' => 1, 'user_id' => $user->id, 'output_token' => Str::random(64), 'branding' => StudioState::defaultBranding()]);
 
                 return $user;
             });
@@ -48,7 +48,7 @@ class AuthController extends Controller
     public function login(Request $request): RedirectResponse
     {
         $credentials = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
-        if (! Auth::attempt($credentials, false)) {
+        if (! Auth::attempt([...$credentials, 'is_active' => true], false)) {
             throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
         }
         $request->session()->regenerate();

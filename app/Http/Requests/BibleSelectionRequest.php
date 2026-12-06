@@ -22,12 +22,13 @@ class BibleSelectionRequest extends FormRequest
             'verses.*' => ['required', 'integer', 'between:1,200', 'distinct'],
             'slide_index' => ['sometimes', 'integer', 'between:0,199'],
             'body' => ['prohibited'], 'reference' => ['prohibited'], 'text' => ['prohibited'],
-            'config' => ['required', 'array:layout,background,foreground,accent,logo_id,font_size'],
+            'config' => ['required', 'array:layout,background,foreground,accent,logo_id,font_size,bold,italic,text_align,transparent'],
             'config.layout' => ['required', Rule::in(['full', 'left', 'right', 'quarter'])],
             'config.background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'config.foreground' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'config.accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'config.logo_id' => ['nullable', 'integer', 'exists:logo_assets,id'],
+            'config.logo_id' => ['nullable', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', auth()->user()->workspaceId())],
+            'config.transparent' => ['sometimes', 'boolean'], 'config.bold' => ['sometimes', 'boolean'], 'config.italic' => ['sometimes', 'boolean'], 'config.text_align' => ['sometimes', Rule::in(['left', 'center', 'right'])],
             'config.font_size' => ['required', 'integer', 'between:30,110'],
         ];
     }
