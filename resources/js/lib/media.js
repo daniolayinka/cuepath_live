@@ -46,3 +46,32 @@ export function loadYouTube() {
     });
     return youtubePromise;
 }
+
+export function slideshowIndex(background, now = Date.now()) {
+    const count = background?.metadata?.slides?.length || 0;
+    if (!count) return 0;
+    const interval = Math.max(2, Number(background.metadata.interval) || 8);
+    const position = mediaPosition(background, now, count * interval);
+    return Math.min(count - 1, Math.floor(position / interval));
+}
+
+export function mediaKey(background) {
+    if (!background) return "";
+    return JSON.stringify([
+        background.id,
+        background.url,
+        background.metadata?.slides,
+    ]);
+}
+
+export function stillSlideshow(background, now = Date.now()) {
+    if (background?.kind !== "slideshow") return background;
+    return {
+        ...background,
+        playing: false,
+        position:
+            slideshowIndex(background, now) *
+            (Number(background.metadata.interval) || 8),
+        anchor_at: now,
+    };
+}

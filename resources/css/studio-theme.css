@@ -1,0 +1,683 @@
+/* Interface colours are independent of the graphics rendered inside the monitors. */
+.studio-app.studio-app {
+    --ui-navy: #0f2b6a;
+    --ui-lime: #9db202;
+    --ui-periwinkle: #8791c7;
+    --ui-page: #ededf8;
+    --ui-surface: #ffffff;
+    --ui-inset: #f0f1fb;
+    --ui-control: #ffffff;
+    --ui-selected: #dde2ff;
+    --ui-ink: #10204d;
+    --ui-muted: #435388;
+    --ui-border: #8791c7;
+    --ui-divider: #ccd1ec;
+    --ui-action: #0f2b6a;
+    --ui-action-ink: #ffffff;
+    --ui-icon: #334986;
+    --ui-bookmark: #687800;
+    --ui-focus: #4059b4;
+    --ui-danger: #b72535;
+    --ui-live-bg: #8d2029;
+    --ui-live-ink: #ffffff;
+    --ui-shadow: 0 2px 8px #0f2b6a08;
+    color: var(--ui-ink);
+    background: var(--ui-page);
+    color-scheme: light;
+}
+.studio-app.studio-app.dark-mode {
+    --ui-page: #0a1632;
+    --ui-surface: #0e1f43;
+    --ui-inset: #0b1937;
+    --ui-control: #0c1b3c;
+    --ui-selected: #20366b;
+    --ui-ink: #e9ecff;
+    --ui-muted: #b7c2e7;
+    --ui-border: #344d88;
+    --ui-divider: #293e71;
+    --ui-action: #9db202;
+    --ui-action-ink: #101b00;
+    --ui-icon: #bbc5ed;
+    --ui-bookmark: #b5cd10;
+    --ui-focus: #b6c0ff;
+    --ui-danger: #ff9ba6;
+    --ui-live-bg: #8d2029;
+    --ui-live-ink: #ffffff;
+    --ui-shadow: none;
+    color-scheme: dark;
+}
+.studio-app.studio-app .transcribe-module,
+.studio-app.studio-app .session-bar {
+    --ink: var(--ui-ink);
+    --muted: var(--ui-muted);
+    --green: var(--ui-navy);
+    --line: var(--ui-divider);
+    --cream: var(--ui-inset);
+    color: var(--ui-ink);
+    background: var(--ui-page);
+}
+.studio-app.studio-app
+    :is(
+        .topbar,
+        .section-rail,
+        .panel,
+        .profile-dropdown,
+        .navigation-dropdown,
+        .media-group-types
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+    border-color: var(--ui-border);
+}
+.studio-app.studio-app .panel {
+    border-radius: 12px;
+    box-shadow: var(--ui-shadow);
+}
+.studio-app.studio-app .topbar {
+    border-bottom: 1px solid var(--ui-border);
+}
+.studio-app.studio-app .top-navigation {
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-inset);
+}
+.studio-app.studio-app
+    :is(
+        .navigation-group summary,
+        .top-navigation > button,
+        .section-rail button,
+        .top-actions > button
+    ) {
+    color: var(--ui-icon);
+}
+.studio-app.studio-app
+    :is(
+        .navigation-group summary.active,
+        .navigation-group[open] summary,
+        .top-navigation > button.active
+    ) {
+    color: var(--ui-navy);
+    background: var(--ui-selected);
+}
+.studio-app.studio-app.dark-mode
+    :is(
+        .navigation-group summary.active,
+        .navigation-group[open] summary,
+        .top-navigation > button.active
+    ) {
+    color: var(--ui-ink);
+}
+.studio-app.studio-app .section-rail button.active {
+    color: var(--ui-navy);
+    background: var(--ui-selected);
+    box-shadow: inset 0 0 0 1px var(--ui-navy);
+}
+.studio-app.studio-app.dark-mode .section-rail button.active {
+    color: var(--ui-lime);
+    box-shadow: inset 0 0 0 1px var(--ui-lime);
+}
+.studio-app.studio-app
+    :is(
+        .navigation-dropdown button:hover,
+        .navigation-dropdown button[aria-current],
+        .section-rail button:hover,
+        .profile-dropdown button:hover
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-selected);
+}
+.studio-app.studio-app :is(.profile-menu > summary, .avatar) {
+    color: var(--ui-navy);
+    background: var(--ui-selected);
+    border: 1px solid var(--ui-periwinkle);
+}
+.studio-app.studio-app.dark-mode :is(.profile-menu > summary, .avatar) {
+    color: var(--ui-ink);
+}
+.studio-app.studio-app
+    :is(
+        .panel-heading,
+        .monitor-heading,
+        .preview-caption,
+        .editor-footer,
+        .content-footer,
+        .library-note,
+        .song-library-editor-footer,
+        .workspace-action-bar,
+        .media-group-toolbar,
+        .media-group-summary
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+    border-color: var(--ui-divider);
+}
+.studio-app.studio-app :is(.library-note, .preview-caption) {
+    color: var(--ui-muted);
+}
+.studio-app.studio-app :is(h1, h2, h3) {
+    color: var(--ui-ink);
+}
+.studio-app.studio-app .panel-heading h2 {
+    font-size: 20px;
+}
+.studio-app.studio-app .presentation-title h2 {
+    font-size: 22px;
+}
+.studio-app.studio-app
+    :is(
+        .eyebrow,
+        .presentation-artist,
+        .field-help,
+        .field-hint,
+        .hint,
+        .monitor-hint,
+        .monitor-kind,
+        .bible-attribution,
+        .media-help,
+        .appearance-status,
+        .inline-status
+    ) {
+    color: var(--ui-muted);
+}
+.studio-app.studio-app .count {
+    background: var(--ui-lime);
+    color: #172300;
+    font-weight: 600;
+}
+.studio-app.studio-app.dark-mode .count {
+    color: var(--ui-muted);
+    background: #152c5a;
+    box-shadow: inset 0 0 0 1px var(--ui-border);
+}
+.studio-app.studio-app :is(.item-symbol, .person-initial, .slide-number) {
+    color: var(--ui-icon);
+    background: #e5e8fa;
+    border-color: transparent;
+}
+.studio-app.studio-app.dark-mode
+    :is(.item-symbol, .person-initial, .slide-number) {
+    background: #142d5c;
+}
+.studio-app.studio-app
+    :is(
+        .library-item,
+        .song-slide,
+        .person-row,
+        .media-item,
+        .bible-verse-row,
+        .transcript-entry
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+    border-color: var(--ui-border);
+}
+.studio-app.studio-app .library-item {
+    border: 1px solid transparent;
+}
+.studio-app.studio-app
+    :is(
+        .library-item:hover,
+        .song-slide:hover,
+        .person-row:hover,
+        .media-item:hover
+    ) {
+    background: var(--ui-inset);
+}
+.studio-app.studio-app
+    :is(
+        .library-item.selected,
+        .library-item.active,
+        .song-slide.selected,
+        .person-row.selected,
+        .media-item.selected,
+        .bible-verse-row.selected,
+        .transcript-entry.selected
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-selected);
+    border-color: var(--ui-navy);
+}
+.studio-app.studio-app.dark-mode
+    :is(
+        .library-item.selected,
+        .library-item.active,
+        .song-slide.selected,
+        .person-row.selected,
+        .media-item.selected,
+        .bible-verse-row.selected,
+        .transcript-entry.selected
+    ) {
+    border-color: var(--ui-lime);
+}
+.studio-app.studio-app
+    :is(
+        .library-item strong,
+        .song-slide strong,
+        .person-description strong,
+        .item-description strong
+    ) {
+    color: var(--ui-ink);
+}
+.studio-app.studio-app .item-description strong {
+    font-size: 13px;
+    line-height: 1.4;
+}
+.studio-app.studio-app
+    :is(
+        .item-description small,
+        .person-description small,
+        .song-slide .slide-label,
+        .people-count
+    ) {
+    color: var(--ui-muted);
+}
+.studio-app.studio-app
+    :is(.library-edit, .song-bookmark, .send-row, .icon-button, .text-button) {
+    color: var(--ui-icon);
+}
+.studio-app.studio-app .song-bookmark.bookmarked,
+.studio-app.studio-app .song-bookmark[aria-pressed="true"] {
+    color: var(--ui-bookmark);
+}
+.studio-app.studio-app .library-item.selected .item-symbol {
+    color: var(--ui-navy);
+    background: var(--ui-surface);
+}
+.studio-app.studio-app.dark-mode .library-item.selected .item-symbol {
+    color: var(--ui-lime);
+    background: var(--ui-inset);
+}
+.studio-app.studio-app :is(.search-box, .library-search) {
+    color: var(--ui-icon);
+    background: var(--ui-inset);
+    border-color: var(--ui-border);
+    border-radius: 8px;
+}
+.studio-app.studio-app :is(.search-box input, .library-search input) {
+    font-size: 13px;
+    color: var(--ui-ink);
+}
+.studio-app.studio-app
+    :is(.song-library-filters, .editor-tabs, .transcribe-editor-tabs) {
+    background: var(--ui-inset);
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    padding: 4px;
+    gap: 3px;
+    color: var(--ui-muted);
+}
+.studio-app.studio-app .song-library-filters {
+    margin-left: 14px;
+    margin-right: 14px;
+}
+.studio-app.studio-app
+    :is(
+        .song-library-filters button,
+        .editor-tabs button,
+        .transcribe-editor-tabs button
+    ) {
+    color: var(--ui-muted);
+}
+.studio-app.studio-app
+    :is(
+        .song-library-filters button[aria-pressed="true"],
+        .editor-tabs button.active,
+        .transcribe-editor-tabs button.active
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+    box-shadow: inset 0 0 0 1px var(--ui-periwinkle);
+}
+.studio-app.studio-app
+    :is(input, textarea, select):not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="color"]
+    ) {
+    color: var(--ui-ink);
+    background-color: var(--ui-control);
+    border-color: var(--ui-border);
+    border-radius: 6px;
+}
+.studio-app.studio-app :is(.search-box, .library-search) input {
+    background: transparent;
+}
+.studio-app.studio-app ::placeholder {
+    color: var(--ui-muted);
+    opacity: 0.85;
+}
+.studio-app.studio-app :is(label, .song-library-form label, .type-size) {
+    color: var(--ui-muted);
+}
+.studio-app.studio-app :is(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--ui-navy);
+}
+.studio-app.studio-app.dark-mode
+    :is(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--ui-lime);
+}
+.studio-app.studio-app
+    :is(button, a, summary, input, textarea, select):focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+.studio-app.studio-app :is(.primary, .button-primary) {
+    color: var(--ui-action-ink);
+    background: var(--ui-action);
+    border-color: var(--ui-action);
+}
+.studio-app.studio-app :is(.primary, .button-primary):hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+.studio-app.studio-app
+    :is(.secondary, .appearance-toggle, .new-item, .song-import-link) {
+    color: var(--ui-ink);
+    background: var(--ui-inset);
+    border-color: var(--ui-border);
+}
+.studio-app.studio-app
+    :is(.secondary, .appearance-toggle, .new-item):hover:not(:disabled) {
+    background: var(--ui-selected);
+}
+.studio-app.studio-app
+    :is(
+        .appearance-toggle[aria-expanded="true"],
+        .typography-toolbar button[aria-pressed="true"]
+    ) {
+    color: var(--ui-navy);
+    background: var(--ui-selected);
+    border-color: var(--ui-periwinkle);
+}
+.studio-app.studio-app.dark-mode
+    :is(
+        .appearance-toggle[aria-expanded="true"],
+        .typography-toolbar button[aria-pressed="true"]
+    ) {
+    color: var(--ui-ink);
+}
+.studio-app.studio-app .typography-toolbar button {
+    color: var(--ui-icon);
+}
+.studio-app.studio-app .editor > .display-controls-shell,
+.studio-app.studio-app .bible-editor > .display-controls {
+    margin: 0 14px 10px;
+    border: 1px solid var(--ui-border);
+    border-radius: 9px;
+    background: var(--ui-inset);
+    overflow: hidden;
+}
+.studio-app.studio-app
+    :is(
+        .display-controls,
+        .display-layout,
+        .display-toolbar,
+        .appearance-options
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-inset);
+    border-color: var(--ui-divider);
+}
+.studio-app.studio-app .display-controls {
+    border-bottom: 0;
+}
+.studio-app.studio-app
+    :is(
+        .editor-scroll,
+        .library-items,
+        .song-editor-fields,
+        .transcribe-editor-scroll,
+        .bible-fields,
+        .song-editor-empty,
+        .song-editor-caption
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+}
+.studio-app.studio-app
+    :is(
+        .content-entry-editor,
+        .person-form,
+        .media-add-form,
+        .capture-card,
+        .ticker-message,
+        .ticker-display-settings,
+        .browser-support,
+        .appearance-options,
+        .transcript-toolbar,
+        .session-bar
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-inset);
+    border-color: var(--ui-divider);
+}
+.studio-app.studio-app
+    :is(.content-entry-editor .field-row, .capture-title, .transcript-text) {
+    color: var(--ui-ink);
+}
+.studio-app.studio-app :is(.monitor-heading, .preview-caption) {
+    border-color: var(--ui-divider);
+}
+.studio-app.studio-app .preview-dot,
+.studio-app.studio-app .status-dot.connected,
+.studio-app.studio-app .tiny-dot {
+    background: var(--ui-lime);
+}
+.studio-app.studio-app .live-dot {
+    background: #f04452;
+}
+.studio-app.studio-app .live-label.on {
+    background: var(--ui-live-bg);
+    color: var(--ui-live-ink);
+}
+.studio-app.studio-app .status-line {
+    color: var(--ui-muted);
+}
+.studio-app.studio-app :is(.danger, .ticker-error, .song-editor-error) {
+    color: var(--ui-danger);
+}
+.studio-app.studio-app .unsaved {
+    color: #765100;
+    background: #fff1bd;
+}
+.studio-app.studio-app.dark-mode .unsaved {
+    color: #fce3a0;
+    background: #483c23;
+}
+.studio-app.studio-app .editor-draft-dot {
+    background: var(--ui-lime);
+}
+@media (max-width: 960px) {
+    .studio-app.studio-app .top-navigation {
+        padding: 2px;
+        border-radius: 7px;
+    }
+}
+
+.studio-app.studio-app :is(.clear-live, .user-avatar) {
+    color: var(--ui-ink);
+    background: var(--ui-inset);
+    border-color: var(--ui-border);
+}
+.studio-app.studio-app.dark-mode .wordbrand {
+    padding: 2px 5px;
+    border-radius: 6px;
+    background: #ffffff;
+}
+.studio-app.studio-app
+    :is(
+        .modal,
+        .content-heading,
+        .library-heading,
+        .library-footer,
+        .group-item
+    ) {
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+    border-color: var(--ui-border);
+}
+.studio-app.studio-app
+    :is(
+        .group-icon,
+        .new-group-form,
+        .model-card,
+        .team-row,
+        .invitation-result
+    ) {
+    color: var(--ui-muted);
+    background: var(--ui-inset);
+    border-color: var(--ui-divider);
+}
+.studio-app.studio-app
+    :is(.group-item.selected, .bible-verse-row.chosen, .bible-pages .chosen) {
+    background: var(--ui-selected);
+    border-color: var(--ui-navy);
+    color: var(--ui-ink);
+}
+.studio-app.studio-app.dark-mode
+    :is(.group-item.selected, .bible-verse-row.chosen, .bible-pages .chosen) {
+    border-color: var(--ui-lime);
+}
+.studio-app.studio-app
+    :is(
+        .group-info strong,
+        .verse-select,
+        .paragraph-text,
+        .transcript-entry > p
+    ) {
+    color: var(--ui-ink);
+}
+.studio-app.studio-app
+    :is(.group-info small, .bible-verses b, .library-footer, .transcript-time) {
+    color: var(--ui-muted);
+}
+.studio-app.studio-app ::placeholder {
+    opacity: 1;
+}
+.studio-app.studio-app
+    :is(.new-group, .new-group button, .empty-art, .capture-symbol) {
+    color: var(--ui-icon);
+    background: var(--ui-inset);
+    border-color: var(--ui-border);
+}
+.studio-app.studio-app
+    :is(
+        .welcome-empty > p:not(.eyebrow),
+        .transcript-empty,
+        .save-status,
+        .content-footer,
+        .library-heading h2 span
+    ) {
+    color: var(--ui-muted);
+}
+.studio-app.studio-app .library-heading h2 span {
+    background: var(--ui-inset);
+}
+
+.studio-app.studio-app .top-actions {
+    gap: 12px;
+}
+.studio-app.studio-app .top-profile-divider {
+    width: 1px;
+    height: 28px;
+    background: var(--ui-periwinkle);
+    flex: none;
+    margin: 0 3px;
+}
+.studio-app.studio-app .rail-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+}
+.studio-app.studio-app .rail-utilities {
+    margin-top: auto;
+    padding-top: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    flex: none;
+}
+.studio-app.studio-app .rail-profile-menu {
+    position: relative;
+}
+.studio-app.studio-app .rail-profile-menu > summary {
+    display: grid;
+    place-items: center;
+    list-style: none;
+    cursor: pointer;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--ui-lime);
+    border: 1px solid var(--ui-periwinkle);
+    color: var(--ui-navy);
+}
+.studio-app.studio-app .rail-profile-menu summary::-webkit-details-marker {
+    display: none;
+}
+.studio-app.studio-app .rail-avatar {
+    font-size: 14px;
+    font-weight: 500;
+}
+.studio-app.studio-app .rail-profile-menu .profile-dropdown {
+    top: auto;
+    bottom: 0;
+    left: calc(100% + 12px);
+    right: auto;
+}
+.studio-app.studio-app .rail-theme-toggle:hover {
+    background: var(--ui-selected);
+}
+@media (max-height: 640px) and (min-width: 621px) {
+    .studio-app.studio-app .rail-sections {
+        overflow-y: auto;
+        scrollbar-width: none;
+    }
+}
+@media (max-width: 620px) {
+    .studio-app.studio-app .section-rail {
+        justify-content: flex-start;
+        gap: 6px;
+    }
+    .studio-app.studio-app .rail-sections {
+        flex: 1;
+        flex-direction: row;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+    .studio-app.studio-app .rail-sections > button {
+        flex: none;
+    }
+    .studio-app.studio-app .rail-utilities {
+        margin: 0;
+        padding: 0 0 0 6px;
+        flex-direction: row;
+        gap: 4px;
+        border-left: 1px solid var(--ui-divider);
+    }
+    .studio-app.studio-app .rail-profile-menu .profile-dropdown {
+        position: fixed;
+        left: auto;
+        right: 12px;
+        bottom: 62px;
+        max-width: calc(100vw - 24px);
+    }
+}
+.studio-app.studio-app .profile-dropdown button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    padding: 10px;
+    text-align: left;
+}
+.studio-app.studio-app .rail-profile-menu .profile-dropdown {
+    max-height: calc(100dvh - 90px);
+    overflow-y: auto;
+}

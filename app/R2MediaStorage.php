@@ -3,6 +3,7 @@
 namespace App;
 
 use App\Models\MediaAsset;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class R2MediaStorage
@@ -34,6 +35,8 @@ class R2MediaStorage
 
     public function playback(MediaAsset $asset): string
     {
-        return Storage::disk('r2')->temporaryUrl($asset->path, now()->addHours(12), ['ResponseContentType' => $asset->content_type]);
+        $key = 'media.playback.'.hash('sha256', json_encode([$asset->path, $asset->updated_at, config('filesystems.disks.r2')]));
+
+        return Cache::remember($key, now()->addHours(10), fn () => Storage::disk('r2')->temporaryUrl($asset->path, now()->addHours(12), ['ResponseContentType' => $asset->content_type, 'ResponseCacheControl' => 'private, max-age=3600']));
     }
 }

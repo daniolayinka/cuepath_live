@@ -4,6 +4,7 @@ import { Plus, Pencil, Trash2, Search, Users, Send } from "lucide-vue-next";
 
 import OrderHandle from "./OrderHandle.vue";
 const props = defineProps({
+    presentationOnly: Boolean,
     entries: Array,
     type: String,
     selected: Number,
@@ -15,12 +16,13 @@ const props = defineProps({
 });
 const emit = defineEmits(["select", "dirty", "send", "reorder"]);
 const dragged = ref(null);
+const managing = ref(false);
 const query = ref(props.memory.query || "");
 const restoredIndex = props.entries.findIndex(
     (entry) => entry.id === props.memory.editingId,
 );
 const editing = ref(restoredIndex < 0 ? null : restoredIndex);
-const formOpen = ref(props.memory.formOpen ?? !props.entries.length);
+const formOpen = ref(!props.presentationOnly && (props.memory.formOpen ?? !props.entries.length));
 const isExcerpt = computed(() => props.type === "excerpt");
 const noun = computed(() => (isExcerpt.value ? "excerpt" : "name"));
 const primary = computed(() => (isExcerpt.value ? "body" : "name"));
@@ -119,6 +121,15 @@ async function remove(index) {
                 <span class="people-count">{{ entries.length }}</span>
             </h3>
             <button
+                v-if="!presentationOnly && entries.length"
+                class="text-button"
+                :aria-pressed="managing"
+                @click="managing = !managing"
+            >
+                {{ managing ? "Done" : "Organise" }}
+            </button>
+            <button
+                v-if="!presentationOnly"
                 class="text-button"
                 :disabled="busy || entries.length >= 100"
                 @click="open()"
@@ -159,6 +170,7 @@ async function remove(index) {
                 }"
             >
                 <OrderHandle
+                    v-if="managing"
                     :index="person.index"
                     :count="entries.length"
                     :label="person.name"
@@ -204,6 +216,7 @@ async function remove(index) {
                         <Send :size="14" />
                     </button>
                     <button
+                        v-if="!presentationOnly"
                         class="icon-button"
                         :disabled="busy"
                         :aria-label="`Edit ${person.name}`"
@@ -212,6 +225,7 @@ async function remove(index) {
                         <Pencil :size="14" />
                     </button>
                     <button
+                        v-if="managing"
                         class="icon-button danger"
                         :disabled="busy"
                         :aria-label="`Remove ${person.name}`"

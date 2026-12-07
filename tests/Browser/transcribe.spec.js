@@ -129,6 +129,26 @@ test("capture survives all sections, saves final results once, resumes and relea
         "The Lord is my shepherd. This continues the same thought.",
     );
     await expect(page.locator(".transcript-entry")).toHaveCount(1);
+    await emit(page, "Unconfirmed words that will change", false);
+    await expect(page.locator(".interim")).toContainText(
+        "Unconfirmed words that will change",
+    );
+    await expect(page.locator(".paragraph-preview").first()).toHaveText(
+        "The Lord is my shepherd. This continues the same thought.",
+    );
+    await expect(page.locator(".interim")).toContainText("not saved");
+    await emit(page, "Revised provisional words", false);
+    await expect(page.locator(".interim")).toContainText(
+        "Revised provisional words",
+    );
+    await expect(page.locator(".paragraph-preview").first()).toHaveText(
+        "The Lord is my shepherd. This continues the same thought.",
+    );
+    await page.evaluate(() => {
+        const recognition = window.speechTest.latest;
+        recognition.results.pop();
+        recognition.onresult({ results: recognition.results });
+    });
     await page
         .getByRole("button", { name: "New paragraph", exact: true })
         .click();
@@ -228,27 +248,22 @@ test("capture survives all sections, saves final results once, resumes and relea
     await expect(
         page.getByRole("button", { name: "Open projector", exact: true }),
     ).toHaveText("");
-    await page.getByRole("button", { name: "Design", exact: true }).click();
-    const formats = page.getByRole("group", {
-        name: "Screen format",
-        exact: true,
-    });
-    await expect(formats.getByRole("button")).toHaveCount(4);
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
+    const formats = page.getByLabel("Screen format", { exact: true });
+    await expect(formats.locator("option")).toHaveCount(4);
     for (const [name, layout] of [
         ["Fullscreen", "full"],
         ["Left half", "left"],
         ["Right half", "right"],
         ["Lower quarter", "quarter"],
     ]) {
-        await formats.getByRole("button", { name, exact: true }).click();
+        await formats.selectOption(layout);
         await expect(
             page.locator(".monitor:not(.live-monitor) .graphic"),
         ).toHaveClass(new RegExp("layout-" + layout));
     }
-    const design = page.locator(".transcribe-design");
-    await expect(
-        design.getByText("Make it yours", { exact: true }),
-    ).toBeVisible();
+    const design = page.locator(".content-panel .appearance-options");
+    await expect(design.getByText("Appearance", { exact: true })).toBeVisible();
     const originalColour = await design
         .getByLabel("Background hex colour", { exact: true })
         .inputValue();
@@ -267,7 +282,7 @@ test("capture survives all sections, saves final results once, resumes and relea
     await expect(
         page
             .locator(".content-footer")
-            .getByRole("button", { name: "Save design", exact: true }),
+            .getByRole("button", { name: "Save appearance", exact: true }),
     ).toBeVisible();
     await page.screenshot({
         path: "/tmp/stream-assets-transcribe-review/design-standard.png",
@@ -290,7 +305,7 @@ test("capture survives all sections, saves final results once, resumes and relea
         page.locator(".monitor:not(.live-monitor) .card-body"),
     ).toHaveCSS("font-weight", "400");
     await page
-        .getByRole("button", { name: "Save design", exact: true })
+        .getByRole("button", { name: "Save appearance", exact: true })
         .click();
     await page.getByRole("button", { name: "Capture", exact: true }).click();
     await page

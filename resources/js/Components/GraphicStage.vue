@@ -1,10 +1,13 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed } from "vue";
-import MediaLayer from "./MediaLayer.vue";
+import MediaBackdrop from "./MediaBackdrop.vue";
 import Graphic from "./Graphic.vue";
+import TickerLayer from "./TickerLayer.vue";
 const props = defineProps({
     snapshot: Object,
+    ticker: Object,
     background: Object,
+    prepared: Object,
     quiet: { type: Boolean, default: true },
     clockOffset: { type: Number, default: 0 },
     revision: [Number, String],
@@ -62,22 +65,42 @@ const contentKey = computed(() =>
                 '--fade': `${duration}ms`,
             }"
         >
-            <MediaLayer
-                v-if="background"
+            <MediaBackdrop
+                v-if="background || prepared"
+                :prepared="prepared"
                 :background="background"
                 :quiet="quiet"
                 :clock-offset="clockOffset"
-                @metadata="emit('media-metadata',$event)"
+                @metadata="emit('media-metadata', $event)"
             />
-            <Transition name="graphic-fade" mode="in-out"
-                ><Graphic
-                    v-if="snapshot"
-                    :key="contentKey"
-                    :snapshot="snapshot"
-            /></Transition>
+            <div class="graphic-layer">
+                <Transition name="graphic-fade" mode="in-out"
+                    ><Graphic
+                        v-if="snapshot"
+                        :key="contentKey"
+                        :snapshot="snapshot"
+                /></Transition>
+            </div>
+            <TickerLayer
+                v-if="ticker"
+                :ticker="ticker"
+                :clock-offset="clockOffset"
+                :reduced="reduced"
+            />
         </div>
-        <div v-if="!snapshot && !background && !output" class="empty-stage">
+        <div
+            v-if="!snapshot && !background && !ticker && !output"
+            class="empty-stage"
+        >
             <span>OUTPUT CLEAR</span><small>Your camera stays visible</small>
         </div>
     </div>
 </template>
+
+<style scoped>
+.graphic-layer {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+}
+</style>

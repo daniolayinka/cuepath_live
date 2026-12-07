@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\StudioState;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,9 +17,14 @@ class OutputController extends Controller
         return Inertia::render('Output', ['token' => $token, 'initial' => $state->livePayload(), 'settings' => self::reverbSettings()]);
     }
 
-    public function state(string $token): JsonResponse
+    public function state(string $token, Request $request): JsonResponse
     {
-        return response()->json([...StudioState::where('output_token', $token)->firstOrFail()->livePayload(), 'server_time' => (int) round(microtime(true) * 1000)])->header('Cache-Control', 'no-store, private');
+        $state = StudioState::where('output_token', $token)->firstOrFail();
+        $payload = $request->has('revision') && (string) $request->query('revision') === (string) $state->revision
+            ? ['unchanged' => true, 'revision' => $state->revision]
+            : $state->livePayload();
+
+        return response()->json([...$payload, 'server_time' => (int) round(microtime(true) * 1000)])->header('Cache-Control', 'no-store, private');
     }
 
     public static function reverbSettings(): array

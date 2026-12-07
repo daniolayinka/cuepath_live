@@ -1,8 +1,14 @@
 <script setup>
+import "../../css/studio-theme.css";
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import {
+    Moon,
+    Sun,
     Bookmark,
+    Pencil,
+    ChevronDown,
+    MoveHorizontal,
     Type,
     Users,
     Mic,
@@ -17,11 +23,12 @@ import {
     Copy,
     Trash2,
     Save,
-    Settings2,
+    SlidersHorizontal,
+    Contrast,
+    Cast,
     Link2,
     Upload,
     Monitor,
-    Presentation,
     LogOut,
     X,
     Check,
@@ -32,13 +39,14 @@ import {
     PanelBottom,
     LayoutTemplate,
 } from "lucide-vue-next";
+import TickerWorkspace from "../Components/TickerWorkspace.vue";
 import TeamMembers from "../Components/TeamMembers.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
-import TypographyToolbar from "../Components/TypographyToolbar.vue";
-import BackgroundTransparency from "../Components/BackgroundTransparency.vue";
-import ScreenFormats from "../Components/ScreenFormats.vue";
+import DisplayControls from "../Components/DisplayControls.vue";
 import GroupEntries from "../Components/GroupEntries.vue";
 import SongSlides from "../Components/SongSlides.vue";
+import ContentLibraryEditor from "../Components/ContentLibraryEditor.vue";
+import SongLibraryEditor from "../Components/SongLibraryEditor.vue";
 import MediaWorkspace from "../Components/MediaWorkspace.vue";
 import TranscribeWorkspace from "../Components/TranscribeWorkspace.vue";
 import BibleWorkspace from "../Components/BibleWorkspace.vue";
@@ -59,6 +67,7 @@ import {
 } from "../lib/workspace";
 import { api } from "../lib/api";
 import { useLiveFeed } from "../lib/feed";
+import { stillSlideshow } from "../lib/media";
 const props = defineProps({
     items: Array,
     songBookmarks: { type: Array, default: () => [] },
@@ -81,16 +90,151 @@ const initialKind = [
     "transcribe",
     "video",
     "file",
+    "ticker",
 ].includes(initialChoice)
     ? initialChoice
     : "lower_third";
 const teamOpen = ref(false);
 const profileMenu = ref(null);
+const railProfileMenu = ref(null);
+const userInitials = computed(() => {
+    const names = (props.user?.name || "Account").trim().split(/\s+/);
+    return (
+        names[0][0] + (names.length > 1 ? names.at(-1)[0] : "")
+    ).toUpperCase();
+});
+function profileToggled(event, location) {
+    if (!event.target.open) return;
+    const other =
+        location === "header" ? railProfileMenu.value : profileMenu.value;
+    if (other) other.open = false;
+}
+function closeProfileMenu(location) {
+    const menu =
+        location === "header" ? profileMenu.value : railProfileMenu.value;
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+}
+const darkMode = ref(localStorage.getItem("stream-assets-theme") === "dark");
+watch(darkMode, (value) =>
+    localStorage.setItem("stream-assets-theme", value ? "dark" : "light"),
+);
+const appearanceStatus = ref("");
+const appearanceQueues = new Map();
+function updateAppearance(config) {
+    draft.value.config = config;
+    if (!draft.value.id) return;
+    const id = draft.value.id;
+    const body = copy(payload());
+    appearanceStatus.value = "Saving appearance…";
+    const previous = appearanceQueues.get(id) || Promise.resolve();
+    const pending = previous
+        .catch(() => {})
+        .then(async () => {
+            try {
+                const item = await api(
+                    `/studio/items/${id}/appearance`,
+                    "PATCH",
+                    body,
+                );
+                libraryGeneration++;
+                items.value = items.value.map((current) =>
+                    current.id === id
+                        ? {
+                              ...current,
+                              config: item.config,
+                              updated_at: item.updated_at,
+                          }
+                        : current,
+                );
+                if (draft.value.id === id) {
+                    const saved = JSON.parse(baseline.value);
+                    saved.config = copy(item.config);
+                    baseline.value = JSON.stringify(saved);
+                    if (
+                        JSON.stringify(draft.value.config) ===
+                        JSON.stringify(body.config)
+                    )
+                        appearanceStatus.value = "Appearance saved";
+                }
+            } catch (failure) {
+                if (draft.value.id === id) {
+                    appearanceStatus.value = "Appearance not saved";
+                    error.value =
+                        failure.message ||
+                        "Could not save appearance. Try changing the setting again.";
+                }
+            }
+        });
+    appearanceQueues.set(id, pending);
+    pending.finally(() => {
+        if (appearanceQueues.get(id) === pending) appearanceQueues.delete(id);
+    });
+}
 const songEditor = ref(null);
+const songLibraryEditor = ref(null);
+const songEditorSession = ref({ saving: false });
+let libraryGeneration = 0;
+workspace.songEditor ||= {};
+const songLibraryView = ref(workspace.songEditor.view || "all");
+watch(songLibraryView, (value) => {
+    workspace.songEditor.view = value;
+});
+function openSongEditor(item = null) {
+    if (songLibraryEditor.value?.open(item)) songLibraryView.value = "editor";
+}
+function songContentSaved(item) {
+    libraryGeneration++;
+    items.value = [
+        identifiedItem(item),
+        ...items.value.filter((saved) => saved.id !== item.id),
+    ];
+}
+function libraryItemRemoved(id) {
+    libraryGeneration++;
+    items.value = items.value.filter((item) => item.id !== id);
+}
 const songEditing = ref(false);
+const contentEditing = ref(false);
+const navigationGroups = [
+    { label: "Worship", keys: ["song", "bible"] },
+    { label: "Graphics", keys: ["lower_third", "excerpt", "ticker"] },
+    { label: "Media", keys: ["video", "file"] },
+];
+function editContent() {
+    contentEditing.value = true;
+    songEditor.value?.open();
+}
+function editLibraryItem(item) {
+    if (item.kind === "song") openSongEditor(item);
+    else openGroupEditor(item);
+}
+function cancelContent() {
+    if (kind.value === "song") {
+        songEditor.value?.cancel();
+        if (songEditor.value?.editing) return;
+    }
+    const original = items.value.find((item) => item.id === draft.value.id);
+    if (original) draft.value.title = original.title;
+    contentEditing.value = false;
+    nextTick(() => {
+        const target =
+            kind.value === "song"
+                ? studioRoot.value?.querySelector(
+                      `.library-edit[data-item-id="${draft.value.id}"]`,
+                  )
+                : studioRoot.value?.querySelector(".edit-content");
+        target?.focus();
+    });
+}
 function closeProfile(event) {
-    if (profileMenu.value && !profileMenu.value.contains(event.target))
-        profileMenu.value.open = false;
+    studioRoot.value?.querySelectorAll(".navigation-group").forEach((menu) => {
+        if (!menu.contains(event.target)) menu.open = false;
+    });
+    for (const menu of [profileMenu.value, railProfileMenu.value]) {
+        if (menu && !menu.contains(event.target)) menu.open = false;
+    }
 }
 const studioRoot = ref(null);
 const items = ref(
@@ -184,6 +328,12 @@ watch(kind, (value) => {
 });
 tabs.push(
     {
+        key: "ticker",
+        label: "Ticker",
+        icon: MoveHorizontal,
+        description: "Scrolling announcements · independent live layer",
+    },
+    {
         key: "video",
         label: "Video",
         icon: Video,
@@ -196,6 +346,17 @@ tabs.push(
         description: "PDF pages and published presentations",
     },
 );
+const tickerMounted = ref(initialKind === "ticker"),
+    tickerWorkspace = ref(null),
+    tickerPreview = ref(null),
+    tickerReady = ref(false);
+const previewTicker = computed(() =>
+    kind.value === "ticker"
+        ? tickerPreview.value
+        : live.value?.ticker
+          ? { ...live.value.ticker, playing: false, preview_static: true }
+          : null,
+);
 const videoMounted = ref(initialKind === "video"),
     filesMounted = ref(initialKind === "file");
 const videoWorkspace = ref(null),
@@ -204,17 +365,37 @@ const mediaPreviews = ref({ video: null, file: null }),
     mediaReady = ref({ video: false, file: false });
 const mediaActive = computed(() => ["video", "file"].includes(kind.value));
 workspace.media ||= { video: {}, file: {} };
+workspace.ticker ||= {};
 watch(kind, (value) => {
+    if (value === "ticker") tickerMounted.value = true;
     if (value === "video") videoMounted.value = true;
     if (value === "file") filesMounted.value = true;
 });
+const stillBackground = ref(null);
+watch(
+    [kind, () => live.value?.background?.playback_id],
+    () => {
+        stillBackground.value = stillSlideshow(
+            live.value?.background,
+            Date.now() + clockOffset.value,
+        );
+    },
+    { immediate: true },
+);
 const previewBackground = computed(() =>
     mediaActive.value
         ? mediaPreviews.value[kind.value]
-        : live.value?.background,
+        : live.value?.background?.kind === "slideshow"
+          ? stillBackground.value
+          : live.value?.background,
 );
 function mediaChanged(next) {
     if (next.revision >= (live.value?.revision || 0)) live.value = next;
+}
+async function stopTicker() {
+    await run(async () =>
+        mediaChanged(await api("/studio/ticker/live", "DELETE")),
+    );
 }
 async function stopBackground() {
     await run(
@@ -226,12 +407,34 @@ const activeTab = computed(() => tabs.find((t) => t.key === kind.value));
 const grouped = computed(
     () => kind.value === "lower_third" || kind.value === "excerpt",
 );
+workspace.groupEditors ||= {};
+workspace.groupEditors.excerpt ||= {};
+workspace.groupEditors.lower_third ||= {};
+const groupLibraryEditor = ref(null);
+const groupEditorSessions = ref({
+    excerpt: { saving: false },
+    lower_third: { saving: false },
+});
+const groupEditorMemory = computed(() => workspace.groupEditors[kind.value]);
+const libraryView = computed({
+    get: () =>
+        kind.value === "song"
+            ? songLibraryView.value
+            : groupEditorMemory.value.view || "all",
+    set: (value) => {
+        if (kind.value === "song") songLibraryView.value = value;
+        else groupEditorMemory.value.view = value;
+    },
+});
+function openGroupEditor(item = null) {
+    if (groupLibraryEditor.value?.open(item)) libraryView.value = "editor";
+}
 const entryField = computed(() =>
     kind.value === "excerpt" ? "excerpts" : "people",
 );
 const entries = computed(() => draft.value[entryField.value] || []);
 const songBookmarks = ref(new Set(props.songBookmarks));
-const onlyBookmarks = ref(false);
+const onlyBookmarks = ref(songLibraryView.value === "bookmarked");
 const bookmarking = ref(new Set());
 async function toggleBookmark(item) {
     if (bookmarking.value.has(item.id)) return;
@@ -253,8 +456,7 @@ const filtered = computed(() =>
     items.value.filter(
         (i) =>
             i.kind === kind.value &&
-            (kind.value !== "song" ||
-                !onlyBookmarks.value ||
+            (libraryView.value !== "bookmarked" ||
                 songBookmarks.value.has(i.id)) &&
             `${i.title} ${i.artist || ""} ${Array.isArray(i.people) && i.kind === "lower_third" ? "" : i.config.name || ""} ${Array.isArray(i.excerpts) && i.kind === "excerpt" ? "" : i.config.body || ""} ${(i.sections || []).map((s) => s.text).join(" ")} ${(i.people || []).map((p) => `${p.name} ${p.subtitle || ""}`).join(" ")} ${(i.excerpts || []).map((e) => `${e.body} ${e.reference || ""}`).join(" ")}`
                 .toLowerCase()
@@ -268,10 +470,26 @@ watch(kind, (value) => {
 const bibleWorkspace = ref(null),
     biblePreview = ref(null),
     bibleReady = ref(false);
+watch(
+    () => draft.value.id,
+    () => {
+        appearanceStatus.value = "";
+    },
+);
 const dirty = computed(
     () =>
-        !["bible", "transcribe", "video", "file"].includes(kind.value) &&
-        JSON.stringify(draft.value) !== baseline.value,
+        !["bible", "transcribe", "video", "file", "ticker"].includes(
+            kind.value,
+        ) &&
+        (() => {
+            if (!draft.value.id || !baseline.value)
+                return JSON.stringify(draft.value) !== baseline.value;
+            const current = { ...draft.value },
+                saved = JSON.parse(baseline.value);
+            delete current.config;
+            delete saved.config;
+            return JSON.stringify(current) !== JSON.stringify(saved);
+        })(),
 );
 const snapshot = computed(() => {
     const s = snapshotFor(
@@ -284,32 +502,34 @@ const snapshot = computed(() => {
     return s;
 });
 const preview = computed(() =>
-    mediaActive.value
-        ? previewBackground.value?.keep_graphics && live.value?.snapshot
-            ? { ...live.value.snapshot, transparent: true }
-            : null
-        : kind.value === "transcribe"
-          ? transcribePreview.value
-          : kind.value === "bible"
-            ? biblePreview.value
-            : grouped.value && !entries.value.length
-              ? null
-              : {
-                    ...snapshot.value,
-                    ...(snapshot.value.kind === "lower_third"
-                        ? {
-                              name: snapshot.value.name || "Speaker name",
-                              subtitle: snapshot.value.subtitle || "",
-                          }
-                        : {
-                              body:
-                                  snapshot.value.body ||
-                                  (kind.value === "song"
-                                      ? "Your selected lyrics appear here."
-                                      : "Your words belong here."),
-                              reference: snapshot.value.reference || "",
-                          }),
-                },
+    kind.value === "ticker"
+        ? live.value?.snapshot
+        : mediaActive.value
+          ? previewBackground.value?.keep_graphics && live.value?.snapshot
+              ? { ...live.value.snapshot, transparent: true }
+              : null
+          : kind.value === "transcribe"
+            ? transcribePreview.value
+            : kind.value === "bible"
+              ? biblePreview.value
+              : grouped.value && !entries.value.length
+                ? null
+                : {
+                      ...snapshot.value,
+                      ...(snapshot.value.kind === "lower_third"
+                          ? {
+                                name: snapshot.value.name || "Speaker name",
+                                subtitle: snapshot.value.subtitle || "",
+                            }
+                          : {
+                                body:
+                                    snapshot.value.body ||
+                                    (kind.value === "song"
+                                        ? "Your selected lyrics appear here."
+                                        : "Your words belong here."),
+                                reference: snapshot.value.reference || "",
+                            }),
+                  },
 );
 const liveKind = computed(
     () =>
@@ -318,7 +538,9 @@ const liveKind = computed(
             ? ["pdf", "slides"].includes(live.value.background.kind)
                 ? "Files"
                 : "Video"
-            : "Output clear"),
+            : live.value?.ticker
+              ? "Ticker"
+              : "Output clear"),
 );
 function rememberBaseline() {
     baseline.value = JSON.stringify(draft.value);
@@ -340,11 +562,14 @@ function captureWorkspace() {
     section.query = query.value;
     section.pageScroll = window.scrollY;
     workspace.activeKind = kind.value;
-    if (!["bible", "transcribe", "video", "file"].includes(kind.value))
+    if (
+        !["bible", "transcribe", "video", "file", "ticker"].includes(kind.value)
+    )
         workspace.items[memoryKey.value] = {
             draft: copy(draft.value),
             baseline: baseline.value,
             editorTab: editorTab.value,
+            contentEditing: contentEditing.value,
             selectedEntry: selectedEntry.value,
             selectedEntryId: entries.value[selectedEntry.value]?.id,
             selectedSection: selectedSection.value,
@@ -354,7 +579,8 @@ function captureWorkspace() {
 function restoreItem(saved) {
     draft.value = identifiedItem(copy(saved.draft), saved.draft);
     baseline.value = saved.baseline || JSON.stringify(draft.value);
-    editorTab.value = saved.editorTab === "design" ? "design" : "content";
+    editorTab.value = "content";
+    contentEditing.value = !!saved.contentEditing;
     const list =
         kind.value === "excerpt" ? draft.value.excerpts : draft.value.people;
     const index = list.findIndex((entry) => entry.id === saved.selectedEntryId);
@@ -398,7 +624,7 @@ function rememberScroll(event) {
     section.scroll[key] = event.target.scrollTop;
 }
 function restoreSection() {
-    if (["transcribe", "video", "file"].includes(kind.value)) {
+    if (["transcribe", "video", "file", "ticker"].includes(kind.value)) {
         restoreScroll();
         return;
     }
@@ -419,12 +645,25 @@ function restoreSection() {
     restoreScroll();
 }
 function changeKind(next) {
+    studioRoot.value?.querySelectorAll(".navigation-group").forEach((menu) => {
+        menu.open = false;
+    });
     if (busy.value || next === kind.value) return;
     captureWorkspace();
+    contentEditing.value = false;
+    songEditing.value = false;
     kind.value = next;
     restoreSection();
 }
 function newItem() {
+    if (kind.value === "song") {
+        openSongEditor();
+        return;
+    }
+    if (grouped.value) {
+        openGroupEditor();
+        return;
+    }
     if (busy.value || (!draft.value.id && !canLeave())) return;
     captureWorkspace();
     delete workspace.forms[`${kind.value}:new`];
@@ -437,11 +676,22 @@ function newItem() {
 function loadItem(item) {
     if (busy.value) return;
     captureWorkspace();
+    contentEditing.value = false;
+    songEditing.value = false;
     const saved = workspace.items[`${kind.value}:${item.id}`];
     if (
         saved &&
         (JSON.stringify(saved.draft) !== saved.baseline ||
-            saved.draft.updated_at === item.updated_at)
+            (saved.draft.updated_at === item.updated_at &&
+                (item.kind !== "song"
+                    ? saved.draft.title === item.title &&
+                      JSON.stringify(saved.draft.people) ===
+                          JSON.stringify(item.people) &&
+                      JSON.stringify(saved.draft.excerpts) ===
+                          JSON.stringify(item.excerpts)
+                    : saved.draft.title === item.title &&
+                      (saved.draft.artist || "") === (item.artist || "") &&
+                      songLyrics(saved.draft) === songLyrics(item))))
     ) {
         restoreItem(saved);
         restoreScroll();
@@ -523,7 +773,10 @@ function payload() {
 }
 async function save() {
     if (kind.value === "song" && songEditor.value?.editing) {
-        if (await songEditor.value.save()) songEditor.value?.finishEditing();
+        if (await songEditor.value.save()) {
+            songEditor.value?.finishEditing();
+            contentEditing.value = false;
+        }
         return;
     }
     if (entryFormDirty.value) {
@@ -534,16 +787,30 @@ async function save() {
         return;
     }
     await run(async () => {
+        const body = payload();
+        if (kind.value === "song" && draft.value.id) {
+            const current = items.value.find(
+                (item) => item.id === draft.value.id,
+            );
+            if (current)
+                Object.assign(body, {
+                    title: current.title,
+                    artist: current.artist || "",
+                    lyrics: songLyrics(current),
+                    sections: copy(current.sections),
+                });
+        }
         const item = await api(
             draft.value.id
                 ? `/studio/items/${draft.value.id}`
                 : "/studio/items",
             draft.value.id ? "PUT" : "POST",
-            payload(),
+            body,
         );
         items.value = [item, ...items.value.filter((i) => i.id !== item.id)];
         draft.value = identifiedItem(copy(item), draft.value);
         rememberBaseline();
+        contentEditing.value = false;
     }, "Saved.");
 }
 async function saveSongLyrics(lyrics, artist) {
@@ -701,21 +968,24 @@ async function remove() {
 }
 async function publish(bibleSelection) {
     await run(async () => {
-        const next = mediaActive.value
-            ? await (
-                  kind.value === "video"
-                      ? videoWorkspace.value
-                      : filesWorkspace.value
-              ).publish()
-            : kind.value === "transcribe"
-              ? await transcribeWorkspace.value.publish(
-                    bibleSelection?.id ? bibleSelection : undefined,
-                )
-              : kind.value === "bible"
-                ? await bibleWorkspace.value.publish(
-                      bibleSelection?.verses ? bibleSelection : undefined,
-                  )
-                : await api("/studio/live", "POST", payload());
+        const next =
+            kind.value === "ticker"
+                ? await tickerWorkspace.value.publish()
+                : mediaActive.value
+                  ? await (
+                        kind.value === "video"
+                            ? videoWorkspace.value
+                            : filesWorkspace.value
+                    ).publish()
+                  : kind.value === "transcribe"
+                    ? await transcribeWorkspace.value.publish(
+                          bibleSelection?.id ? bibleSelection : undefined,
+                      )
+                    : kind.value === "bible"
+                      ? await bibleWorkspace.value.publish(
+                            bibleSelection?.verses ? bibleSelection : undefined,
+                        )
+                      : await api("/studio/live", "POST", payload());
         if (next.revision >= (live.value?.revision || 0)) live.value = next;
     });
 }
@@ -802,7 +1072,10 @@ async function regenerate() {
 function beforeLeave(e) {
     captureWorkspace();
     const stored = flushWorkspace();
-    if (!stored && (dirty.value || entryFormDirty.value)) {
+    if (
+        !stored &&
+        (dirty.value || entryFormDirty.value || workspace.songEditor.dirty)
+    ) {
         e.preventDefault();
         e.returnValue = "";
     }
@@ -833,10 +1106,12 @@ let libraryTimer,
 async function refreshLibrary() {
     if (libraryRefreshing || busy.value || document.hidden) return;
     libraryRefreshing = true;
+    const generation = libraryGeneration;
     try {
         const data = await api("/studio/library", "GET", undefined, {
             signal: AbortSignal.timeout(10000),
         });
+        if (generation !== libraryGeneration) return;
         items.value = data.items.map((item) => identifiedItem(item));
         logos.value = data.logos;
         if (!bookmarking.value.size)
@@ -861,7 +1136,12 @@ onUnmounted(() => {
 });
 </script>
 <template>
-    <main ref="studioRoot" class="studio-app" @scroll.capture="rememberScroll">
+    <main
+        ref="studioRoot"
+        class="studio-app"
+        :class="{ 'dark-mode': darkMode }"
+        @scroll.capture="rememberScroll"
+    >
         <Head title="Control room" />
         <TeamMembers v-if="teamOpen" @close="teamOpen = false" />
         <header class="topbar">
@@ -873,34 +1153,57 @@ onUnmounted(() => {
                 />
             </a>
             <nav class="top-navigation" aria-label="Main navigation">
-                <button
-                    v-for="tab in tabs"
-                    :key="tab.key"
-                    :class="{ active: kind === tab.key }"
-                    :data-capture-state="
-                        tab.key === 'transcribe' ? transcribeStatus : undefined
+                <details
+                    v-for="group in navigationGroups"
+                    :key="group.label"
+                    class="navigation-group"
+                    @keydown.esc.prevent="
+                        $event.currentTarget.open = false;
+                        $event.currentTarget.querySelector('summary').focus();
                     "
+                >
+                    <summary :class="{ active: group.keys.includes(kind) }">
+                        {{ group.label }}<ChevronDown :size="14" /><span
+                            v-if="group.keys.includes('ticker') && live?.ticker"
+                            class="nav-status-dot"
+                            aria-label="Ticker on"
+                        ></span>
+                    </summary>
+                    <div class="navigation-dropdown">
+                        <button
+                            v-for="tab in tabs.filter((tab) =>
+                                group.keys.includes(tab.key),
+                            )"
+                            :key="tab.key"
+                            :aria-current="
+                                kind === tab.key ? 'page' : undefined
+                            "
+                            @click="changeKind(tab.key)"
+                        >
+                            <component :is="tab.icon" :size="17" />{{ tab.label
+                            }}<Check v-if="kind === tab.key" :size="14" />
+                        </button>
+                    </div>
+                </details>
+                <button
+                    :class="{ active: kind === 'transcribe' }"
+                    :data-capture-state="transcribeStatus"
                     :title="
-                        tab.key === 'transcribe' && transcribeSessionOn
-                            ? transcribeIndicator
-                            : tab.label
+                        transcribeSessionOn ? transcribeIndicator : 'Transcribe'
                     "
                     :aria-description="
-                        tab.key === 'transcribe' && transcribeSessionOn
-                            ? transcribeIndicator
-                            : undefined
+                        transcribeSessionOn ? transcribeIndicator : undefined
                     "
-                    :aria-current="kind === tab.key ? 'page' : undefined"
-                    @click="changeKind(tab.key)"
+                    :aria-current="kind === 'transcribe' ? 'page' : undefined"
+                    @click="changeKind('transcribe')"
                 >
-                    <component :is="tab.icon" :size="16" /><span
-                        v-if="tab.key === 'transcribe' && transcribeSessionOn"
+                    <Mic :size="16" /><span
+                        v-if="transcribeSessionOn"
                         class="capture-badge"
                         :class="{ paused: transcribeStatus === 'paused' }"
-                        :title="transcribeIndicator"
                         aria-hidden="true"
                     ></span
-                    >{{ tab.label }}
+                    >Transcribe
                 </button>
             </nav>
             <div class="top-actions">
@@ -918,7 +1221,7 @@ onUnmounted(() => {
                     aria-label="Open projector"
                     @click="openProjector"
                 >
-                    <Presentation :size="19" />
+                    <Cast :size="19" />
                 </button>
                 <button
                     class="icon-button"
@@ -926,7 +1229,7 @@ onUnmounted(() => {
                     aria-label="Branding and transitions"
                     @click="openPreferences"
                 >
-                    <Settings2 :size="20" />
+                    <SlidersHorizontal :size="19" />
                 </button>
                 <span
                     v-if="notice && noticeArea === 'settings'"
@@ -934,10 +1237,12 @@ onUnmounted(() => {
                     role="status"
                     ><Check :size="13" />{{ notice }}</span
                 >
+                <span class="top-profile-divider" aria-hidden="true"></span>
                 <details
                     ref="profileMenu"
                     class="profile-menu"
-                    @keydown.esc.prevent="profileMenu.open = false"
+                    @toggle="profileToggled($event, 'header')"
+                    @keydown.esc.stop.prevent="closeProfileMenu('header')"
                 >
                     <summary aria-label="Profile menu" title="Profile menu">
                         <span class="user-avatar">{{
@@ -945,6 +1250,15 @@ onUnmounted(() => {
                         }}</span>
                     </summary>
                     <div class="profile-dropdown">
+                        <button
+                            :aria-pressed="darkMode"
+                            @click="darkMode = !darkMode"
+                        >
+                            <component
+                                :is="darkMode ? Sun : Moon"
+                                :size="16"
+                            />{{ darkMode ? "Light mode" : "Dark mode" }}
+                        </button>
                         <strong>{{ user?.name }}</strong>
                         <button
                             v-if="user?.is_owner"
@@ -966,36 +1280,109 @@ onUnmounted(() => {
             </div>
         </header>
         <nav class="section-rail" aria-label="Content sections">
-            <button
-                v-for="tab in tabs"
-                :key="tab.key"
-                :class="{ active: kind === tab.key }"
-                :data-capture-state="
-                    tab.key === 'transcribe' ? transcribeStatus : undefined
-                "
-                :title="
-                    tab.key === 'transcribe' && transcribeSessionOn
-                        ? transcribeIndicator
-                        : tab.label
-                "
-                :aria-description="
-                    tab.key === 'transcribe' && transcribeSessionOn
-                        ? transcribeIndicator
-                        : undefined
-                "
-                :aria-label="tab.label"
-                :aria-current="kind === tab.key ? 'page' : undefined"
-                @click="changeKind(tab.key)"
-            >
-                <component :is="tab.icon" :size="17" /><span
-                    v-if="tab.key === 'transcribe' && transcribeSessionOn"
-                    class="capture-badge"
-                    :class="{ paused: transcribeStatus === 'paused' }"
-                    :title="transcribeIndicator"
-                    aria-hidden="true"
-                ></span
-                ><span class="rail-label">{{ tab.label }}</span>
-            </button>
+            <div class="rail-sections">
+                <button
+                    v-for="tab in tabs"
+                    :key="tab.key"
+                    :class="{ active: kind === tab.key }"
+                    :data-capture-state="
+                        tab.key === 'transcribe' ? transcribeStatus : undefined
+                    "
+                    :title="
+                        tab.key === 'transcribe' && transcribeSessionOn
+                            ? transcribeIndicator
+                            : tab.label
+                    "
+                    :aria-description="
+                        tab.key === 'transcribe' && transcribeSessionOn
+                            ? transcribeIndicator
+                            : undefined
+                    "
+                    :aria-label="tab.label"
+                    :aria-current="kind === tab.key ? 'page' : undefined"
+                    @click="changeKind(tab.key)"
+                >
+                    <component :is="tab.icon" :size="17" /><span
+                        v-if="
+                            (tab.key === 'transcribe' && transcribeSessionOn) ||
+                            (tab.key === 'ticker' && live?.ticker)
+                        "
+                        class="capture-badge"
+                        :class="{
+                            paused:
+                                tab.key === 'ticker'
+                                    ? !live?.ticker?.playing
+                                    : transcribeStatus === 'paused',
+                        }"
+                        :title="
+                            tab.key === 'ticker'
+                                ? 'Ticker on'
+                                : transcribeIndicator
+                        "
+                        aria-hidden="true"
+                    ></span
+                    ><span class="rail-label">{{ tab.label }}</span>
+                </button>
+            </div>
+            <div class="rail-utilities">
+                <button
+                    class="rail-theme-toggle"
+                    :aria-label="
+                        darkMode
+                            ? 'Switch to light mode'
+                            : 'Switch to dark mode'
+                    "
+                    :title="
+                        darkMode
+                            ? 'Switch to light mode'
+                            : 'Switch to dark mode'
+                    "
+                    :aria-pressed="darkMode"
+                    @click="darkMode = !darkMode"
+                >
+                    <Contrast :size="20" />
+                </button>
+                <details
+                    ref="railProfileMenu"
+                    class="rail-profile-menu"
+                    @toggle="profileToggled($event, 'rail')"
+                    @keydown.esc.stop.prevent="closeProfileMenu('rail')"
+                >
+                    <summary
+                        aria-label="Sidebar profile menu"
+                        :title="user?.name || 'Account'"
+                    >
+                        <span class="rail-avatar">{{ userInitials }}</span>
+                    </summary>
+                    <div class="profile-dropdown">
+                        <button
+                            :aria-pressed="darkMode"
+                            @click="darkMode = !darkMode"
+                        >
+                            <component
+                                :is="darkMode ? Sun : Moon"
+                                :size="16"
+                            />{{ darkMode ? "Light mode" : "Dark mode" }}
+                        </button>
+                        <strong>{{ user?.name }}</strong>
+                        <button
+                            v-if="user?.is_owner"
+                            @click="
+                                teamOpen = true;
+                                railProfileMenu.open = false;
+                            "
+                        >
+                            <Users :size="16" />Team members
+                        </button>
+                        <button
+                            :disabled="transcribeBusy"
+                            @click="router.post('/logout')"
+                        >
+                            <LogOut :size="16" />Sign out
+                        </button>
+                    </div>
+                </details>
+            </div>
         </nav>
         <div class="notification-region">
             <div v-if="error" class="banner error" role="alert">
@@ -1009,6 +1396,19 @@ onUnmounted(() => {
         </div>
 
         <section class="workspace">
+            <TickerWorkspace
+                v-if="tickerMounted"
+                v-show="kind === 'ticker'"
+                ref="tickerWorkspace"
+                :active="kind === 'ticker'"
+                :live="live"
+                :clock-offset="clockOffset"
+                :busy="busy"
+                :memory="workspace.ticker"
+                @preview="tickerPreview = $event"
+                @ready="tickerReady = $event"
+                @live="mediaChanged"
+            />
             <MediaWorkspace
                 v-if="videoMounted"
                 v-show="kind === 'video'"
@@ -1070,8 +1470,19 @@ onUnmounted(() => {
                 @ready="bibleReady = $event"
             />
             <aside
-                v-if="!['bible', 'transcribe', 'video', 'file'].includes(kind)"
+                v-if="
+                    ![
+                        'bible',
+                        'transcribe',
+                        'video',
+                        'file',
+                        'ticker',
+                    ].includes(kind)
+                "
                 class="library panel"
+                :class="{
+                    'song-editor-open': libraryView === 'editor',
+                }"
             >
                 <div class="panel-heading">
                     <div>
@@ -1080,19 +1491,7 @@ onUnmounted(() => {
                     </div>
                     <span class="count">{{ filtered.length }}</span>
                 </div>
-                <button class="new-item" @click="newItem">
-                    <Plus :size="18" />Create
-                    {{ grouped ? "group" : "song" }}
-                </button>
-                <a
-                    v-if="kind === 'song'"
-                    class="song-import-link text-button"
-                    href="/studio/songs/import"
-                    target="_blank"
-                    rel="noopener"
-                    ><Upload :size="15" />Import songs</a
-                >
-                <div class="search-box">
+                <div v-if="libraryView !== 'editor'" class="search-box">
                     <Search :size="16" /><input
                         v-model="query"
                         :placeholder="
@@ -1104,24 +1503,101 @@ onUnmounted(() => {
                     />
                 </div>
                 <nav
-                    v-if="kind === 'song'"
                     class="song-library-filters"
-                    aria-label="Song library filter"
+                    :aria-label="
+                        kind === 'song'
+                            ? 'Song library filter'
+                            : 'Group library filter'
+                    "
                 >
                     <button
-                        :aria-pressed="!onlyBookmarks"
-                        @click="onlyBookmarks = false"
+                        :aria-pressed="libraryView === 'all'"
+                        @click="
+                            onlyBookmarks = false;
+                            libraryView = 'all';
+                        "
                     >
-                        All songs
+                        {{ kind === "song" ? "All songs" : "All groups" }}
                     </button>
                     <button
-                        :aria-pressed="onlyBookmarks"
-                        @click="onlyBookmarks = true"
+                        :aria-pressed="libraryView === 'bookmarked'"
+                        @click="
+                            onlyBookmarks = true;
+                            libraryView = 'bookmarked';
+                        "
                     >
                         <Bookmark :size="13" />Bookmarked
                     </button>
+                    <button
+                        aria-label="Editor"
+                        :aria-description="
+                            (
+                                kind === 'song'
+                                    ? workspace.songEditor.dirty
+                                    : groupLibraryEditor?.dirty
+                            )
+                                ? 'Unsaved draft'
+                                : undefined
+                        "
+                        :aria-pressed="libraryView === 'editor'"
+                        @click="libraryView = 'editor'"
+                    >
+                        Editor<span
+                            v-if="
+                                kind === 'song'
+                                    ? workspace.songEditor.dirty
+                                    : groupLibraryEditor?.dirty
+                            "
+                            class="editor-draft-dot"
+                            aria-label="Unsaved draft"
+                        ></span>
+                    </button>
                 </nav>
-                <div class="library-items" data-memory-scroll="library">
+                <button
+                    v-if="libraryView === 'editor'"
+                    class="new-item"
+                    :disabled="kind === 'song' && songEditorSession.saving"
+                    @click="newItem"
+                >
+                    <Plus :size="18" />Create
+                    {{ grouped ? "group" : "song" }}
+                </button>
+                <a
+                    v-if="kind === 'song' && libraryView === 'editor'"
+                    class="song-import-link text-button"
+                    href="/studio/songs/import"
+                    target="_blank"
+                    rel="noopener"
+                    ><Upload :size="15" />Import songs</a
+                >
+                <ContentLibraryEditor
+                    v-if="grouped"
+                    v-show="libraryView === 'editor'"
+                    :key="kind"
+                    ref="groupLibraryEditor"
+                    :kind="kind"
+                    :memory="groupEditorMemory"
+                    :session="groupEditorSessions[kind]"
+                    :branding="branding"
+                    :commit="songContentSaved"
+                    :remove="libraryItemRemoved"
+                    @cancel="libraryView = 'all'"
+                />
+                <SongLibraryEditor
+                    v-if="kind === 'song'"
+                    v-show="libraryView === 'editor'"
+                    ref="songLibraryEditor"
+                    :memory="workspace.songEditor"
+                    :branding="branding"
+                    :session="songEditorSession"
+                    :commit="songContentSaved"
+                    @cancel="libraryView = onlyBookmarks ? 'bookmarked' : 'all'"
+                />
+                <div
+                    v-show="libraryView !== 'editor'"
+                    class="library-items"
+                    data-memory-scroll="library"
+                >
                     <div
                         v-for="item in filtered"
                         :key="item.id"
@@ -1149,10 +1625,21 @@ onUnmounted(() => {
                                               item.config.reference ||
                                               item.config.layout
                                 }}</small></span
-                            ><ChevronRight :size="14" />
+                            ><ChevronRight v-if="kind !== 'song'" :size="14" />
                         </button>
                         <button
-                            v-if="kind === 'song'"
+                            class="icon-button library-edit"
+                            :data-item-id="item.id"
+                            :aria-label="`Edit ${item.title}`"
+                            :title="
+                                kind === 'song' ? 'Edit song' : 'Edit group'
+                            "
+                            :disabled="busy || songEditorSession.saving"
+                            @click="editLibraryItem(item)"
+                        >
+                            <Pencil :size="16" />
+                        </button>
+                        <button
                             class="icon-button song-bookmark"
                             :class="{ bookmarked: songBookmarks.has(item.id) }"
                             :aria-label="`Bookmark ${item.title}`"
@@ -1179,8 +1666,8 @@ onUnmounted(() => {
                         <component :is="activeTab.icon" :size="28" />
                         <h3>
                             {{
-                                onlyBookmarks && kind === "song"
-                                    ? "No bookmarked songs"
+                                libraryView === "bookmarked"
+                                    ? "No bookmarks yet"
                                     : query
                                       ? "Nothing found"
                                       : "A fresh canvas"
@@ -1188,8 +1675,8 @@ onUnmounted(() => {
                         </h3>
                         <p>
                             {{
-                                onlyBookmarks && kind === "song"
-                                    ? "Bookmark songs from All songs to find them here."
+                                libraryView === "bookmarked"
+                                    ? "Bookmark items from the library to find them here."
                                     : query
                                       ? "Try another search."
                                       : `Create your first ${grouped ? "group" : "song"} and save it here for next time.`
@@ -1197,105 +1684,95 @@ onUnmounted(() => {
                         </p>
                     </div>
                 </div>
-                <div class="library-note">
+                <div v-if="libraryView !== 'editor'" class="library-note">
                     <span class="tiny-dot"></span> Saved items are ready to
                     reuse.
                 </div>
             </aside>
             <section
-                v-if="!['bible', 'transcribe', 'video', 'file'].includes(kind)"
+                v-if="
+                    ![
+                        'bible',
+                        'transcribe',
+                        'video',
+                        'file',
+                        'ticker',
+                    ].includes(kind)
+                "
                 class="editor panel"
                 :class="{
                     'song-editor': kind === 'song',
                     'song-editing': kind === 'song' && songEditing,
                 }"
             >
-                <div v-if="kind === 'song'" class="panel-heading song-heading">
-                    <label
-                        >Song title<input
-                            v-model="draft.title"
-                            aria-label="Song title"
-                            maxlength="160"
-                            placeholder="e.g. Song title"
-                    /></label>
-                    <span class="unsaved" v-if="dirty || entryFormDirty"
-                        >Unsaved</span
-                    >
-                </div>
-                <div v-else class="panel-heading">
-                    <div>
-                        <p class="eyebrow">PREPARE</p>
+                <div class="panel-heading presentation-heading">
+                    <div class="presentation-title">
                         <h2>
                             {{
-                                grouped
-                                    ? draft.id
-                                        ? draft.title
-                                        : "Create a group"
-                                    : draft.id
-                                      ? draft.title
-                                      : "Create a song"
+                                draft.id
+                                    ? draft.title
+                                    : grouped
+                                      ? "Choose a group"
+                                      : "Choose a song"
                             }}
                         </h2>
+                        <p
+                            v-if="kind === 'song' && draft.artist"
+                            class="presentation-artist"
+                        >
+                            {{ draft.artist }}
+                        </p>
+                        <p v-else-if="grouped" class="presentation-artist">
+                            {{ activeTab.label }} · {{ entries.length }} items
+                        </p>
                     </div>
+                    <span
+                        v-if="appearanceStatus"
+                        class="appearance-status"
+                        role="status"
+                        >{{ appearanceStatus }}</span
+                    >
                     <span class="unsaved" v-if="dirty || entryFormDirty"
                         >Unsaved</span
                     >
                 </div>
-                <div class="editor-fixed-controls">
-                    <label v-if="grouped"
-                        >{{ grouped ? "Group name" : "Song title"
-                        }}<input
-                            v-model="draft.title"
-                            maxlength="160"
-                            :placeholder="
-                                kind === 'lower_third'
-                                    ? 'e.g. Sundays'
-                                    : kind === 'excerpt'
-                                      ? 'e.g. Opening scripture'
-                                      : 'e.g. Song title'
-                            "
-                    /></label>
-                    <nav
-                        class="editor-tabs"
-                        :aria-label="
-                            grouped ? 'Group settings' : 'Song settings'
+                <details class="display-controls-shell" :open="!songEditing">
+                    <summary v-show="songEditing">Display options</summary>
+                    <DisplayControls
+                        :model-value="draft.config"
+                        @update:model-value="updateAppearance"
+                        :logos="logos"
+                        :branding="branding"
+                        :formats="kind !== 'lower_third'"
+                        :default-align="
+                            kind === 'lower_third' ? 'left' : 'center'
                         "
+                        :disabled="busy"
                     >
-                        <button
-                            :class="{ active: editorTab === 'content' }"
-                            :aria-pressed="editorTab === 'content'"
-                            @click="editorTab = 'content'"
+                        <label v-if="kind === 'lower_third'"
+                            >Template<select
+                                aria-label="Template"
+                                :value="draft.config.template"
+                                @change="
+                                    updateAppearance({
+                                        ...draft.config,
+                                        template: $event.target.value,
+                                    })
+                                "
+                            >
+                                <option value="logo">With logo</option>
+                                <option value="plain">Without logo</option>
+                            </select></label
                         >
-                            {{
-                                kind === "excerpt"
-                                    ? "Excerpts"
-                                    : kind === "song"
-                                      ? "Slides"
-                                      : "Names"
-                            }}
+                        <button class="text-button" @click="fileInput.click()">
+                            <Upload :size="15" />Upload a logo
                         </button>
-                        <button
-                            :class="{ active: editorTab === 'design' }"
-                            :aria-pressed="editorTab === 'design'"
-                            @click="editorTab = 'design'"
-                        >
-                            Design
-                        </button>
-                    </nav>
-                    <TypographyToolbar
-                        v-if="kind === 'song'"
-                        v-model="draft.config"
-                    />
-                </div>
-                <TypographyToolbar
-                    v-if="kind !== 'song'"
-                    v-model="draft.config"
-                    :default-align="kind === 'lower_third' ? 'left' : 'center'"
-                />
+                    </DisplayControls>
+                </details>
                 <div class="editor-scroll" data-memory-scroll="editor">
                     <GroupEntries
-                        v-if="grouped"
-                        v-show="editorTab === 'content'"
+                        presentation-only
+                        v-if="grouped && draft.id"
                         :key="`${draft.id || 'new'}:${entriesKey}`"
                         :entries="entries"
                         :type="kind"
@@ -1310,184 +1787,23 @@ onUnmounted(() => {
                         @select="selectedEntry = $event"
                         @dirty="entryFormDirty = $event"
                     />
-                    <template
-                        v-if="kind === 'lower_third' && editorTab === 'design'"
-                        ><label class="field-title">Template</label>
-                        <div class="template-options">
-                            <button
-                                :class="{
-                                    chosen: draft.config.template === 'logo',
-                                }"
-                                @click="draft.config.template = 'logo'"
-                            >
-                                <div class="mini-tag" aria-hidden="true">
-                                    <span class="mini-logo">◈</span><i></i>
-                                </div>
-                                <span>With logo</span
-                                ><Check
-                                    v-if="draft.config.template === 'logo'"
-                                    :size="14"
-                                /></button
-                            ><button
-                                :class="{
-                                    chosen: draft.config.template === 'plain',
-                                }"
-                                @click="draft.config.template = 'plain'"
-                            >
-                                <div class="mini-tag" aria-hidden="true">
-                                    <i></i>
-                                </div>
-                                <span>Without logo</span
-                                ><Check
-                                    v-if="draft.config.template === 'plain'"
-                                    :size="14"
-                                />
-                            </button>
-                        </div>
-                        <p class="field-help">
-                            This design applies to every name in this group.
-                        </p>
-                    </template>
                     <SongSlides
                         ref="songEditor"
-                        v-if="kind === 'song'"
-                        v-show="editorTab === 'content'"
+                        v-if="kind === 'song' && draft.id"
+                        presentation-only
                         :key="`${draft.id || 'new'}:${entriesKey}`"
                         :item="draft"
                         :selected="selectedSection"
                         :busy="busy"
                         :save-lyrics="saveSongLyrics"
                         @editing="songEditing = $event"
-                        :memory="formMemory"
                         :is-live="entryIsLive"
                         @send="publishEntry"
                         @reorder="reorderSong"
                         @select="selectedSection = $event"
                         @dirty="entryFormDirty = $event"
                     />
-                    <ScreenFormats
-                        v-if="
-                            (kind === 'song' || kind === 'excerpt') &&
-                            editorTab === 'design'
-                        "
-                        v-model="draft.config.layout"
-                    />
-                    <template v-if="editorTab === 'design'">
-                        <BackgroundTransparency
-                            v-model="draft.config.transparent"
-                        />
-                        <div class="editor-divider"></div>
-                        <div class="field-row">
-                            <label class="field-title">Make it yours</label
-                            ><button
-                                class="text-button"
-                                @click="
-                                    Object.assign(draft.config, {
-                                        background: branding.background,
-                                        foreground: branding.foreground,
-                                        accent: branding.accent,
-                                        logo_id: branding.logo_id,
-                                    })
-                                "
-                            >
-                                Use defaults
-                            </button>
-                        </div>
-                        <div class="colour-fields">
-                            <label
-                                v-for="[field, title] in [
-                                    ['background', 'Background'],
-                                    ['foreground', 'Text'],
-                                    ['accent', 'Accent'],
-                                ]"
-                                :key="field"
-                                ><span>{{ title }}</span>
-                                <div class="colour-input">
-                                    <input
-                                        type="color"
-                                        v-model="draft.config[field]"
-                                        :aria-label="`${title} colour`"
-                                    /><input
-                                        v-model="draft.config[field]"
-                                        maxlength="7"
-                                        :aria-label="`${title} hex colour`"
-                                    /></div
-                            ></label>
-                        </div>
-
-                        <template
-                            v-if="
-                                kind !== 'lower_third' ||
-                                draft.config.template === 'logo'
-                            "
-                            ><label
-                                >Logo<select v-model="draft.config.logo_id">
-                                    <option :value="null">No logo</option>
-                                    <option
-                                        v-for="logo in logos"
-                                        :key="logo.id"
-                                        :value="logo.id"
-                                    >
-                                        {{ logo.name }}
-                                    </option>
-                                </select></label
-                            ><button
-                                class="upload-button"
-                                @click="fileInput.click()"
-                            >
-                                <Upload :size="15" /> Upload a logo
-                                <small>PNG, JPG, WebP · up to 4 MB</small>
-                            </button></template
-                        >
-                    </template>
                 </div>
-                <footer class="editor-footer">
-                    <button
-                        class="secondary"
-                        :disabled="
-                            busy || (kind === 'song' && !songEditing && !dirty)
-                        "
-                        @click="save"
-                    >
-                        <Save :size="16" />{{
-                            grouped ? "Save group" : "Save song"
-                        }}
-                    </button>
-                    <span
-                        v-if="notice && noticeArea === 'editor'"
-                        class="inline-status"
-                        role="status"
-                        :title="notice"
-                        ><Check :size="13" />{{ notice }}</span
-                    >
-                    <button
-                        v-if="kind === 'song' && songEditing"
-                        class="text-button"
-                        :disabled="busy"
-                        @click="songEditor?.cancel()"
-                    >
-                        Cancel
-                    </button>
-                    <div>
-                        <button
-                            class="icon-button"
-                            :disabled="!draft.id || busy || entryFormDirty"
-                            title="Duplicate saved item"
-                            aria-label="Duplicate saved item"
-                            @click="duplicate"
-                        >
-                            <Copy :size="17" /></button
-                        ><button
-                            class="icon-button danger"
-                            :disabled="!draft.id || busy"
-                            title="Delete saved item"
-                            aria-label="Delete saved item"
-                            @click="remove"
-                        >
-                            <Trash2 :size="17" />
-                        </button>
-                    </div>
-                </footer>
             </section>
             <section class="monitor-column">
                 <div class="monitor panel">
@@ -1507,7 +1823,8 @@ onUnmounted(() => {
                                     (kind === 'bible' && !bibleReady) ||
                                     (kind === 'transcribe' &&
                                         !transcribeReady) ||
-                                    (mediaActive && !mediaReady[kind])
+                                    (mediaActive && !mediaReady[kind]) ||
+                                    (kind === 'ticker' && !tickerReady)
                                 "
                                 @click="publish()"
                             >
@@ -1517,6 +1834,7 @@ onUnmounted(() => {
                     </div>
                     <GraphicStage
                         :snapshot="preview"
+                        :ticker="previewTicker"
                         :background="previewBackground"
                         @media-metadata="
                             mediaActive &&
@@ -1542,24 +1860,43 @@ onUnmounted(() => {
                             <span
                                 class="live-dot"
                                 :class="{
-                                    on: live?.snapshot || live?.background,
+                                    on:
+                                        live?.snapshot ||
+                                        live?.background ||
+                                        live?.ticker,
                                 }"
                             ></span
                             >Live
                         </h2>
-                        <div class="monitor-header-actions">
+                        <div
+                            class="monitor-header-actions"
+                            :class="{ 'ticker-actions': !!live?.ticker }"
+                        >
                             <span class="monitor-kind">{{ liveKind }}</span>
                             <span
                                 class="live-label"
                                 :class="{
-                                    on: live?.snapshot || live?.background,
+                                    on:
+                                        live?.snapshot ||
+                                        live?.background ||
+                                        live?.ticker,
                                 }"
                                 >{{
-                                    live?.snapshot || live?.background
+                                    live?.snapshot ||
+                                    live?.background ||
+                                    live?.ticker
                                         ? "ON AIR"
                                         : "CLEAR"
                                 }}</span
                             >
+                            <button
+                                v-if="live?.ticker"
+                                class="clear-button"
+                                :disabled="busy"
+                                @click="stopTicker"
+                            >
+                                <Square :size="13" />Stop ticker
+                            </button>
                             <button
                                 v-if="live?.background"
                                 class="clear-button"
@@ -1574,7 +1911,7 @@ onUnmounted(() => {
                                 @click="clear"
                             >
                                 <Square :size="13" />{{
-                                    live?.background
+                                    live?.background || live?.ticker
                                         ? "Clear text"
                                         : "Clear Live"
                                 }}
@@ -1583,7 +1920,9 @@ onUnmounted(() => {
                     </div>
                     <GraphicStage
                         :snapshot="live?.snapshot"
+                        :ticker="live?.ticker"
                         :background="live?.background"
+                        :prepared="live?.prepared_media"
                         :clock-offset="clockOffset"
                         :revision="live?.revision"
                         :fade="live?.fade_ms ?? 300"
@@ -1604,7 +1943,11 @@ onUnmounted(() => {
                             ? "No motion"
                             : `Fade · ${live?.fade_ms ?? 300} ms`
                     }}</span
-                    ><span>One item at a time</span>
+                    ><span>{{
+                        live?.ticker
+                            ? "Ticker on · graphics independent"
+                            : "One item at a time"
+                    }}</span>
                 </footer>
             </section>
         </section>
@@ -1781,3 +2124,14 @@ onUnmounted(() => {
         </div>
     </main>
 </template>
+
+<style scoped>
+.ticker-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+.ticker-actions .live-label {
+    white-space: nowrap;
+    flex: none;
+}
+</style>

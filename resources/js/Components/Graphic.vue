@@ -18,8 +18,17 @@ watch(
     { immediate: true },
 );
 const partial = computed(() => ["left", "right"].includes(s.value.layout));
-const fontSize = computed(() =>
-    fitsText(
+const fontSize = computed(() => {
+    if (s.value.kind === "song") {
+        const quarter = s.value.layout === "quarter";
+        const edge = partial.value ? 17 : 20;
+        const width = partial.value ? 926 : quarter ? 1886 : 1880;
+        const height =
+            (quarter ? 251 : 1080 - (s.value.logo_url ? 120 : edge) - edge) -
+            (s.value.reference ? (quarter ? 84 : 100) : 0);
+        return fitsText(s.value.body, width, height, s.value.font_size || 86);
+    }
+    return fitsText(
         s.value.body,
         partial.value ? 730 : 1600,
         s.value.layout === "quarter"
@@ -32,13 +41,17 @@ const fontSize = computed(() =>
                   : 690
               : 660,
         s.value.font_size || 86,
-    ),
-);
+    );
+});
 </script>
 <template>
     <div
         class="graphic"
-        :class="[`kind-${s.kind}`, `layout-${s.layout}`]"
+        :class="[
+            `kind-${s.kind}`,
+            `layout-${s.layout}`,
+            { 'has-logo': s.logo_url && s.layout !== 'quarter' },
+        ]"
         :style="{
             '--bg': s.transparent ? 'transparent' : s.background,
             '--fg': s.foreground,

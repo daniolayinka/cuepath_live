@@ -8,9 +8,11 @@ use App\Models\GraphicItem;
 use App\Models\LogoAsset;
 use App\Models\StudioState;
 use App\Models\User;
+use App\SongLyrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -33,7 +35,7 @@ class StudioController extends Controller
 
     public function bookmark(Request $request, GraphicItem $item): JsonResponse
     {
-        abort_unless($item->user_id === $request->user()->workspaceId() && $item->kind === 'song', 404);
+        abort_unless($item->user_id === $request->user()->workspaceId(), 404);
         $data = $request->validate(['bookmarked' => ['required', 'boolean']]);
         $query = DB::table('song_bookmarks')->where('user_id', $request->user()->id)->where('graphic_item_id', $item->id);
         if ($data['bookmarked']) {
@@ -56,6 +58,48 @@ class StudioController extends Controller
         $item->update([...$request->safe()->except(['section_index', 'person_index', 'excerpt_index']), 'user_id' => $request->user()->workspaceId()]);
 
         return response()->json($item);
+    }
+
+    public function updateGroupContent(GraphicRequest $request, GraphicItem $item): JsonResponse
+    {
+        abort_unless($item->user_id === $request->user()->workspaceId() && in_array($item->kind, ['excerpt', 'lower_third'], true) && $request->validated('kind') === $item->kind, 404);
+        $item->update($request->safe()->only(['title', 'people', 'excerpts']));
+
+        return response()->json($item);
+    }
+
+    public function updateAppearance(GraphicRequest $request, GraphicItem $item): JsonResponse
+    {
+        abort_unless($item->user_id === $request->user()->workspaceId() && $item->kind === $request->validated('kind'), 404);
+        $item->update(['config' => $request->validated('config')]);
+
+        return response()->json($item);
+    }
+
+    public function updateSongContent(Request $request, GraphicItem $item): JsonResponse
+    {
+        abort_unless($item->user_id === $request->user()->workspaceId() && $item->kind === 'song', 404);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:160'],
+            'artist' => ['nullable', 'string', 'max:150'],
+            'lyrics' => ['required', 'string', 'max:120200'],
+            'config' => ['prohibited'],
+        ]);
+        $saved = DB::transaction(function () use ($item, $data) {
+            $current = GraphicItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+            $lyrics = str_replace(["\r\n", "\r"], "\n", $data['lyrics']);
+            $sections = SongLyrics::sections($lyrics, $current->sections ?? []);
+            Validator::make(['sections' => $sections], [
+                'sections' => ['required', 'array', 'min:1', 'max:100'],
+                'sections.*.label' => ['required', 'string', 'max:60'],
+                'sections.*.text' => ['required', 'string', 'max:1200'],
+            ])->validate();
+            $current->update(['title' => $data['title'], 'artist' => $data['artist'] ?? '', 'lyrics' => $lyrics, 'sections' => $sections]);
+
+            return $current;
+        });
+
+        return response()->json($saved);
     }
 
     public function destroy(Request $request, GraphicItem $item): JsonResponse

@@ -10,6 +10,7 @@ import {
 import {
     Video,
     Save,
+    Pencil,
     Send,
     Eye,
     Image,
@@ -30,7 +31,8 @@ import {
 } from "lucide-vue-next";
 import { api } from "../lib/api";
 import { inspectPdf } from "../lib/pdf";
-import { mediaPosition } from "../lib/media";
+import { mediaPosition, slideshowIndex } from "../lib/media";
+import { optimiseImage } from "../lib/image-upload";
 import PdfPage from "./PdfPage.vue";
 const props = defineProps({
     kind: String,
@@ -40,6 +42,7 @@ const props = defineProps({
     clockOffset: Number,
     memory: { type: Object, default: () => ({}) },
 });
+const renaming = ref(props.memory.groupName !== props.memory.savedGroupName);
 const emit = defineEmits(["preview", "ready", "live", "error", "send"]);
 const groups = ref([]),
     groupName = ref(props.memory.groupName || ""),
@@ -64,6 +67,10 @@ const selectedId = ref(props.memory.selectedId || ""),
     linkKind = ref(
         props.memory.linkKind || (props.kind === "file" ? "pdf" : "video"),
     );
+const draftKind = ref(
+    props.memory.groupKind || (props.kind === "file" ? "file" : "video"),
+);
+const showGroupTypes = ref(false);
 const fileInput = ref(null),
     progress = ref(0),
     uploading = ref(false),
@@ -71,6 +78,145 @@ const fileInput = ref(null),
     uploadAsset = ref(null),
     maxUpload = ref(524288000);
 const keepGraphics = ref(false);
+const slideshowDraft = ref(null),
+    slideInput = ref(null),
+    slideDragging = ref(null),
+    preparing = ref(false),
+    optimising = ref(false),
+    uploadTitle = ref("");
+const availableImages = computed(() =>
+    assets.value.filter((a) => a.kind === "image" && a.status === "ready"),
+);
+function imageUrl(asset) {
+    return asset?.source === "r2"
+        ? `/studio/media/assets/${asset.id}/file`
+        : asset?.url;
+}
+function editSlideshow(asset = null) {
+    slideshowDraft.value = asset
+        ? {
+              id: asset.id,
+              title: asset.title,
+              images: [...asset.metadata.image_ids],
+              ...asset.metadata,
+          }
+        : {
+              title: "",
+              images: [],
+              interval: 8,
+              automatic: true,
+              loop: true,
+              transition: "fade",
+          };
+    addingItem.value = false;
+    mode.value = "link";
+}
+function moveSlide(index, offset) {
+    const images = slideshowDraft.value.images,
+        target = index + offset;
+    if (target < 0 || target >= images.length) return;
+    const [image] = images.splice(index, 1);
+    images.splice(target, 0, image);
+}
+async function saveSlideshow() {
+    working.value = true;
+    mutationVersion++;
+    error.value = "";
+    try {
+        await ensureGroup();
+        const draft = slideshowDraft.value;
+        const asset = await api(
+            draft.id
+                ? `/studio/media/slideshows/${draft.id}`
+                : "/studio/media/slideshows",
+            draft.id ? "PUT" : "POST",
+            { ...draft, group_id: groupId.value || null },
+        );
+        assets.value = [
+            asset,
+            ...assets.value.filter((a) => a.id !== asset.id),
+        ];
+        selectedId.value = asset.id;
+        slideshowDraft.value = null;
+        flash("Slideshow saved. Send it to Live to apply changes.");
+        await prepareSelected();
+    } catch (e) {
+        error.value = e.message;
+    } finally {
+        working.value = false;
+    }
+}
+async function chooseSlideUploads(event) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (
+        !slideshowDraft.value ||
+        files.length + slideshowDraft.value.images.length > 100
+    ) {
+        error.value = "A slideshow can contain up to 100 images.";
+        return;
+    }
+    for (const file of files) {
+        if (!file.type.startsWith("image/")) {
+            error.value = "Choose images for your slideshow.";
+            break;
+        }
+        const asset = await prepareUpload(file);
+        if (!asset) break;
+    }
+}
+async function prepareUpload(file) {
+    optimising.value = true;
+    working.value = true;
+    uploadTitle.value = file.name;
+    const originalBytes = file.size;
+    try {
+        const optimised = await optimiseImage(file);
+        uploadFile.value = optimised;
+        uploadAsset.value = null;
+        const asset = await upload(optimised);
+        if (asset && optimised.size < originalBytes)
+            flash(
+                `Uploaded · ${Math.round((1 - optimised.size / originalBytes) * 100)}% smaller`,
+            );
+        return asset;
+    } finally {
+        optimising.value = false;
+        working.value = false;
+    }
+}
+let prepareChain = Promise.resolve();
+async function prepareSelected() {
+    const id = selected.value?.id;
+    if (!props.active || !id || selected.value.status !== "ready") return;
+    prepareChain = prepareChain
+        .catch(() => {})
+        .then(async () => {
+            if (!props.active || selected.value?.id !== id) return;
+            preparing.value = true;
+            try {
+                const state = await api("/studio/media/prepare", "POST", {
+                    asset_id: id,
+                });
+                emit("live", state);
+            } catch (e) {
+                error.value = `Could not prepare media: ${e.message}`;
+            } finally {
+                preparing.value = false;
+            }
+        });
+    return prepareChain;
+}
+
+const liveSlide = computed(() =>
+    selectedLive.value
+        ? slideshowIndex(
+              liveBackground.value,
+              now.value + (props.clockOffset || 0),
+          ) + 1
+        : 1,
+);
+
 const previewPlaying = ref(false),
     previewPosition = ref(0),
     previewAnchor = ref(Date.now()),
@@ -94,28 +240,63 @@ const sectionAssets = computed(() =>
     all.value.filter((a) =>
         props.kind === "file"
             ? ["pdf", "slides"].includes(a.kind)
-            : ["video", "image"].includes(a.kind),
+            : ["video", "image", "slideshow"].includes(a.kind),
     ),
 );
 const sectionGroups = computed(() =>
-    groups.value.filter((g) => g.kind === props.kind),
+    groups.value.filter((g) =>
+        props.kind === "file"
+            ? g.kind === "file"
+            : ["video", "image", "slideshow"].includes(g.kind),
+    ),
 );
 const activeGroup = computed(() =>
     sectionGroups.value.find((g) => g.id === groupId.value),
 );
+const groupKind = computed(() =>
+    groupDraft.value
+        ? draftKind.value
+        : activeGroup.value?.kind || draftKind.value,
+);
+const typeLabel = (type) =>
+    ({ video: "Video", image: "Image", slideshow: "Slideshow", file: "File" })[
+        type
+    ] || "Media";
+const groupKey = computed(
+    () => groupId.value || `ungrouped:${groupKind.value}`,
+);
+function matchesKind(asset, type) {
+    return type === "file"
+        ? ["pdf", "slides"].includes(asset.kind)
+        : asset.kind === type;
+}
 const groupChoices = computed(() => [
-    ...(sectionAssets.value.some((a) => !a.group_id)
-        ? [{ id: "", name: "Ungrouped" }]
-        : []),
+    ...[
+        ...new Set(
+            sectionAssets.value
+                .filter((a) => !a.group_id)
+                .map((a) =>
+                    ["pdf", "slides"].includes(a.kind) ? "file" : a.kind,
+                ),
+        ),
+    ].map((type) => ({
+        id: `ungrouped:${type}`,
+        name: `Ungrouped ${type === "file" ? "files" : type === "slideshow" ? "slideshows" : type === "image" ? "images" : "videos"}`,
+        kind: type,
+    })),
     ...sectionGroups.value,
 ]);
+const moveChoices = computed(() =>
+    groupChoices.value.filter((g) => matchesKind(selected.value || {}, g.kind)),
+);
 const filteredGroups = computed(() =>
     groupChoices.value.filter(
         (g) =>
             g.name.toLowerCase().includes(query.value.toLowerCase()) ||
             sectionAssets.value.some(
                 (a) =>
-                    (a.group_id || "") === g.id &&
+                    (a.group_id || `ungrouped:${g.kind}`) === g.id &&
+                    matchesKind(a, g.kind) &&
                     a.title.toLowerCase().includes(query.value.toLowerCase()),
             ),
     ),
@@ -124,32 +305,62 @@ const rows = computed(() =>
     groupDraft.value
         ? []
         : sectionAssets.value.filter(
-              (a) => (a.group_id || "") === groupId.value,
+              (a) =>
+                  (a.group_id || "") === groupId.value &&
+                  matchesKind(a, groupKind.value),
           ),
 );
-function groupCount(id) {
-    return sectionAssets.value.filter((a) => (a.group_id || "") === id).length;
+function groupCount(key) {
+    const group = groupChoices.value.find((g) => g.id === key);
+    const id = key.startsWith("ungrouped:") ? "" : key;
+    return sectionAssets.value.filter(
+        (a) => (a.group_id || "") === id && matchesKind(a, group?.kind),
+    ).length;
 }
-function newGroup() {
+function newGroup(type = props.kind === "file" ? "file" : groupKind.value) {
+    renaming.value = true;
     mutationVersion++;
+    showGroupTypes.value = false;
+    draftKind.value = type;
+    linkKind.value = type === "file" ? "pdf" : type;
+    slideshowDraft.value = null;
     groupDraft.value = true;
     groupId.value = "";
     groupName.value = "";
     savedGroupName.value = "";
     selectedId.value = "";
-    addingItem.value = true;
+    addingItem.value = type !== "slideshow";
     mode.value = "link";
     title.value = "";
     link.value = "";
+    if (type === "slideshow") editSlideshow();
 }
-function chooseGroup(id) {
+function chooseGroup(key) {
+    renaming.value = false;
+    slideshowDraft.value = null;
     groupDraft.value = false;
-    groupId.value = id;
-    groupName.value = activeGroup.value?.name || "Ungrouped";
+    groupId.value = key.startsWith("ungrouped:") ? "" : key;
+    draftKind.value = key.startsWith("ungrouped:")
+        ? key.split(":")[1]
+        : activeGroup.value?.kind || "video";
+    linkKind.value = draftKind.value === "file" ? "pdf" : draftKind.value;
+    groupName.value =
+        activeGroup.value?.name ||
+        `Ungrouped ${typeLabel(groupKind.value).toLowerCase()}s`;
     savedGroupName.value = groupName.value;
+    renaming.value = false;
     selectedId.value = rows.value[0]?.id || "";
     mode.value = "link";
-    addingItem.value = !rows.value.length;
+    addingItem.value = !rows.value.length && groupKind.value !== "slideshow";
+    if (!rows.value.length && groupKind.value === "slideshow") editSlideshow();
+}
+function addItem() {
+    if (groupKind.value === "slideshow") editSlideshow();
+    else addingItem.value = !addingItem.value;
+}
+function closeGroupTypes(event) {
+    if (!event.target.closest(".media-create-menu"))
+        showGroupTypes.value = false;
 }
 async function ensureGroup() {
     if (!groupDraft.value) return;
@@ -158,7 +369,7 @@ async function ensureGroup() {
     mutationVersion++;
     const group = await api("/studio/media/groups", "POST", {
         name: groupName.value.trim(),
-        kind: props.kind,
+        kind: groupKind.value,
     });
     groups.value.push(group);
     groupId.value = group.id;
@@ -183,6 +394,7 @@ async function saveGroup() {
             );
             savedGroupName.value = updated.name;
         }
+        renaming.value = false;
         flash("Group saved.");
     } catch (e) {
         error.value = e.message;
@@ -209,7 +421,13 @@ async function removeGroup() {
         for (const a of all.value)
             if (a.group_id === group.id) a.group_id = null;
         groups.value = groups.value.filter((g) => g.id !== group.id);
-        if (sectionAssets.value.some((a) => !a.group_id)) chooseGroup("");
+        draftKind.value = group.kind;
+        if (
+            sectionAssets.value.some(
+                (a) => !a.group_id && matchesKind(a, groupKind.value),
+            )
+        )
+            chooseGroup(`ungrouped:${groupKind.value}`);
         else newGroup();
     } catch (e) {
         error.value = e.message;
@@ -218,7 +436,9 @@ async function removeGroup() {
 async function moveToGroup(event) {
     mutationVersion++;
     const asset = selected.value;
-    const id = event.target.value;
+    const id = event.target.value.startsWith("ungrouped:")
+        ? ""
+        : event.target.value;
     try {
         await api(`/studio/media/assets/${asset.id}/group`, "PATCH", {
             group_id: id || null,
@@ -227,31 +447,37 @@ async function moveToGroup(event) {
         groupId.value = id;
     } catch (e) {
         error.value = e.message;
-        event.target.value = asset.group_id || "";
+        event.target.value = asset.group_id || `ungrouped:${groupKind.value}`;
     }
 }
 const selected = computed(() =>
-    all.value.find((a) => a.id === selectedId.value),
+    rows.value.find((a) => a.id === selectedId.value),
 );
 const liveBackground = computed(() => props.live?.background);
 const selectedLive = computed(
     () => selected.value && liveBackground.value?.id === selected.value.id,
+);
+const liveDuration = computed(() =>
+    liveBackground.value?.kind === "slideshow"
+        ? liveBackground.value.metadata.slides.length *
+          liveBackground.value.metadata.interval
+        : liveBackground.value?.metadata?.duration || 0,
 );
 const livePosition = computed(() =>
     selectedLive.value
         ? mediaPosition(
               liveBackground.value,
               now.value + (props.clockOffset || 0),
-              selected.value.metadata?.duration || 0,
+              liveDuration.value,
           )
         : 0,
 );
 const livePlaying = computed(
     () =>
         !!liveBackground.value?.playing &&
-        (!selected.value?.metadata?.duration ||
+        (!liveDuration.value ||
             liveBackground.value.loop ||
-            livePosition.value < selected.value.metadata.duration - 0.08),
+            livePosition.value < liveDuration.value - 0.08),
 );
 const sourceUrl = computed(() =>
     selected.value?.source === "r2"
@@ -264,6 +490,22 @@ const preview = computed(() =>
               ...selected.value,
               keep_graphics: keepGraphics.value,
               url: sourceUrl.value,
+              metadata:
+                  selected.value.kind === "slideshow"
+                      ? {
+                            ...selected.value.metadata,
+                            slides: (selected.value.metadata.image_ids || [])
+                                .map((id) => {
+                                    const image = assets.value.find(
+                                        (a) => a.id === id,
+                                    );
+                                    return image
+                                        ? { ...image, url: imageUrl(image) }
+                                        : null;
+                                })
+                                .filter(Boolean),
+                        }
+                      : selected.value.metadata,
               page: page.value,
               fit: fit.value,
               playing: previewPlaying.value,
@@ -298,6 +540,7 @@ watch(
         page,
         groupId,
         groupDraft,
+        groupKind,
         groupName,
         savedGroupName,
         title,
@@ -309,6 +552,7 @@ watch(
         Object.assign(props.memory, {
             groupId: groupId.value,
             groupDraft: groupDraft.value,
+            groupKind: groupKind.value,
             groupName: groupName.value,
             savedGroupName: savedGroupName.value,
             title: title.value,
@@ -324,7 +568,10 @@ watch(
 watch(
     () => props.active,
     (active) => {
-        if (active) load(true);
+        if (active) {
+            load(true);
+            void prepareSelected();
+        }
         if (!active && previewPlaying.value) {
             previewPosition.value = mediaPosition(preview.value);
             previewAnchor.value = Date.now();
@@ -343,8 +590,15 @@ watch(
         previewAnchor.value = Date.now();
         if (id !== previousSelection) page.value = 1;
         previousSelection = id;
-        pages.value = asset?.metadata?.pages || 1;
+        pages.value =
+            asset?.kind === "slideshow"
+                ? asset.metadata.image_ids.length
+                : asset?.metadata?.pages || 1;
+        loop.value = asset?.metadata?.loop || false;
+        void prepareSelected();
         page.value = Math.max(1, Math.min(page.value, pages.value));
+        if (asset.kind === "slideshow")
+            previewPosition.value = (page.value - 1) * asset.metadata.interval;
         pageWindow.value = 0;
         seek.value = 0;
     },
@@ -395,6 +649,7 @@ async function load(silent = false) {
         if (!groupName.value || groupName.value === savedGroupName.value) {
             groupName.value = activeGroup.value?.name || "Ungrouped";
             savedGroupName.value = groupName.value;
+            renaming.value = false;
         }
         if (!rows.value.some((a) => a.id === selectedId.value))
             selectedId.value = rows.value[0]?.id || "";
@@ -414,7 +669,7 @@ async function addLink() {
         const asset = await api("/studio/media/assets", "POST", {
             group_id: groupId.value || null,
             title: title.value.trim(),
-            kind: linkKind.value,
+            kind: groupKind.value === "file" ? linkKind.value : groupKind.value,
             url: link.value.trim(),
         });
         assets.value.unshift(asset);
@@ -474,11 +729,7 @@ async function metadata(file) {
 async function chooseUpload(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (file) {
-        uploadFile.value = file;
-        uploadAsset.value = null;
-        await upload();
-    }
+    if (file) await prepareUpload(file);
 }
 async function upload(localFile) {
     const file = localFile instanceof File ? localFile : uploadFile.value;
@@ -491,6 +742,17 @@ async function upload(localFile) {
     progress.value = 0;
     try {
         mutationVersion++;
+        const expectedKind =
+            groupKind.value === "slideshow" ? "image" : groupKind.value;
+        const actualKind = mime(file).startsWith("video/")
+            ? "video"
+            : mime(file).startsWith("image/")
+              ? "image"
+              : "file";
+        if (actualKind !== expectedKind)
+            throw Error(
+                `Choose ${expectedKind === "image" ? "an" : "a"} ${expectedKind} file for this group.`,
+            );
         await ensureGroup();
         if (file.size > maxUpload.value)
             throw Error(
@@ -505,7 +767,7 @@ async function upload(localFile) {
               )
             : await api("/studio/media/uploads", "POST", {
                   group_id: groupId.value || null,
-                  title: file.name.slice(0, 160),
+                  title: (uploadTitle.value || file.name).slice(0, 160),
                   content_type: type,
                   size: file.size,
               });
@@ -561,12 +823,18 @@ async function upload(localFile) {
         );
         assets.value = assets.value.map((a) => (a.id === asset.id ? asset : a));
         groupId.value = asset.group_id || "";
-        selectedId.value = asset.id;
+        if (!slideshowDraft.value) selectedId.value = asset.id;
         mode.value = "link";
         addingItem.value = false;
         uploadFile.value = null;
         uploadAsset.value = null;
         flash("File uploaded.");
+        if (
+            slideshowDraft.value &&
+            !slideshowDraft.value.images.includes(asset.id)
+        )
+            slideshowDraft.value.images.push(asset.id);
+        return asset;
     } catch (e) {
         error.value = e.message;
     } finally {
@@ -575,11 +843,37 @@ async function upload(localFile) {
         working.value = false;
     }
 }
+const previewDuration = computed(() =>
+    selected.value?.kind === "slideshow"
+        ? selected.value.metadata.image_ids.length *
+          selected.value.metadata.interval
+        : selected.value?.metadata?.duration || 0,
+);
+function pausePreview() {
+    previewPosition.value = mediaPosition(
+        preview.value,
+        Date.now(),
+        previewDuration.value,
+    );
+    previewAnchor.value = Date.now();
+    previewPlaying.value = false;
+}
+watch(page, (value) => {
+    if (selected.value?.kind === "slideshow") {
+        previewPosition.value =
+            (Math.max(1, Math.min(value || 1, pages.value)) - 1) *
+            selected.value.metadata.interval;
+        previewAnchor.value = Date.now();
+    }
+});
+watch(selectedLive, (live) => {
+    if (live && selected.value?.kind === "slideshow") pausePreview();
+});
 function togglePreview() {
     const position = mediaPosition(
         preview.value,
         Date.now(),
-        selected.value?.metadata?.duration || 0,
+        previewDuration.value,
     );
     previewPosition.value = position;
     previewAnchor.value = Date.now();
@@ -594,17 +888,29 @@ async function publish() {
         throw Error(
             "Choose an available file or public link before sending to Live.",
         );
-    return await api("/studio/media/live", "POST", {
+    const result = await api("/studio/media/live", "POST", {
         asset_id: selected.value.id,
         keep_graphics: keepGraphics.value,
-        playing: selected.value.kind === "video",
+        playing:
+            selected.value.kind === "video" ||
+            (selected.value.kind === "slideshow" &&
+                selected.value.metadata.automatic),
         page: page.value,
-        position: previewPosition.value,
+        position:
+            selected.value.kind === "slideshow"
+                ? mediaPosition(
+                      preview.value,
+                      Date.now(),
+                      previewDuration.value,
+                  )
+                : previewPosition.value,
         fit: fit.value,
         loop: loop.value,
         muted: muted.value,
         volume: volume.value,
     });
+    if (selected.value?.kind === "slideshow") pausePreview();
+    return result;
 }
 async function control(action, extra = {}) {
     if (!selectedLive.value) return;
@@ -656,7 +962,7 @@ async function remove() {
     }
 }
 function leave(event) {
-    if (uploading.value) {
+    if (uploading.value || optimising.value || slideshowDraft.value) {
         event.preventDefault();
         event.returnValue = "";
     }
@@ -669,11 +975,14 @@ onMounted(() => {
             props.active &&
             !working.value &&
             !uploading.value &&
+            !optimising.value &&
+            !slideshowDraft.value &&
             !document.hidden
         )
             void load(true);
     }, 5000);
     window.addEventListener("beforeunload", leave);
+    document.addEventListener("click", closeGroupTypes);
 });
 onBeforeUnmount(() => {
     request?.abort();
@@ -681,6 +990,7 @@ onBeforeUnmount(() => {
     clearInterval(sharedTimer);
     clearTimeout(noticeTimer);
     window.removeEventListener("beforeunload", leave);
+    document.removeEventListener("click", closeGroupTypes);
 });
 function rememberMetadata(data) {
     const asset = all.value.find((a) => a.id === data.id);
@@ -707,23 +1017,57 @@ defineExpose({ publish, rememberMetadata });
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">YOUR LIBRARY</p>
-                    <h2>{{ kind === "file" ? "Files" : "Video & images" }}</h2>
+                    <h2>{{ kind === "file" ? "Files" : "Media" }}</h2>
                 </div>
                 <span class="count">{{ sectionGroups.length }}</span>
             </div>
-            <div class="media-library-actions">
-                <button class="new-item" :disabled="working" @click="newGroup">
+            <div
+                class="media-library-actions media-create-menu"
+                @keydown.esc="showGroupTypes = false"
+            >
+                <button
+                    class="new-item"
+                    :disabled="working"
+                    :aria-expanded="
+                        kind === 'file' ? undefined : showGroupTypes
+                    "
+                    @click="
+                        kind === 'file'
+                            ? newGroup('file')
+                            : (showGroupTypes = !showGroupTypes)
+                    "
+                >
                     <Plus :size="16" />Create group
                 </button>
+                <div
+                    v-if="showGroupTypes"
+                    class="media-group-types"
+                    role="group"
+                    aria-label="Group type"
+                >
+                    <button
+                        v-for="type in ['video', 'image', 'slideshow']"
+                        :key="type"
+                        @click="newGroup(type)"
+                    >
+                        <component
+                            :is="type === 'video' ? Video : Image"
+                            :size="16"
+                        />{{ typeLabel(type) }}
+                    </button>
+                </div>
             </div>
             <input
                 ref="fileInput"
+                v-if="groupKind !== 'slideshow'"
                 type="file"
                 class="media-file-input"
                 :accept="
                     kind === 'file'
                         ? '.pdf'
-                        : '.mp4,.webm,.jpg,.jpeg,.png,.webp'
+                        : groupKind === 'image'
+                          ? '.jpg,.jpeg,.png,.webp'
+                          : '.mp4,.webm'
                 "
                 @change="chooseUpload"
             />
@@ -740,14 +1084,26 @@ defineExpose({ publish, rememberMetadata });
                     v-for="group in filteredGroups"
                     :key="group.id"
                     class="library-item"
-                    :class="{ selected: !groupDraft && groupId === group.id }"
+                    :class="{ selected: !groupDraft && groupKey === group.id }"
+                    :disabled="working || uploading || optimising"
                     @click="chooseGroup(group.id)"
                 >
-                    <span class="item-symbol"><FolderOpen :size="17" /></span>
+                    <span class="item-symbol"
+                        ><component
+                            :is="
+                                group.kind === 'video'
+                                    ? Video
+                                    : group.kind === 'image'
+                                      ? Image
+                                      : FolderOpen
+                            "
+                            :size="17"
+                    /></span>
                     <span class="item-description"
                         ><strong>{{ group.name }}</strong
                         ><small
-                            >{{ groupCount(group.id) }}
+                            >{{ typeLabel(group.kind) }} ·
+                            {{ groupCount(group.id) }}
                             {{
                                 groupCount(group.id) === 1 ? "item" : "items"
                             }}</small
@@ -777,15 +1133,34 @@ defineExpose({ publish, rememberMetadata });
                     </h2>
                 </div>
             </div>
-            <div class="media-group-toolbar">
+            <div class="media-group-toolbar" v-if="groupDraft || renaming">
                 <label
                     >Group name<input
                         v-model="groupName"
                         aria-label="Group name"
                         maxlength="160"
                         placeholder="e.g. Sunday service"
-                        :disabled="!groupDraft && !activeGroup"
                 /></label>
+                <button
+                    v-if="!groupDraft"
+                    class="text-button"
+                    @click="
+                        groupName = savedGroupName;
+                        renaming = false;
+                    "
+                >
+                    Cancel
+                </button>
+            </div>
+            <div v-else class="media-group-summary">
+                <span>{{ typeLabel(groupKind) }} group</span
+                ><button
+                    class="text-button"
+                    :disabled="!activeGroup"
+                    @click="renaming = true"
+                >
+                    <Pencil :size="14" />Edit group
+                </button>
             </div>
             <nav class="editor-tabs media-tabs" aria-label="Media settings">
                 <button
@@ -793,7 +1168,7 @@ defineExpose({ publish, rememberMetadata });
                     @click="mode = 'link'"
                 >
                     <FolderOpen :size="13" />{{
-                        kind === "file" ? "Files" : "Videos"
+                        kind === "file" ? "Files" : "Items"
                     }}</button
                 ><button
                     :class="{ active: mode === 'playback' }"
@@ -805,6 +1180,16 @@ defineExpose({ publish, rememberMetadata });
             <div class="editor-scroll">
                 <p v-if="error" class="media-notice error" role="alert">
                     {{ error }}
+                </p>
+                <p
+                    v-if="optimising && !uploading"
+                    class="field-help"
+                    role="status"
+                >
+                    Optimising image…
+                </p>
+                <p v-if="preparing" class="field-help" role="status">
+                    Preparing output…
                 </p>
                 <div v-if="uploading" class="media-upload">
                     <progress
@@ -827,13 +1212,18 @@ defineExpose({ publish, rememberMetadata });
                 <template v-if="mode === 'link'">
                     <div class="field-row">
                         <h3>
-                            {{ kind === "file" ? "Files" : "Videos & images" }}
+                            {{
+                                groupKind === "file"
+                                    ? "Files"
+                                    : groupKind === "slideshow"
+                                      ? "Slideshows"
+                                      : groupKind === "image"
+                                        ? "Images"
+                                        : "Videos"
+                            }}
                             <small>{{ rows.length }}</small>
                         </h3>
-                        <button
-                            class="text-button"
-                            @click="addingItem = !addingItem"
-                        >
+                        <button class="text-button" @click="addItem">
                             <Plus :size="14" />Add item
                         </button>
                     </div>
@@ -864,9 +1254,11 @@ defineExpose({ publish, rememberMetadata });
                                 /><span
                                     ><strong>{{ asset.title }}</strong
                                     ><small>{{
-                                        asset.source === "r2"
-                                            ? "Uploaded file"
-                                            : "Public link"
+                                        asset.kind === "slideshow"
+                                            ? `${asset.metadata.image_ids.length} images · Slideshow`
+                                            : asset.source === "r2"
+                                              ? "Uploaded file"
+                                              : "Public link"
                                     }}</small></span
                                 >
                             </button>
@@ -897,14 +1289,206 @@ defineExpose({ publish, rememberMetadata });
                         </div>
                     </div>
                     <form
-                        v-if="addingItem"
+                        v-if="slideshowDraft"
+                        class="media-add-form slideshow-editor"
+                        @submit.prevent="saveSlideshow"
+                    >
+                        <h3>
+                            {{
+                                slideshowDraft.id
+                                    ? "Edit slideshow"
+                                    : "Create slideshow"
+                            }}
+                        </h3>
+                        <label
+                            >Slideshow name<input
+                                v-model="slideshowDraft.title"
+                                maxlength="160"
+                                required
+                        /></label>
+                        <input
+                            ref="slideInput"
+                            class="media-file-input"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            multiple
+                            @change="chooseSlideUploads"
+                        />
+                        <button
+                            type="button"
+                            class="secondary"
+                            :disabled="working || !cloudReady"
+                            @click="slideInput.click()"
+                        >
+                            <Upload :size="15" />Upload images
+                        </button>
+                        <label v-if="availableImages.length"
+                            >Add existing image<select
+                                aria-label="Add existing image"
+                                :disabled="working"
+                                @change="
+                                    if ($event.target.value)
+                                        slideshowDraft.images.push(
+                                            $event.target.value,
+                                        );
+                                    $event.target.value = '';
+                                "
+                            >
+                                <option value="">Choose an image…</option>
+                                <option
+                                    v-for="image in availableImages.filter(
+                                        (a) =>
+                                            !slideshowDraft.images.includes(
+                                                a.id,
+                                            ),
+                                    )"
+                                    :key="image.id"
+                                    :value="image.id"
+                                >
+                                    {{ image.title }}
+                                </option>
+                            </select></label
+                        >
+                        <p class="field-help">
+                            Drag to reorder, or use the arrow buttons. Up to 100
+                            images. Changes apply to Live only when sent.
+                        </p>
+                        <div class="slideshow-thumbnails">
+                            <div
+                                v-for="(id, index) in slideshowDraft.images"
+                                :key="id"
+                                class="slide-thumbnail"
+                                draggable="true"
+                                @dragstart="slideDragging = index"
+                                @dragover.prevent
+                                @drop.prevent="
+                                    if (slideDragging !== null)
+                                        moveSlide(
+                                            slideDragging,
+                                            index - slideDragging,
+                                        );
+                                    slideDragging = null;
+                                "
+                                @dragend="slideDragging = null"
+                            >
+                                <img
+                                    :src="
+                                        imageUrl(
+                                            assets.find((a) => a.id === id),
+                                        )
+                                    "
+                                    alt=""
+                                /><span
+                                    >{{ index + 1 }} ·
+                                    {{
+                                        assets.find((a) => a.id === id)?.title
+                                    }}</span
+                                >
+                                <div class="button-row">
+                                    <button
+                                        type="button"
+                                        class="icon-button"
+                                        :aria-label="`Move slide ${index + 1} earlier`"
+                                        :disabled="index === 0 || working"
+                                        @click="moveSlide(index, -1)"
+                                    >
+                                        <SkipBack :size="14" /></button
+                                    ><button
+                                        type="button"
+                                        class="icon-button"
+                                        :aria-label="`Move slide ${index + 1} later`"
+                                        :disabled="
+                                            index ===
+                                                slideshowDraft.images.length -
+                                                    1 || working
+                                        "
+                                        @click="moveSlide(index, 1)"
+                                    >
+                                        <SkipForward :size="14" /></button
+                                    ><button
+                                        type="button"
+                                        class="icon-button danger"
+                                        :aria-label="`Remove slide ${index + 1}`"
+                                        :disabled="working"
+                                        @click="
+                                            slideshowDraft.images.splice(
+                                                index,
+                                                1,
+                                            )
+                                        "
+                                    >
+                                        <Trash2 :size="14" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <label
+                            >Playback mode<select
+                                aria-label="Playback mode"
+                                v-model="slideshowDraft.automatic"
+                            >
+                                <option :value="true">Automatic</option>
+                                <option :value="false">Manual advance</option>
+                            </select></label
+                        >
+                        <label
+                            >Seconds per image<input
+                                v-model.number="slideshowDraft.interval"
+                                type="number"
+                                min="2"
+                                max="300"
+                                required
+                        /></label>
+                        <label
+                            >Transition<select
+                                aria-label="Transition"
+                                v-model="slideshowDraft.transition"
+                            >
+                                <option value="cut">Cut</option>
+                                <option value="fade">Fade</option>
+                            </select></label
+                        >
+                        <label class="media-checkbox"
+                            ><input
+                                type="checkbox"
+                                v-model="slideshowDraft.loop"
+                            />Loop slideshow</label
+                        >
+                        <div class="button-row">
+                            <button
+                                class="primary"
+                                :disabled="
+                                    working || !slideshowDraft.images.length
+                                "
+                            >
+                                Save slideshow</button
+                            ><button
+                                type="button"
+                                class="text-button"
+                                :disabled="working"
+                                @click="slideshowDraft = null"
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </form>
+                    <form
+                        v-if="
+                            addingItem &&
+                            !slideshowDraft &&
+                            groupKind !== 'slideshow'
+                        "
                         class="media-add-form"
                         @submit.prevent="addLink"
                     >
                         <h3>
                             Add
                             {{
-                                kind === "file" ? "a file" : "a video or image"
+                                groupKind === "file"
+                                    ? "a file"
+                                    : groupKind === "image"
+                                      ? "an image"
+                                      : "a video"
                             }}
                         </h3>
                         <div class="media-library-actions">
@@ -924,7 +1508,7 @@ defineExpose({ publish, rememberMetadata });
                                 maxlength="160"
                                 placeholder="e.g. Sunday welcome"
                                 required /></label
-                        ><label
+                        ><label v-if="groupKind === 'file'"
                             >Type<select v-model="linkKind">
                                 <template v-if="kind === 'file'"
                                     ><option value="pdf">PDF link</option>
@@ -951,7 +1535,9 @@ defineExpose({ publish, rememberMetadata });
                             {{
                                 kind === "file"
                                     ? "PDF links need cross-origin access. Google Slides must be published to web; use PDF for page thumbnails and slide-by-slide control."
-                                    : "Use an embeddable YouTube video, browser-compatible MP4/WebM file, HLS stream or image. Third-party sources must allow playback and cross-origin access."
+                                    : groupKind === "image"
+                                      ? "Use a public HTTPS image link. The source must allow image display and cross-origin access."
+                                      : "Use an embeddable YouTube video, browser-compatible MP4/WebM file or HLS stream. The source must allow playback and cross-origin access."
                             }}
                         </p>
                         <button
@@ -973,12 +1559,12 @@ defineExpose({ publish, rememberMetadata });
                     <h3>{{ selected.title }}</h3>
                     <label
                         >Move to group<select
-                            :value="selected.group_id || ''"
+                            :value="groupKey"
                             aria-label="Move to group"
                             @change="moveToGroup"
                         >
                             <option
-                                v-for="group in groupChoices"
+                                v-for="group in moveChoices"
                                 :key="group.id"
                                 :value="group.id"
                             >
@@ -1007,6 +1593,53 @@ defineExpose({ publish, rememberMetadata });
                         This upload has not finished. Retry it before sending to
                         Live.
                     </p>
+                    <template v-if="selected.kind === 'slideshow'">
+                        <p class="field-help">
+                            {{ selected.metadata.image_ids.length }} images ·
+                            {{
+                                selected.metadata.automatic
+                                    ? "Automatic"
+                                    : "Manual"
+                            }}
+                            · {{ selected.metadata.interval }} seconds ·
+                            {{ selected.metadata.transition }}
+                        </p>
+                        <button
+                            class="secondary"
+                            :disabled="working"
+                            @click="editSlideshow(selected)"
+                        >
+                            Edit slideshow
+                        </button>
+                        <label
+                            >Preview slide<input
+                                v-model.number="page"
+                                type="number"
+                                min="1"
+                                :max="pages"
+                        /></label>
+                        <button
+                            class="secondary"
+                            :disabled="selectedLive"
+                            @click="togglePreview"
+                        >
+                            <component
+                                :is="previewPlaying ? Pause : Play"
+                                :size="14"
+                            />{{
+                                previewPlaying
+                                    ? "Pause preview"
+                                    : "Play preview"
+                            }}
+                        </button>
+                        <p class="field-help">
+                            {{
+                                selectedLive
+                                    ? "Preview stays still. Follow the slideshow in Live below."
+                                    : "Play here to test the slideshow. Sending it live pauses Preview."
+                            }}
+                        </p>
+                    </template>
                     <template v-if="selected.kind === 'video'"
                         ><div class="field-row">
                             <h3>Preview · sound muted</h3>
@@ -1169,6 +1802,71 @@ defineExpose({ publish, rememberMetadata });
                                 }}
                             </button>
                         </div>
+                        <div
+                            v-if="selected.kind === 'slideshow'"
+                            class="media-live-actions"
+                        >
+                            <span
+                                >Slide {{ liveSlide }} /
+                                {{
+                                    liveBackground.metadata.slides.length
+                                }}</span
+                            >
+                            <button
+                                class="secondary"
+                                :disabled="
+                                    working ||
+                                    (!liveBackground.loop && liveSlide <= 1)
+                                "
+                                @click="
+                                    control('page', {
+                                        page:
+                                            liveSlide > 1
+                                                ? liveSlide - 1
+                                                : liveBackground.metadata.slides
+                                                      .length,
+                                    })
+                                "
+                            >
+                                <SkipBack :size="14" />Previous slide
+                            </button>
+                            <button
+                                class="secondary"
+                                :disabled="working"
+                                @click="control(livePlaying ? 'pause' : 'play')"
+                            >
+                                <component
+                                    :is="livePlaying ? Pause : Play"
+                                    :size="14"
+                                />{{
+                                    livePlaying
+                                        ? "Pause slideshow"
+                                        : "Play slideshow"
+                                }}
+                            </button>
+                            <button
+                                class="secondary"
+                                :disabled="
+                                    working ||
+                                    (!liveBackground.loop &&
+                                        liveSlide >=
+                                            liveBackground.metadata.slides
+                                                .length)
+                                "
+                                @click="
+                                    control('page', {
+                                        page:
+                                            liveSlide <
+                                            liveBackground.metadata.slides
+                                                .length
+                                                ? liveSlide + 1
+                                                : 1,
+                                    })
+                                "
+                            >
+                                Next slide<SkipForward :size="14" />
+                            </button>
+                        </div>
                         <div v-if="selected.kind === 'pdf'" class="field-row">
                             <button
                                 class="secondary"
@@ -1207,7 +1905,15 @@ defineExpose({ publish, rememberMetadata });
                     Select an item in the library to preview and prepare it.
                 </p>
             </div>
-            <footer class="editor-footer">
+            <footer
+                v-if="
+                    groupDraft ||
+                    renaming ||
+                    notice ||
+                    groupName !== savedGroupName
+                "
+                class="editor-footer"
+            >
                 <button
                     class="secondary"
                     :disabled="
@@ -1449,6 +2155,7 @@ defineExpose({ publish, rememberMetadata });
 }
 .media-checkbox input {
     width: 14px !important;
+    flex: 0 0 14px;
     margin: 0 !important;
 }
 .media-live-actions {
@@ -1538,7 +2245,76 @@ defineExpose({ publish, rememberMetadata });
     margin: 12px 0;
 }
 .media-overlay-option input {
-    width: auto;
+    flex: 0 0 14px;
+    width: 14px;
     margin: 0;
+}
+</style>
+
+<style scoped>
+.slideshow-thumbnails {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.slide-thumbnail {
+    border: 1px solid #deded4;
+    padding: 6px;
+    border-radius: 6px;
+    min-width: 0;
+    cursor: grab;
+}
+.slide-thumbnail img {
+    width: 100%;
+    height: 90px;
+    object-fit: contain;
+    background: #172239;
+}
+.slide-thumbnail span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+}
+.slideshow-editor {
+    margin-top: 14px;
+}
+</style>
+
+<style scoped>
+.media-create-menu {
+    position: relative;
+}
+.media-group-types {
+    position: absolute;
+    top: calc(100% - 8px);
+    left: 14px;
+    right: 14px;
+    z-index: 20;
+    padding: 5px;
+    background: white;
+    border: 1px solid #deded4;
+    border-radius: 7px;
+    box-shadow: 0 8px 20px #17223918;
+}
+.media-group-types button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px;
+    text-align: left;
+    border-radius: 4px;
+}
+.media-group-types button:hover,
+.media-group-types button:focus-visible {
+    background: #eef0e6;
+}
+.media-group-type {
+    margin: 0 0 6px;
+    color: #76836c;
+    font-size: 11px;
+    font-weight: 600;
 }
 </style>

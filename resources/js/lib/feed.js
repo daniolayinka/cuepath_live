@@ -6,6 +6,7 @@ export function useLiveFeed(url, token, settings, initial) {
     const state = ref(initial),
         connection = ref("Connecting"),
         revoked = ref(false);
+    let channel = null;
     let stopped = false,
         echo = null,
         busy = false,
@@ -24,8 +25,12 @@ export function useLiveFeed(url, token, settings, initial) {
         busy = true;
         try {
             const sentAt = Date.now();
-            const r = await fetch(toValue(url), {
+            const endpoint = new URL(toValue(url), location.href);
+            if (state.value)
+                endpoint.searchParams.set("revision", state.value.revision);
+            const r = await fetch(endpoint, {
                 cache: "no-store",
+                signal: AbortSignal.timeout(8000),
                 headers: { Accept: "application/json" },
             });
             if (g !== generation) return;
@@ -39,7 +44,7 @@ export function useLiveFeed(url, token, settings, initial) {
             if (Number.isFinite(data.server_time))
                 clockOffset.value =
                     data.server_time - (sentAt + Date.now()) / 2;
-            receive(data, g);
+            if (!data.unchanged) receive(data, g);
             connection.value =
                 echo?.connector?.pusher?.connection?.state === "connected"
                     ? "Connected"
@@ -64,6 +69,12 @@ export function useLiveFeed(url, token, settings, initial) {
         stopped = false;
         revoked.value = false;
         echo?.disconnect();
+        channel?.close();
+        channel =
+            typeof BroadcastChannel === "function"
+                ? new BroadcastChannel(`stream-assets.output.${toValue(token)}`)
+                : null;
+        if (channel) channel.onmessage = (event) => receive(event.data, g);
         echo = null;
         if (settings?.key) {
             window.Pusher = Pusher;
@@ -93,11 +104,16 @@ export function useLiveFeed(url, token, settings, initial) {
         sync();
     }
     watch(() => toValue(token), connect, { immediate: true });
+    watch(state, (value) => {
+        if (value && !revoked.value)
+            channel?.postMessage(JSON.parse(JSON.stringify(value)));
+    });
     const timer = setInterval(sync, 2000);
     onUnmounted(() => {
         stopped = true;
         generation++;
         clearInterval(timer);
+        channel?.close();
         echo?.disconnect();
     });
     return { state, connection, revoked, sync, clockOffset };

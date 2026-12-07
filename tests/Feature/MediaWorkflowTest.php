@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Events\LiveStateChanged;
 use App\Models\MediaAsset;
+use App\Models\MediaGroup;
 use App\Models\StudioState;
 use App\Models\User;
 use App\R2MediaStorage;
@@ -148,6 +149,106 @@ class MediaWorkflowTest extends TestCase
         $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $background['playback_id'], 'action' => 'play'])->assertOk()->assertJsonPath('background.position', 0)->assertJsonPath('background.playing', true);
         $this->actingAs(User::factory()->create());
         $this->patchJson("/studio/media/assets/$id/metadata", ['duration' => 60])->assertNotFound();
+    }
+
+    public function test_media_groups_enforce_video_image_and_slideshow_types(): void
+    {
+        $this->owner();
+        $video = $this->postJson('/studio/media/groups', ['name' => 'Videos', 'kind' => 'video'])->assertCreated()->json('id');
+        $image = $this->postJson('/studio/media/groups', ['name' => 'Images', 'kind' => 'image'])->assertCreated()->json('id');
+        $slides = $this->postJson('/studio/media/groups', ['name' => 'Slideshows', 'kind' => 'slideshow'])->assertCreated()->json('id');
+        $photo = $this->postJson('/studio/media/assets', [...$this->link('image'), 'group_id' => $image])->assertCreated()->json('id');
+        $this->postJson('/studio/media/assets', [...$this->link('image'), 'group_id' => $video])->assertUnprocessable();
+        $this->postJson('/studio/media/assets', [...$this->link(), 'group_id' => $image])->assertUnprocessable();
+        $this->postJson('/studio/media/assets', [...$this->link(), 'group_id' => $slides])->assertUnprocessable();
+        $this->patchJson("/studio/media/assets/$photo/group", ['group_id' => $video])->assertUnprocessable();
+        $data = ['title' => 'Announcements', 'images' => [$photo], 'interval' => 5, 'automatic' => true, 'loop' => true, 'transition' => 'cut'];
+        $this->postJson('/studio/media/slideshows', [...$data, 'group_id' => $image])->assertUnprocessable();
+        $this->postJson('/studio/media/slideshows', [...$data, 'group_id' => $video])->assertUnprocessable();
+        $this->postJson('/studio/media/slideshows', [...$data, 'group_id' => $slides])->assertCreated();
+        $this->mock(R2MediaStorage::class, function ($mock): void {
+            $mock->shouldReceive('configured')->andReturn(true);
+        });
+        $this->postJson('/studio/media/uploads', ['title' => 'Wrong.png', 'content_type' => 'image/png', 'size' => 100, 'group_id' => $video])->assertUnprocessable();
+    }
+
+    public function test_existing_mixed_groups_split_without_changing_files_or_live_snapshots(): void
+    {
+        $state = $this->owner();
+        $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Existing media', 'kind' => 'video']);
+        $ids = [];
+        foreach (['image', 'image', 'image', 'video', 'slideshow'] as $index => $kind) {
+            $asset = MediaAsset::create(['user_id' => auth()->id(), 'group_id' => $group->id, 'title' => "Existing $index", 'kind' => $kind, 'source' => $kind === 'slideshow' ? 'slideshow' : 'r2', 'path' => "original/$index", 'metadata' => $kind === 'slideshow' ? ['image_ids' => [$ids[0]]] : []]);
+            $ids[] = $asset->id;
+        }
+        $snapshot = ['id' => $ids[3], 'kind' => 'video', 'source' => 'r2', 'playback_id' => 'keep-the-live-copy', 'position' => 12];
+        $state->update(['background' => $snapshot]);
+        $storedSnapshot = $state->fresh()->background;
+        $migration = require database_path('migrations/2026_12_06_200420_separate_media_groups_by_type.php');
+        $migration->up();
+        $this->assertSame(3, MediaGroup::where('user_id', auth()->id())->count());
+        foreach (MediaGroup::where('user_id', auth()->id())->get() as $typedGroup) {
+            foreach (MediaAsset::where('group_id', $typedGroup->id)->get() as $asset) {
+                $this->assertTrue($asset->kind === $typedGroup->kind || ($typedGroup->kind === 'slideshow' && $asset->id === $ids[0]));
+                $this->assertStringStartsWith('original/', $asset->path);
+            }
+        }
+        $this->assertSame($storedSnapshot, $state->fresh()->background);
+        $this->assertSame($ids, MediaAsset::orderBy('created_at')->orderBy('title')->pluck('id')->all());
+        $migration->up();
+        $this->assertSame(3, MediaGroup::where('user_id', auth()->id())->count());
+    }
+
+    public function test_preparing_media_keeps_live_content_and_limits_output_file_access(): void
+    {
+        $state = $this->owner();
+        $state->update(['snapshot' => ['kind' => 'excerpt', 'body' => 'Keep me']]);
+        $this->mock(R2MediaStorage::class, function ($mock): void {
+            $mock->shouldReceive('playback')->andReturn('https://bucket.example.test/image');
+        });
+        $asset = MediaAsset::create(['user_id' => auth()->id(), 'title' => 'Prepared image', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready']);
+        $other = MediaAsset::create(['user_id' => auth()->id(), 'title' => 'Other image', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready']);
+        $prepared = $this->postJson('/studio/media/prepare', ['asset_id' => $asset->id])->assertOk()->assertJsonPath('background', null)->assertJsonPath('snapshot.body', 'Keep me')->assertJsonPath('prepared_media.id', $asset->id)->json('prepared_media.url');
+        $this->get($prepared)->assertRedirect('https://bucket.example.test/image');
+        $revision = $state->fresh()->revision;
+        $this->getJson("/output/$state->output_token/state?revision=$revision")->assertOk()->assertJsonPath('unchanged', true)->assertJsonMissingPath('background')->assertJsonStructure(['server_time']);
+        $this->getJson("/output/$state->output_token/state?revision=0")->assertOk()->assertJsonPath('prepared_media.id', $asset->id);
+        $this->get("/output/$state->output_token/media/$other->id")->assertNotFound();
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/studio/media/prepare', ['asset_id' => $asset->id])->assertNotFound();
+    }
+
+    public function test_slideshow_saves_order_and_live_copy_survives_edits_with_independent_controls(): void
+    {
+        $state = $this->owner();
+        $ids = [];
+        foreach (['One', 'Two', 'Three'] as $title) {
+            $ids[] = $this->postJson('/studio/media/assets', ['title' => $title, 'kind' => 'image', 'url' => 'https://media.example.test/'.$title.'.png'])->json('id');
+        }
+        $data = ['title' => 'Announcements', 'images' => $ids, 'interval' => 5, 'automatic' => true, 'loop' => false, 'transition' => 'fade'];
+        $id = $this->postJson('/studio/media/slideshows', $data)->assertCreated()->assertJsonPath('metadata.image_ids', $ids)->json('id');
+        $bg = $this->postJson('/studio/media/live', ['asset_id' => $id, 'playing' => true])->assertOk()->assertJsonCount(3, 'background.metadata.slides')->json('background');
+        $this->putJson("/studio/media/slideshows/$id", [...$data, 'images' => array_reverse($ids), 'interval' => 10])->assertOk();
+        $this->assertSame($ids[0], $state->fresh()->background['metadata']['slides'][0]['id']);
+        $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'page', 'page' => 2])->assertOk()->assertJsonPath('background.position', 5);
+        $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'page', 'page' => 4])->assertUnprocessable();
+        $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'pause'])->assertOk()->assertJsonPath('background.playing', false);
+        $this->deleteJson('/studio/media/assets/'.$ids[0])->assertConflict();
+        $this->postJson('/studio/media/live', ['asset_id' => $id])->assertOk()->assertJsonPath('background.metadata.slides.0.id', $ids[2]);
+        $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'play'])->assertConflict();
+    }
+
+    public function test_slideshow_rejects_other_workspaces_duplicates_and_non_images(): void
+    {
+        $this->owner();
+        $image = $this->postJson('/studio/media/assets', [...$this->link('image')])->json('id');
+        $video = $this->postJson('/studio/media/assets', $this->link())->json('id');
+        $data = ['title' => 'Slides', 'images' => [$image], 'interval' => 5, 'automatic' => false, 'loop' => true, 'transition' => 'cut'];
+        $this->postJson('/studio/media/slideshows', [...$data, 'images' => [$image, $image]])->assertUnprocessable();
+        $this->postJson('/studio/media/slideshows', [...$data, 'images' => [$video]])->assertUnprocessable();
+        $this->postJson('/studio/media/slideshows', [...$data, 'images' => []])->assertUnprocessable();
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/studio/media/slideshows', $data)->assertUnprocessable();
     }
 
     public function test_r2_urls_are_signed_without_uploading_through_php_or_exposing_the_secret(): void

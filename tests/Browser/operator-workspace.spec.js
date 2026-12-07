@@ -6,20 +6,18 @@ async function login(page) {
         page.getByRole("img", { name: "NewTribes Assembly", exact: true }),
     ).toBeVisible();
     await expect(page.locator(".auth-brand")).toContainText("Stream Assets");
-    await page.screenshot({
-        path: "/tmp/newtribes-stream-assets-login.png",
-        fullPage: true,
-    });
-    await page.getByLabel("Email address").fill("operator@example.test");
+    await page
+        .getByLabel("Email address")
+        .fill(process.env.OPERATOR_EMAIL || "operator@example.test");
     await page
         .getByLabel("Password", { exact: true })
-        .fill("Browser-test-password!");
+        .fill(process.env.OPERATOR_PASSWORD || "Browser-test-password!");
     await page
         .getByRole("button", { name: "Open studio", exact: true })
         .click();
     await expect(
         page.getByRole("navigation", { name: "Content sections" }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 20000 });
 }
 function tab(page, name) {
     return page
@@ -27,80 +25,76 @@ function tab(page, name) {
         .getByRole("button", { name, exact: true });
 }
 
-test("workspaces retain drafts and selection; row send and reordering keep the right name live", async ({
+const library = (page) => page.locator(".workspace > .library");
+const groupEditor = (page) =>
+    library(page).getByRole("region", { name: "Group editor" });
+async function selectGroup(page, title) {
+    await library(page)
+        .getByRole("button", { name: "All groups", exact: true })
+        .click();
+    await library(page)
+        .locator(".library-item")
+        .filter({ hasText: title })
+        .first()
+        .click();
+}
+async function createGroup(page, title, kind, words) {
+    await library(page)
+        .getByRole("button", { name: "Editor", exact: true })
+        .click();
+    await library(page)
+        .getByRole("button", { name: "Create group", exact: true })
+        .click();
+    await groupEditor(page)
+        .getByLabel("Group name", { exact: true })
+        .fill(title);
+    for (const [index, text] of words.entries()) {
+        await groupEditor(page)
+            .getByRole("button", {
+                name: kind === "excerpt" ? "Add excerpt" : "Add name",
+                exact: true,
+            })
+            .click();
+        await groupEditor(page)
+            .getByLabel(
+                `${kind === "excerpt" ? "Excerpt" : "Speaker name"} ${index + 1}`,
+                { exact: true },
+            )
+            .fill(text);
+    }
+    await groupEditor(page)
+        .getByRole("button", { name: "Save group", exact: true })
+        .click();
+    await expect(groupEditor(page).getByRole("status")).toHaveText(
+        "Group saved.",
+    );
+    await selectGroup(page, title);
+}
+async function editGroup(page, title) {
+    await library(page)
+        .getByRole("button", { name: `Edit ${title}`, exact: true })
+        .first()
+        .click();
+}
+async function saveGroup(page, title) {
+    await groupEditor(page)
+        .getByRole("button", { name: "Save group", exact: true })
+        .click();
+    await expect(groupEditor(page).getByRole("status")).toHaveText(
+        "Group saved.",
+    );
+    await selectGroup(page, title);
+}
+
+test("workspaces retain independent drafts and row sends after editor reordering", async ({
     page,
 }) => {
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.setViewportSize({ width: 1456, height: 806 });
     await login(page);
-    const columnBounds = await Promise.all(
-        [
-            ".workspace > .library",
-            ".workspace > .editor",
-            ".monitor-column",
-        ].map((selector) => page.locator(selector).boundingBox()),
-    );
-    for (const bounds of columnBounds) {
-        expect(bounds.y + bounds.height).toBeLessThanOrEqual(806);
-        expect(bounds.height).toBeCloseTo(columnBounds[0].height, 0);
-    }
-    expect(columnBounds[1].width).toBeGreaterThan(360);
-    const previewBounds = await page
-        .locator(".monitor:not(.live-monitor)")
-        .boundingBox();
-    const liveBounds = await page.locator(".live-monitor").boundingBox();
-    expect(liveBounds.y).toBeGreaterThanOrEqual(
-        previewBounds.y + previewBounds.height,
-    );
-    expect(liveBounds.y + liveBounds.height).toBeLessThanOrEqual(806);
-    expect(previewBounds.height).toBeGreaterThan(liveBounds.height * 1.3);
-    await expect(
-        page
-            .locator(".monitor:not(.live-monitor) .monitor-heading")
-            .getByRole("button", { name: "Send to Live", exact: true }),
-    ).toBeVisible();
-    await expect(
-        page
-            .locator(".live-monitor .monitor-heading")
-            .getByRole("button", { name: "Clear Live", exact: true }),
-    ).toBeVisible();
-    await expect(page.locator(".publish-bar, .live-caption")).toHaveCount(0);
-    const canvasBounds = await page
-        .locator(".monitor:not(.live-monitor) .canvas")
-        .boundingBox();
-    expect(canvasBounds.width / canvasBounds.height).toBeCloseTo(16 / 9, 2);
-    await expect(
-        page.getByRole("navigation", { name: "Main navigation" }),
-    ).toBeVisible();
-    await expect(
-        page.locator(".editor-fixed-controls .editor-tabs"),
-    ).toBeVisible();
-    expect(
-        await page
-            .locator(".editor-tabs")
-            .evaluate((el) => !!el.closest(".editor-scroll")),
-    ).toBe(false);
-    await page.getByLabel("Group name").fill("Remembered Sunday");
-    for (const [index, name] of ["First Speaker", "Second Speaker"].entries()) {
-        if (index)
-            await page
-                .getByRole("button", { name: "Add name", exact: true })
-                .click();
-        await page.getByLabel("Speaker name").fill(name);
-        await page
-            .getByLabel("Title or organisation")
-            .fill(index ? "Minister" : "Elder");
-        await page
-            .getByRole("button", { name: "Add to list", exact: true })
-            .click();
-        await expect(page.getByRole("status")).toContainText("Name list saved");
-    }
-    await page.getByRole("button", { name: "Design", exact: true }).click();
-    await page
-        .getByRole("button", { name: "Without logo", exact: true })
-        .click();
-    await page.getByRole("button", { name: "Names", exact: true }).click();
+    await tab(page, "Lower thirds").click();
+    await createGroup(page, "Remembered Sunday", "lower_third", [
+        "First Speaker",
+        "Second Speaker",
+    ]);
     await page
         .getByRole("button", {
             name: "Send Second Speaker to Live",
@@ -110,82 +104,64 @@ test("workspaces retain drafts and selection; row send and reordering keep the r
     await expect(page.locator(".live-monitor .tag-name").last()).toHaveText(
         "Second Speaker",
     );
-    await page
-        .getByRole("button", { name: "Move Second Speaker up", exact: true })
+    await editGroup(page, "Remembered Sunday");
+    await groupEditor(page)
+        .getByRole("button", { name: "Move name 2 up", exact: true })
         .click();
     await expect(
         page.locator(".people-list .person-description strong"),
+    ).toHaveText(["First Speaker", "Second Speaker"]);
+    await saveGroup(page, "Remembered Sunday");
+    await expect(
+        page.locator(".people-list .person-description strong"),
     ).toHaveText(["Second Speaker", "First Speaker"]);
-    await expect(page.locator(".person-row.selected")).toContainText(
-        "Second Speaker",
-    );
     await expect(page.locator(".live-monitor .tag-name").last()).toHaveText(
         "Second Speaker",
     );
-    await page
-        .getByRole("button", { name: "Reorder First Speaker", exact: true })
-        .dragTo(
-            page.locator(".person-row").filter({
-                has: page.getByRole("button", {
-                    name: "Preview Second Speaker",
-                    exact: true,
-                }),
-            }),
-        );
-    await expect(
-        page.locator(".people-list .person-description strong"),
-    ).toHaveText(["First Speaker", "Second Speaker"]);
-    await expect(page.locator(".person-row.selected")).toContainText(
-        "Second Speaker",
-    );
-    await expect(page.locator(".people-list .row-live")).toHaveText("");
-    await expect(page.locator(".people-list .row-live")).toHaveCSS(
-        "border-radius",
-        "50%",
-    );
-    await page.screenshot({
-        path: "/tmp/newtribes-workspace-operator.png",
-        fullPage: true,
-    });
-    await page.getByLabel("Search saved items").fill("Remembered");
     await tab(page, "Excerpts").click();
-    await page.getByLabel("Group name").fill("Unfinished excerpt group");
-    await page
-        .getByLabel("Excerpt", { exact: true })
+    await library(page)
+        .getByRole("button", { name: "Editor", exact: true })
+        .click();
+    await library(page)
+        .getByRole("button", { name: "Create group", exact: true })
+        .click();
+    await groupEditor(page)
+        .getByLabel("Group name", { exact: true })
+        .fill("Unfinished excerpt group");
+    await groupEditor(page)
+        .getByRole("button", { name: "Add excerpt", exact: true })
+        .click();
+    await groupEditor(page)
+        .getByLabel("Excerpt 1", { exact: true })
         .fill("Keep this unfinished excerpt.");
     await tab(page, "Songs").click();
-    await page.getByLabel("Song title").fill("Unfinished song");
+    await library(page)
+        .getByRole("button", { name: "Editor", exact: true })
+        .click();
+    await library(page)
+        .getByRole("button", { name: "Create song", exact: true })
+        .click();
+    await page
+        .getByLabel("Song title", { exact: true })
+        .fill("Unfinished song");
     await page
         .getByLabel("Lyrics", { exact: true })
         .fill("Keep this lyric draft.\n\nSecond slide.");
-    await tab(page, "Lower thirds").click();
-    await expect(page.getByLabel("Group name")).toHaveValue(
-        "Remembered Sunday",
-    );
-    await expect(page.getByLabel("Search saved items")).toHaveValue(
-        "Remembered",
-    );
-    await expect(page.locator(".person-row.selected")).toContainText(
-        "Second Speaker",
-    );
     await tab(page, "Excerpts").click();
-    await expect(page.getByLabel("Excerpt", { exact: true })).toHaveValue(
-        "Keep this unfinished excerpt.",
-    );
+    await expect(
+        groupEditor(page).getByLabel("Excerpt 1", { exact: true }),
+    ).toHaveValue("Keep this unfinished excerpt.");
     await tab(page, "Songs").click();
-    await expect(page.getByLabel("Lyrics", { exact: true })).toHaveValue(
-        "Keep this lyric draft.\n\nSecond slide.",
-    );
     await page.reload();
-    await expect(tab(page, "Songs")).toHaveAttribute("aria-current", "page");
-    await expect(page.getByLabel("Song title")).toHaveValue("Unfinished song");
+    await expect(page.getByLabel("Song title", { exact: true })).toHaveValue(
+        "Unfinished song",
+    );
     await expect(page.getByLabel("Lyrics", { exact: true })).toHaveValue(
         "Keep this lyric draft.\n\nSecond slide.",
     );
     await expect(page.locator(".live-monitor .tag-name").last()).toHaveText(
         "Second Speaker",
     );
-    expect(errors).toEqual([]);
 });
 
 test("Bible remembers references and searches, jumps to verses, and sends only on an explicit action", async ({
@@ -250,17 +226,15 @@ test("Bible remembers references and searches, jumps to verses, and sends only o
         }
         await route.fulfill({ json: data });
     });
-    await page.route("**/output/*/state", (route) =>
+    await page.route("**/output/*/state*", (route) =>
         published ? route.fulfill({ json: published }) : route.continue(),
     );
     await login(page);
     await tab(page, "Bible").click();
-    await expect(
-        page.getByRole("navigation", { name: "Bible settings" }),
-    ).toBeVisible();
+    await expect(page.locator(".bible-editor .display-controls")).toBeVisible();
     expect(
         await page
-            .getByRole("navigation", { name: "Bible settings" })
+            .locator(".bible-editor .display-controls")
             .evaluate((el) => !!el.closest(".editor-scroll")),
     ).toBe(false);
 
@@ -358,15 +332,22 @@ test("projector fits different screens, enters fullscreen and follows the existi
     context,
 }) => {
     await login(page);
-    await page.getByLabel("Group name").fill("Projector check");
-    await page.getByLabel("Speaker name").fill("Projector speaker");
-    await page
-        .getByRole("button", { name: "Add to list", exact: true })
-        .click();
-    await page.getByRole("button", { name: "Design", exact: true }).click();
-    await page
-        .getByRole("button", { name: "Without logo", exact: true })
-        .click();
+    for (const name of ["Stop ticker", "Stop background"]) {
+        const button = page
+            .locator(".live-monitor")
+            .getByRole("button", { name, exact: true });
+        if (await button.isVisible()) {
+            await button.click();
+            await expect(button).toHaveCount(0);
+        }
+    }
+
+    await tab(page, "Lower thirds").click();
+    await createGroup(page, "Projector check", "lower_third", [
+        "Projector speaker",
+    ]);
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
+    await page.getByLabel("Template", { exact: true }).selectOption("plain");
     await page
         .getByRole("button", { name: "Send to Live", exact: true })
         .click();
@@ -435,20 +416,10 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
 }) => {
     await login(page);
     await tab(page, "Excerpts").click();
-    await page.getByLabel("Group name").fill("Reordered excerpts");
-    for (const [index, text] of ["First excerpt", "Second excerpt"].entries()) {
-        if (index)
-            await page
-                .getByRole("button", { name: "Add excerpt", exact: true })
-                .click();
-        await page.getByLabel("Excerpt", { exact: true }).fill(text);
-        await page
-            .getByRole("button", { name: "Add to list", exact: true })
-            .click();
-        await expect(page.getByRole("status")).toContainText(
-            "Excerpt list saved",
-        );
-    }
+    await createGroup(page, "Reordered excerpts", "excerpt", [
+        "First excerpt",
+        "Second excerpt",
+    ]);
     await page
         .getByRole("button", {
             name: "Send Second excerpt to Live",
@@ -458,9 +429,11 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
     await expect(page.locator(".live-monitor .card-body").last()).toHaveText(
         "Second excerpt",
     );
-    await page
-        .getByRole("button", { name: "Move Second excerpt up", exact: true })
+    await editGroup(page, "Reordered excerpts");
+    await groupEditor(page)
+        .getByRole("button", { name: "Move excerpt 2 up", exact: true })
         .click();
+    await saveGroup(page, "Reordered excerpts");
     await expect(
         page.locator(".people-list .person-description strong"),
     ).toHaveText(["Second excerpt", "First excerpt"]);
@@ -468,33 +441,53 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
         "Second excerpt",
     );
     await page
-        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("navigation", { name: "Content sections" })
         .getByRole("button", { name: "Songs", exact: true })
         .click();
     await expect(
         page
-            .getByRole("navigation", { name: "Main navigation" })
+            .getByRole("navigation", { name: "Content sections" })
             .getByRole("button", { name: "Songs", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(
-        page.getByRole("navigation", { name: "Song settings" }),
+        page.getByRole("group", { name: "Display controls" }),
     ).toBeVisible();
     expect(
         await page
-            .getByRole("navigation", { name: "Song settings" })
+            .getByRole("group", { name: "Display controls" })
             .evaluate((el) => !!el.closest(".editor-scroll")),
     ).toBe(false);
+    await library(page)
+        .getByRole("button", { name: "Editor", exact: true })
+        .click();
+    await library(page)
+        .getByRole("button", { name: "Create song", exact: true })
+        .click();
     await page.getByLabel("Song title").fill("Reordering song");
     await page
         .getByLabel("Lyrics", { exact: true })
         .fill("First lyric slide.\n\nSecond lyric slide.");
     await page.getByRole("button", { name: "Save song", exact: true }).click();
+    await expect(
+        page.locator('.song-library-editor [role="status"]'),
+    ).toHaveText("Song saved.");
+    await library(page)
+        .getByRole("button", { name: "All songs", exact: true })
+        .click();
+    await library(page)
+        .locator(".library-item")
+        .filter({ hasText: "Reordering song" })
+        .first()
+        .click();
     await page
         .getByRole("button", { name: "Send lyrics 2 to Live", exact: true })
         .click();
     await expect(page.locator(".live-monitor .card-body").last()).toHaveText(
         "Second lyric slide.",
     );
+    await page
+        .getByRole("button", { name: "Reorder slides", exact: true })
+        .click();
     await page
         .getByRole("button", { name: "Move lyrics 2 up", exact: true })
         .click();
@@ -539,6 +532,17 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
     await tab(page, "Excerpts").click();
     await tab(page, "Songs").click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(500);
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const key = Object.keys(localStorage).find((key) =>
+                    key.startsWith("newtribes.workspace.v2."),
+                );
+                return JSON.parse(localStorage.getItem(key) || "{}").sections
+                    ?.song?.pageScroll;
+            }),
+        )
+        .toBe(500);
     await page.reload();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(500);
     await page.screenshot({

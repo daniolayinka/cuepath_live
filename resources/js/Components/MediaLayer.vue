@@ -8,13 +8,14 @@ import {
     nextTick,
 } from "vue";
 import PdfPage from "./PdfPage.vue";
+import SlideshowLayer from "./SlideshowLayer.vue";
 import { loadYouTube, mediaPosition, shouldPlay } from "../lib/media";
 const props = defineProps({
     background: Object,
     quiet: { type: Boolean, default: true },
     clockOffset: { type: Number, default: 0 },
 });
-const emit = defineEmits(["error", "position", "pages", "metadata"]);
+const emit = defineEmits(["ready", "error", "position", "pages", "metadata"]);
 const video = ref(null),
     iframe = ref(null),
     error = ref(""),
@@ -115,7 +116,10 @@ async function load() {
             if (token !== generation || !iframe.value) return;
             player = new YT.Player(iframe.value, {
                 events: {
-                    onReady: () => sync(),
+                    onReady: () => {
+                        emit("ready");
+                        sync();
+                    },
                     onAutoplayBlocked: () => {
                         audioBlocked.value = true;
                         player.mute();
@@ -159,6 +163,7 @@ async function load() {
         if (!hls) el.load();
     }
 }
+defineExpose({ retry: () => retryKey.value++ });
 function enableAudio() {
     audioBlocked.value = false;
     if (video.value) {
@@ -197,8 +202,16 @@ onBeforeUnmount(() => {
         class="media-layer"
         :class="{ 'media-cover': background.fit === 'cover' }"
     >
+        <SlideshowLayer
+            :key="background.id + retryKey"
+            v-if="background.kind === 'slideshow'"
+            :background="background"
+            :clock-offset="clockOffset"
+            @ready="emit('ready')"
+            @error="emit('error', $event)"
+        />
         <iframe
-            v-if="youtube"
+            v-else-if="youtube"
             :key="background.id + retryKey"
             ref="iframe"
             :src="embedUrl"
@@ -211,6 +224,7 @@ onBeforeUnmount(() => {
             ref="video"
             playsinline
             preload="auto"
+            @loadeddata="emit('ready')"
             @loadedmetadata="
                 emit('metadata', {
                     id: background.id,
@@ -229,6 +243,7 @@ onBeforeUnmount(() => {
             v-else-if="background.kind === 'image'"
             :src="background.url"
             alt=""
+            @load="emit('ready')"
             @error="fail('The background image could not load.')"
         />
         <PdfPage
@@ -237,7 +252,8 @@ onBeforeUnmount(() => {
             :url="background.url"
             :page="background.page || 1"
             @loaded="
-                emit('metadata', { id: background.id, pages: $event.pages })
+                emit('metadata', { id: background.id, pages: $event.pages });
+                emit('ready');
             "
             @error="fail"
         />
@@ -247,6 +263,7 @@ onBeforeUnmount(() => {
             :src="background.url"
             title="Presentation background"
             allowfullscreen
+            @load="emit('ready')"
             referrerpolicy="origin"
         ></iframe>
         <button

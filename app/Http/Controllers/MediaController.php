@@ -25,7 +25,7 @@ class MediaController extends Controller
 
     public function createGroup(Request $request): JsonResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'kind' => ['required', Rule::in(['video', 'file'])]]);
+        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'kind' => ['required', Rule::in(['video', 'image', 'slideshow', 'file'])]]);
 
         return response()->json(MediaGroup::create([...$data, 'user_id' => $request->user()->workspaceId()]), 201);
     }
@@ -61,8 +61,12 @@ class MediaController extends Controller
         if ($id === null) {
             return;
         }
-        $kind = in_array($assetKind, ['pdf', 'slides']) ? 'file' : 'video';
-        abort_unless(MediaGroup::whereKey($id)->where('user_id', $request->user()->workspaceId())->where('kind', $kind)->exists(), 422, 'Choose a group from this section.');
+        $kinds = match ($assetKind) {
+            'pdf', 'slides' => ['file'],
+            'image' => ['image', 'slideshow'],
+            default => [$assetKind],
+        };
+        abort_unless(MediaGroup::whereKey($id)->where('user_id', $request->user()->workspaceId())->whereIn('kind', $kinds)->exists(), 422, 'Choose a group for this media type.');
     }
 
     public function store(Request $request): JsonResponse
@@ -92,6 +96,74 @@ class MediaController extends Controller
         $asset = MediaAsset::create([...$data, 'source' => $source, 'metadata' => $metadata, 'user_id' => $request->user()->workspaceId()]);
 
         return response()->json($asset, 201);
+    }
+
+    public function saveSlideshow(Request $request, ?MediaAsset $mediaAsset = null): JsonResponse
+    {
+        if ($mediaAsset) {
+            $this->authorizeAsset($request, $mediaAsset);
+            abort_unless($mediaAsset->kind === 'slideshow', 422);
+        }
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:160'],
+            'group_id' => ['nullable', 'uuid'],
+            'images' => ['required', 'array', 'min:1', 'max:100'],
+            'images.*' => ['required', 'uuid', 'distinct'],
+            'interval' => ['required', 'numeric', 'between:2,300'],
+            'automatic' => ['required', 'boolean'],
+            'loop' => ['required', 'boolean'],
+            'transition' => ['required', Rule::in(['cut', 'fade'])],
+        ]);
+        $this->validateGroup($request, $data['group_id'] ?? null, 'slideshow');
+        $images = MediaAsset::where('user_id', $request->user()->workspaceId())->where('kind', 'image')->where('status', 'ready')->whereIn('id', $data['images'])->get()->keyBy('id');
+        abort_unless($images->count() === count($data['images']), 422, 'Choose available images from your workspace.');
+        $values = [
+            'title' => $data['title'], 'group_id' => $data['group_id'] ?? null,
+            'kind' => 'slideshow', 'source' => 'slideshow', 'status' => 'ready',
+            'user_id' => $request->user()->workspaceId(),
+            'metadata' => ['image_ids' => $data['images'], 'interval' => $data['interval'], 'automatic' => $data['automatic'], 'loop' => $data['loop'], 'transition' => $data['transition']],
+        ];
+        if ($mediaAsset) {
+            $mediaAsset->update($values);
+        } else {
+            $mediaAsset = MediaAsset::create($values);
+        }
+
+        return response()->json($mediaAsset, $mediaAsset->wasRecentlyCreated ? 201 : 200);
+    }
+
+    private function background(MediaAsset $asset): array
+    {
+        $metadata = $asset->metadata ?? [];
+        if ($asset->kind === 'slideshow') {
+            $ids = $metadata['image_ids'] ?? [];
+            $images = MediaAsset::where('user_id', $asset->user_id)->where('kind', 'image')->where('status', 'ready')->whereIn('id', $ids)->get()->keyBy('id');
+            abort_unless(count($ids) > 0 && $images->count() === count($ids), 422, 'Some slideshow images are unavailable. Edit the slideshow before sending it live.');
+            $metadata['slides'] = array_map(fn ($id) => $images[$id]->only('id', 'title', 'source', 'url'), $ids);
+        }
+
+        return ['id' => $asset->id, 'title' => $asset->title, 'kind' => $asset->kind, 'source' => $asset->source, 'url' => $asset->url, 'metadata' => $metadata];
+    }
+
+    public function prepare(Request $request): JsonResponse
+    {
+        $data = $request->validate(['asset_id' => ['required', 'uuid']]);
+        $asset = MediaAsset::findOrFail($data['asset_id']);
+        $this->authorizeAsset($request, $asset);
+        abort_unless($asset->status === 'ready', 422);
+        $background = $this->background($asset);
+        $state = DB::transaction(function () use ($background): StudioState {
+            $state = StudioState::forUser(lock: true);
+            if (($state->prepared_media ?? []) !== $background) {
+                $state->prepared_media = $background;
+                $state->revision++;
+                $state->save();
+            }
+
+            return $state;
+        });
+
+        return $this->changed($state);
     }
 
     public function prepareUpload(Request $request, R2MediaStorage $storage): JsonResponse
@@ -151,7 +223,13 @@ class MediaController extends Controller
     public function output(string $token, MediaAsset $mediaAsset, R2MediaStorage $storage): RedirectResponse
     {
         $state = StudioState::where('output_token', $token)->firstOrFail();
-        abort_unless(($state->background['id'] ?? null) === $mediaAsset->id && $mediaAsset->source === 'r2' && $mediaAsset->status === 'ready', 404);
+        $permitted = false;
+        foreach ([$state->background, $state->prepared_media] as $media) {
+            if (($media['id'] ?? null) === $mediaAsset->id || in_array($mediaAsset->id, array_column($media['metadata']['slides'] ?? [], 'id'), true)) {
+                $permitted = true;
+            }
+        }
+        abort_unless($permitted && $mediaAsset->source === 'r2' && $mediaAsset->status === 'ready', 404);
 
         return redirect()->away($storage->playback($mediaAsset))->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
     }
@@ -165,14 +243,15 @@ class MediaController extends Controller
         if ($asset->kind === 'pdf' && isset($asset->metadata['pages'])) {
             abort_if(($data['page'] ?? 1) > $asset->metadata['pages'], 422, 'Choose an available PDF page.');
         }
-        $state = DB::transaction(function () use ($asset, $data): StudioState {
+        $background = $this->background($asset);
+        $state = DB::transaction(function () use ($asset, $data, $background): StudioState {
             $state = StudioState::forUser(lock: true);
             if (array_key_exists('keep_graphics', $data)) {
                 $state->snapshot = $data['keep_graphics'] && $state->snapshot
                     ? [...$state->snapshot, 'transparent' => true]
                     : null;
             }
-            $state->background = ['id' => $asset->id, 'title' => $asset->title, 'kind' => $asset->kind, 'source' => $asset->source, 'url' => $asset->url, 'metadata' => $asset->metadata, 'playback_id' => (string) Str::uuid(), 'playing' => $data['playing'] ?? false, 'position' => $data['position'] ?? 0, 'anchor_at' => (int) round(microtime(true) * 1000), 'page' => $data['page'] ?? 1, 'loop' => $data['loop'] ?? false, 'muted' => $data['muted'] ?? false, 'volume' => $data['volume'] ?? 1, 'fit' => $data['fit'] ?? 'contain'];
+            $state->background = [...$background, 'playback_id' => (string) Str::uuid(), 'playing' => $data['playing'] ?? false, 'position' => $data['position'] ?? 0, 'anchor_at' => (int) round(microtime(true) * 1000), 'page' => $data['page'] ?? 1, 'loop' => $data['loop'] ?? ($asset->metadata['loop'] ?? false), 'muted' => $data['muted'] ?? false, 'volume' => $data['volume'] ?? 1, 'fit' => $data['fit'] ?? 'contain'];
             $state->revision++;
             $state->save();
 
@@ -193,7 +272,7 @@ class MediaController extends Controller
             abort_unless(($background['id'] ?? null) === $asset->id && ($background['playback_id'] ?? null) === $data['playback_id'], 409, 'The live media has changed. Refresh its controls.');
             $now = (int) round(microtime(true) * 1000);
             $position = $background['position'] + ($background['playing'] ? max(0, $now - $background['anchor_at']) / 1000 : 0);
-            $duration = $asset->metadata['duration'] ?? null;
+            $duration = $asset->kind === 'slideshow' ? count($background['metadata']['slides']) * $background['metadata']['interval'] : ($asset->metadata['duration'] ?? null);
             if ($duration > 0) {
                 $position = $background['loop'] ? fmod($position, $duration) : min($position, $duration);
                 if ($data['action'] === 'play' && ! $background['loop'] && $position >= $duration - 0.08) {
@@ -211,8 +290,11 @@ class MediaController extends Controller
                 $background['playing'] = $data['action'] === 'play';
             }
             if ($data['action'] === 'page') {
-                abort_unless(in_array($asset->kind, ['pdf', 'slides']), 422);
-                abort_if($data['page'] > ($asset->metadata['pages'] ?? 2000), 422);
+                abort_unless(in_array($asset->kind, ['pdf', 'slides', 'slideshow']), 422);
+                abort_if($data['page'] > ($asset->kind === 'slideshow' ? count($background['metadata']['slides']) : ($asset->metadata['pages'] ?? 2000)), 422);
+                if ($asset->kind === 'slideshow') {
+                    $background['position'] = ($data['page'] - 1) * $background['metadata']['interval'];
+                }
                 $background['page'] = $data['page'];
             }
             $state->background = $background;
@@ -232,6 +314,9 @@ class MediaController extends Controller
             if (isset($state->background['id'])) {
                 $this->authorizeAsset($request, MediaAsset::findOrFail($state->background['id']));
             }
+            if (($state->prepared_media['id'] ?? null) === ($state->background['id'] ?? null)) {
+                $state->prepared_media = null;
+            }
             $state->background = null;
             $state->revision++;
             $state->save();
@@ -246,6 +331,17 @@ class MediaController extends Controller
     {
         $this->authorizeAsset($request, $mediaAsset);
         abort_if(StudioState::where('background->id', $mediaAsset->id)->exists(), 409, 'Stop this background before removing it.');
+        foreach (MediaAsset::where('kind', 'slideshow')->get() as $slideshow) {
+            abort_if(in_array($mediaAsset->id, $slideshow->metadata['image_ids'] ?? [], true), 409, 'Remove this image from its slideshow before deleting it.');
+        }
+        foreach (StudioState::whereNotNull('background')->orWhereNotNull('prepared_media')->get() as $state) {
+            foreach ([$state->background, $state->prepared_media] as $media) {
+                abort_if(in_array($mediaAsset->id, array_column($media['metadata']['slides'] ?? [], 'id'), true), 409, 'This image is in a live or prepared slideshow. Select another item and stop that slideshow before deleting it.');
+            }
+            if (($state->prepared_media['id'] ?? null) === $mediaAsset->id) {
+                $state->update(['prepared_media' => null, 'revision' => $state->revision + 1]);
+            }
+        }
         if ($mediaAsset->source === 'r2') {
             Storage::disk('r2')->delete($mediaAsset->path);
         }

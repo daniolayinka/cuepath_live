@@ -37,9 +37,7 @@ import {
     Headphones,
     ChevronRight,
 } from "lucide-vue-next";
-import TypographyToolbar from "./TypographyToolbar.vue";
-import BackgroundTransparency from "./BackgroundTransparency.vue";
-import ScreenFormats from "./ScreenFormats.vue";
+import DisplayControls from "./DisplayControls.vue";
 import { api } from "../lib/api";
 import { createSpeechSession } from "../lib/speech-session";
 import { createParagraphBuffer } from "../lib/paragraph-buffer";
@@ -893,12 +891,7 @@ onBeforeUnmount(() => {
                         :class="{ active: section === 'library' }"
                         @click="section = 'library'"
                     >
-                        <Library :size="16" />Library</button
-                    ><button
-                        :class="{ active: section === 'design' }"
-                        @click="section = 'design'"
-                    >
-                        <Palette :size="16" />Design
+                        <Library :size="16" />Library
                     </button>
                     <button
                         :class="{ active: section === 'settings' }"
@@ -907,7 +900,12 @@ onBeforeUnmount(() => {
                         <Settings2 :size="16" />Audio setup
                     </button>
                 </nav>
-                <TypographyToolbar v-model="config" />
+                <DisplayControls
+                    v-model="config"
+                    :branding="props.branding"
+                    :logos="props.logos"
+                    :disabled="mutating || !selected"
+                />
                 <div ref="editorScroll" class="transcribe-editor-scroll">
                     <p
                         v-if="
@@ -1080,6 +1078,13 @@ onBeforeUnmount(() => {
                                 </option>
                             </select></label
                         >
+                        <p class="hint">
+                            For the MacBook or a room microphone, choose
+                            Microphone to reduce room noise. Use Direct mixer
+                            only for a clean feed from your mixer or interface.
+                            Keep the speaker close to the microphone and avoid
+                            playing other audio near it.
+                        </p>
                         <label
                             >Names and vocabulary hints<textarea
                                 v-model="speech.hints"
@@ -1141,68 +1146,6 @@ onBeforeUnmount(() => {
                             Cancel
                         </button>
                     </form>
-                    <div v-if="section === 'design'" class="transcribe-design">
-                        <ScreenFormats v-model="config.layout" />
-                        <BackgroundTransparency v-model="config.transparent" />
-                        <div class="editor-divider"></div>
-                        <div class="field-row">
-                            <label class="field-title">Make it yours</label>
-                            <button
-                                class="text-button"
-                                @click="
-                                    Object.assign(config, {
-                                        background:
-                                            props.branding?.background ||
-                                            '#172239',
-                                        foreground:
-                                            props.branding?.foreground ||
-                                            '#FFFFFF',
-                                        accent:
-                                            props.branding?.accent || '#B89A5A',
-                                        logo_id:
-                                            props.branding?.logo_id || null,
-                                    })
-                                "
-                            >
-                                Use defaults
-                            </button>
-                        </div>
-                        <div class="colour-fields">
-                            <label
-                                v-for="[field, title] in [
-                                    ['background', 'Background'],
-                                    ['foreground', 'Text'],
-                                    ['accent', 'Accent'],
-                                ]"
-                                :key="field"
-                                ><span>{{ title }}</span>
-                                <div class="colour-input">
-                                    <input
-                                        type="color"
-                                        v-model="config[field]"
-                                        :aria-label="`${title} colour`"
-                                    /><input
-                                        v-model="config[field]"
-                                        maxlength="7"
-                                        :aria-label="`${title} hex colour`"
-                                    />
-                                </div>
-                            </label>
-                        </div>
-
-                        <label
-                            >Logo<select v-model="config.logo_id">
-                                <option :value="null">No logo</option>
-                                <option
-                                    v-for="logo in props.logos"
-                                    :key="logo.id"
-                                    :value="logo.id"
-                                >
-                                    {{ logo.name }}
-                                </option>
-                            </select></label
-                        >
-                    </div>
                     <p v-if="remoteCapture" class="notice" role="status">
                         {{ selected.capture.name }} is transcribing into this
                         group. Saved paragraphs update automatically. Choose
@@ -1462,23 +1405,30 @@ onBeforeUnmount(() => {
                         >
                             <span class="status-dot pulse"></span>
                             <p>{{ speech.interim }}</p>
-                            <small>Recognising…</small>
+                            <small>Provisional · may change · not saved</small>
                         </div>
                     </div>
                 </div>
                 <footer class="content-footer">
                     <button
-                        v-if="section === 'design'"
+                        v-if="
+                            selected &&
+                            JSON.stringify(config) !==
+                                JSON.stringify({
+                                    ...defaultDesign(),
+                                    ...(selected.config || {}),
+                                })
+                        "
                         class="secondary small"
                         :disabled="!selected || mutating"
                         @click="saveDesign"
                     >
-                        <Save :size="15" />Save design
+                        <Save :size="15" />Save appearance
                     </button>
                     <span v-if="toast" class="inline-status" role="status"
                         ><Check :size="13" />{{ toast }}</span
                     >
-                    <span v-else-if="section !== 'design'"
+                    <span v-else
                         ><ShieldCheck :size="14" /> Local recognition ·
                         {{ speech.language }}</span
                     ><button

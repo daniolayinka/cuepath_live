@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -31,6 +32,80 @@ class StudioWorkflowTest extends TestCase
     private function graphic(): array
     {
         return GraphicItem::factory()->make()->only('kind', 'title', 'config', 'sections');
+    }
+
+    public function test_group_content_and_bookmarks_are_independent_of_appearance_and_output(): void
+    {
+        $state = $this->owner();
+        $owner = auth()->user();
+        foreach (['excerpt', 'lower_third'] as $kind) {
+            $body = [...$this->graphic(), 'kind' => $kind, 'title' => 'Original group'];
+            $body['config']['layout'] = $kind === 'excerpt' ? 'full' : 'lower';
+            $body[$kind === 'excerpt' ? 'excerpts' : 'people'] = [];
+            $item = $this->postJson('/studio/items', $body)->assertCreated()->json();
+            $before = $state->fresh()->only(['snapshot', 'revision']);
+            $body['title'] = 'Edited group';
+            $body['config']['font_size'] = 70;
+            $body[$kind === 'excerpt' ? 'excerpts' : 'people'] = [$kind === 'excerpt' ? ['id' => (string) Str::uuid(), 'body' => 'Saved words', 'reference' => 'Reference'] : ['id' => (string) Str::uuid(), 'name' => 'Speaker', 'subtitle' => 'Title']];
+            $this->patchJson('/studio/items/'.$item['id'].'/group-content', $body)->assertOk()->assertJsonPath('title', 'Edited group')->assertJsonPath('config.font_size', $item['config']['font_size']);
+            $this->putJson('/studio/items/'.$item['id'].'/bookmark', ['bookmarked' => true])->assertOk();
+            $this->assertEquals($before, $state->fresh()->only(['snapshot', 'revision']));
+            $this->actingAs(User::factory()->create());
+            $this->patchJson('/studio/items/'.$item['id'].'/group-content', $body)->assertNotFound();
+            $this->putJson('/studio/items/'.$item['id'].'/bookmark', ['bookmarked' => true])->assertNotFound();
+            $this->actingAs($owner);
+        }
+    }
+
+    public function test_appearance_saves_preserve_song_text_and_live_output(): void
+    {
+        $state = $this->owner();
+        $body = [...$this->graphic(), 'kind' => 'song', 'title' => 'Original song', 'lyrics' => 'Original words'];
+        $body['config']['layout'] = 'full';
+        $song = $this->postJson('/studio/items', $body)->assertCreated()->json();
+        $before = $state->fresh()->only(['snapshot', 'revision']);
+        $body['title'] = 'Stale title';
+        $body['lyrics'] = 'Stale lyrics';
+        $body['config']['font_size'] = 70;
+        $this->patchJson('/studio/items/'.$song['id'].'/appearance', $body)->assertOk()
+            ->assertJsonPath('title', 'Original song')->assertJsonPath('lyrics', 'Original words')->assertJsonPath('config.font_size', 70);
+        $this->assertEquals($before, $state->fresh()->only(['snapshot', 'revision']));
+        $body['config']['font_size'] = 900;
+        $this->patchJson('/studio/items/'.$song['id'].'/appearance', $body)->assertUnprocessable();
+        $this->actingAs(User::factory()->create());
+        $body['config']['font_size'] = 70;
+        $this->patchJson('/studio/items/'.$song['id'].'/appearance', $body)->assertNotFound();
+    }
+
+    public function test_text_only_song_edits_preserve_design_and_live_output(): void
+    {
+        $state = $this->owner();
+        $body = [...$this->graphic(), 'kind' => 'song', 'title' => 'Original song', 'artist' => 'Choir', 'lyrics' => 'Original verse'];
+        $body['config']['layout'] = 'full';
+        $song = $this->postJson('/studio/items', $body)->assertCreated()->json();
+        $before = $state->fresh()->only(['snapshot', 'revision', 'background', 'ticker']);
+        $this->patchJson('/studio/items/'.$song['id'].'/content', ['title' => 'Revised song', 'artist' => 'New choir', 'lyrics' => "First line\r\nSecond line\r\n\r\nNew slide"])
+            ->assertOk()->assertJsonPath('title', 'Revised song')->assertJsonPath('artist', 'New choir')
+            ->assertJsonPath('config', fn ($config) => collect($config)->sortKeys()->all() === collect($song['config'])->sortKeys()->all())->assertJsonCount(2, 'sections')
+            ->assertJsonPath('sections.0.text', "First line\nSecond line")->assertJsonPath('sections.1.text', 'New slide');
+        $this->assertEquals($before, $state->fresh()->only(['snapshot', 'revision', 'background', 'ticker']));
+        Event::assertNotDispatched(LiveStateChanged::class);
+        $this->patchJson('/studio/items/'.$song['id'].'/content', ['title' => 'Changed', 'lyrics' => 'Words', 'config' => $song['config']])->assertUnprocessable();
+        $this->patchJson('/studio/items/'.$song['id'].'/content', ['title' => 'Changed', 'lyrics' => str_repeat("Words\n\n", 101)])->assertUnprocessable();
+        $this->assertDatabaseHas('graphic_items', ['id' => $song['id'], 'title' => 'Revised song']);
+    }
+
+    public function test_text_only_song_editing_requires_the_workspace_and_song_type(): void
+    {
+        $this->owner();
+        $body = [...$this->graphic(), 'kind' => 'song', 'lyrics' => 'Words'];
+        $body['config']['layout'] = 'full';
+        $song = $this->postJson('/studio/items', $body)->assertCreated()->json('id');
+        $other = GraphicItem::factory()->create();
+        $body = ['title' => 'Changed', 'artist' => '', 'lyrics' => 'New words'];
+        $this->patchJson('/studio/items/'.$other->id.'/content', $body)->assertNotFound();
+        $this->actingAs(User::factory()->create());
+        $this->patchJson('/studio/items/'.$song.'/content', $body)->assertNotFound();
     }
 
     public function test_seeding_keeps_first_owner_registration_available(): void

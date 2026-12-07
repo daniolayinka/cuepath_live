@@ -82,6 +82,26 @@ class BibleWorkflowTest extends TestCase
         $this->getJson('/studio/bible/books?translation=OTHER')->assertUnprocessable();
     }
 
+    public function test_chapters_are_served_from_cache_for_fourteen_days_then_refetched(): void
+    {
+        $this->owner();
+        $this->fakeSource();
+        $url = '/studio/bible/chapter?translation=NIV&book=JHN&chapter=JHN.3';
+
+        $this->getJson($url)->assertOk()->assertJsonCount(8, 'verses');
+        Http::assertSentCount(2);
+
+        $this->travel(13)->days();
+        $this->getJson($url)->assertOk()->assertJsonPath('fums_token', 'fixture-view-token');
+        $this->postJson('/studio/bible/preview', $this->selection())->assertOk();
+        Http::assertSentCount(2);
+
+        $this->travel(1)->days();
+        $this->travel(1)->seconds();
+        $this->getJson($url)->assertOk()->assertJsonCount(8, 'verses');
+        Http::assertSentCount(4);
+    }
+
     public function test_chapter_text_is_read_only_and_preview_does_not_modify_live_or_create_items(): void
     {
         $state = $this->owner();

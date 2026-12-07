@@ -1,0 +1,151 @@
+<script setup>
+import { ref, watch, computed, onBeforeUnmount } from "vue";
+import MediaLayer from "./MediaLayer.vue";
+import { mediaKey } from "../lib/media";
+const props = defineProps({
+    background: Object,
+    prepared: Object,
+    quiet: Boolean,
+    clockOffset: Number,
+});
+const emit = defineEmits(["metadata"]);
+const players = new Map();
+let timeout;
+const failure = ref("");
+const layers = ref([]),
+    active = ref("");
+const desired = computed(() => mediaKey(props.background));
+function reconcile() {
+    if (!props.background) {
+        active.value = "";
+        failure.value = "";
+    }
+    const incoming = [
+        props.background,
+        ...(mediaKey(props.prepared) !== desired.value ? [props.prepared] : []),
+    ].filter(Boolean);
+    const keep = new Set([active.value, ...incoming.map(mediaKey)]);
+    layers.value = layers.value.filter((layer) => keep.has(layer.key));
+    for (const background of incoming) {
+        const key = mediaKey(background);
+        let layer = layers.value.find((layer) => layer.key === key);
+        if (!layer) {
+            layer = { key, background, ready: false, error: "" };
+            layers.value.push(layer);
+        }
+        layer.background = background;
+        if (key === desired.value) {
+            if (layer.ready) active.value = key;
+            failure.value = layer.error;
+        }
+    }
+    layers.value = layers.value.filter(
+        (layer) =>
+            layer.key === active.value ||
+            incoming.some((bg) => mediaKey(bg) === layer.key),
+    );
+}
+function loaded(layer) {
+    layer.ready = true;
+    layer.error = "";
+    if (layer.key === desired.value) {
+        active.value = layer.key;
+        failure.value = "";
+        reconcile();
+    }
+}
+watch([() => props.background, () => props.prepared], reconcile, {
+    immediate: true,
+    deep: true,
+});
+function failed(layer, message) {
+    layer.error = message;
+    if (layer.key === desired.value) failure.value = message;
+}
+function retry() {
+    const layer = layers.value.find((layer) => layer.key === desired.value);
+    if (layer) layer.error = "";
+    failure.value = "";
+    players.get(desired.value)?.retry();
+}
+watch(
+    [desired, active],
+    () => {
+        clearTimeout(timeout);
+        if (desired.value && active.value !== desired.value)
+            timeout = setTimeout(() => {
+                failure.value ||=
+                    "Media is taking longer than expected. Your current content stays visible.";
+            }, 15000);
+    },
+    { immediate: true },
+);
+onBeforeUnmount(() => clearTimeout(timeout));
+</script>
+<template>
+    <div class="media-backdrop">
+        <div
+            v-for="layer in layers"
+            :key="layer.key"
+            class="media-buffer"
+            :class="{ prepared: layer.key !== active }"
+            :aria-hidden="layer.key !== active"
+        >
+            <MediaLayer
+                :ref="
+                    (el) =>
+                        el
+                            ? players.set(layer.key, el)
+                            : players.delete(layer.key)
+                "
+                @error="failed(layer, $event)"
+                :background="
+                    layer.key === desired
+                        ? layer.background
+                        : { ...layer.background, playing: false, muted: true }
+                "
+                :quiet="quiet || layer.key !== active"
+                :clock-offset="clockOffset"
+                @ready="loaded(layer)"
+                @metadata="emit('metadata', $event)"
+            />
+        </div>
+        <div
+            v-if="background && active !== desired"
+            class="media-preparing"
+            role="status"
+        >
+            {{ failure || "Loading next media…" }}
+            <button v-if="failure" @click="retry">Retry media</button>
+        </div>
+    </div>
+</template>
+<style scoped>
+.media-backdrop {
+    position: absolute;
+    inset: 0;
+}
+.media-buffer {
+    position: absolute;
+    inset: 0;
+}
+.media-buffer.prepared {
+    visibility: hidden;
+    pointer-events: none;
+}
+.media-preparing {
+    position: absolute;
+    bottom: 15px;
+    left: 15px;
+    padding: 10px 14px;
+    background: #172239e8;
+    color: white;
+    font-size: 18px;
+    border-radius: 5px;
+}
+.media-preparing button {
+    color: white;
+    text-decoration: underline;
+    margin-left: 12px;
+}
+</style>

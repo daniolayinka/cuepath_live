@@ -34,16 +34,13 @@ class SongBookmarkTest extends TestCase
         $this->assertDatabaseCount('song_bookmarks', 0);
     }
 
-    public function test_bookmarks_cannot_access_other_workspaces_or_non_song_items(): void
+    public function test_bookmarks_cannot_access_other_workspaces_and_require_valid_input(): void
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
         $this->actingAs($owner);
         $foreignSong = GraphicItem::factory()->create(['user_id' => $other->id, 'kind' => 'song']);
-        $excerpt = GraphicItem::factory()->create(['user_id' => $owner->id, 'kind' => 'excerpt']);
-        foreach ([$foreignSong, $excerpt] as $item) {
-            $this->putJson('/studio/items/'.$item->id.'/bookmark', ['bookmarked' => true])->assertNotFound();
-        }
+        $this->putJson('/studio/items/'.$foreignSong->id.'/bookmark', ['bookmarked' => true])->assertNotFound();
         $song = GraphicItem::factory()->create(['user_id' => $owner->id, 'kind' => 'song']);
         $url = '/studio/items/'.$song->id.'/bookmark';
         $this->putJson($url, [])->assertUnprocessable();

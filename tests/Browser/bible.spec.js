@@ -84,7 +84,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         }
         await route.fulfill({ json: data });
     });
-    await page.route("**/output/*/state", async (route) => {
+    await page.route("**/output/*/state*", async (route) => {
         if (published) await route.fulfill({ json: published });
         else await route.continue();
     });
@@ -209,12 +209,8 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
     expect(sent.verses).toEqual([1, 2, 3, 5]);
     expect(sent).not.toHaveProperty("body");
     expect(sent.config).not.toHaveProperty("body");
-    await page.getByRole("button", { name: "Design", exact: true }).click();
-    const formats = page.getByRole("group", {
-        name: "Screen format",
-        exact: true,
-    });
-    await expect(formats.getByRole("button")).toHaveText([
+    const formats = page.getByLabel("Screen format", { exact: true });
+    await expect(formats.locator("option")).toHaveText([
         "Fullscreen",
         "Left half",
         "Right half",
@@ -225,7 +221,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         ["Right half", "right"],
         ["Fullscreen", "full"],
     ]) {
-        await formats.getByRole("button", { name: label, exact: true }).click();
+        await formats.selectOption(layout);
         await expect(
             page.locator(".monitor:not(.live-monitor) .graphic").last(),
         ).toHaveClass(new RegExp(`layout-${layout}`));
@@ -238,14 +234,10 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         fullPage: true,
     });
 
-    await page
-        .getByRole("group", { name: "Screen format", exact: true })
-        .getByRole("button", { name: "Lower quarter", exact: true })
-        .click();
+    await formats.selectOption("quarter");
     await expect(
         page.locator(".monitor:not(.live-monitor) .graphic").last(),
     ).toHaveClass(/layout-quarter/);
-    await page.getByRole("button", { name: "Verses", exact: true }).click();
     await page
         .getByRole("button", { name: "2 · John 3:2 · NIV", exact: true })
         .click();

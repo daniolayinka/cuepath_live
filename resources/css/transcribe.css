@@ -1489,3 +1489,26 @@ label + label {
 .content-footer > .inline-status {
     color: #6c7e59;
 }
+
+/* Align the transcript collection with the other presentation libraries. */
+@media (min-width: 961px) {
+    .workspace-body {
+        grid-template-columns: clamp(200px, 16vw, 230px) minmax(0, 1fr);
+        gap: 14px;
+    }
+    .content-heading {
+        padding: 14px 16px;
+    }
+    .content-heading .eyebrow {
+        display: none;
+    }
+    .transcribe-editor-tabs {
+        padding: 8px 14px;
+    }
+}
+
+@media (min-width: 1101px) {
+    .workspace-body {
+        grid-template-columns: var(--library-column) minmax(0, 1fr);
+    }
+}

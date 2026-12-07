@@ -8,6 +8,7 @@ use App\Http\Controllers\ProjectorController;
 use App\Http\Controllers\SongImportController;
 use App\Http\Controllers\StudioController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\TickerController;
 use App\Http\Controllers\TranscriptController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +31,17 @@ Route::middleware('auth')->group(function () {
     Route::patch('/studio/team/members/{member}', [TeamController::class, 'member']);
     Route::put('/studio/items/{item}/bookmark', [StudioController::class, 'bookmark']);
     Route::get('/studio/library', [StudioController::class, 'library']);
+    Route::prefix('studio/ticker')->group(function () {
+        Route::get('/groups', [TickerController::class, 'index']);
+        Route::post('/groups', [TickerController::class, 'store']);
+        Route::patch('/groups/{tickerGroup}/content', [TickerController::class, 'updateContent']);
+        Route::patch('/groups/{tickerGroup}/appearance', [TickerController::class, 'updateAppearance']);
+        Route::put('/groups/{tickerGroup}', [TickerController::class, 'update']);
+        Route::delete('/groups/{tickerGroup}', [TickerController::class, 'destroy']);
+        Route::post('/live', [TickerController::class, 'publish']);
+        Route::patch('/live', [TickerController::class, 'control']);
+        Route::delete('/live', [TickerController::class, 'stop']);
+    });
     Route::prefix('studio/media')->group(function () {
         Route::get('/', [MediaController::class, 'index']);
         Route::post('/groups', [MediaController::class, 'createGroup']);
@@ -37,6 +49,9 @@ Route::middleware('auth')->group(function () {
         Route::delete('/groups/{mediaGroup}', [MediaController::class, 'deleteGroup']);
         Route::patch('/assets/{mediaAsset}/group', [MediaController::class, 'move']);
         Route::post('/assets', [MediaController::class, 'store']);
+        Route::post('/slideshows', [MediaController::class, 'saveSlideshow']);
+        Route::put('/slideshows/{mediaAsset}', [MediaController::class, 'saveSlideshow']);
+        Route::post('/prepare', [MediaController::class, 'prepare']);
         Route::post('/uploads', [MediaController::class, 'prepareUpload'])->middleware('throttle:30,1');
         Route::post('/assets/{mediaAsset}/resume', [MediaController::class, 'resumeUpload'])->middleware('throttle:30,1');
         Route::post('/assets/{mediaAsset}/complete', [MediaController::class, 'completeUpload']);
@@ -71,6 +86,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::post('/studio/items', [StudioController::class, 'store']);
     Route::put('/studio/items/{item}', [StudioController::class, 'update']);
+    Route::patch('/studio/items/{item}/group-content', [StudioController::class, 'updateGroupContent']);
+    Route::patch('/studio/items/{item}/appearance', [StudioController::class, 'updateAppearance']);
+    Route::patch('/studio/items/{item}/content', [StudioController::class, 'updateSongContent']);
     Route::delete('/studio/items/{item}', [StudioController::class, 'destroy']);
     Route::post('/studio/logos', [StudioController::class, 'upload']);
     Route::post('/studio/live', [StudioController::class, 'publish']);

@@ -165,7 +165,7 @@ export function createSpeechSession(
             began = Date.now();
         };
         instance.onresult = (event) => {
-            if (token !== generation) return;
+            if (token !== generation || recognition !== instance) return;
             let interim = "";
             for (let i = 0; i < event.results.length; i++) {
                 const result = event.results[i];
@@ -190,6 +190,7 @@ export function createSpeechSession(
             if (state.interim) onActivity();
         };
         instance.onerror = (event) => {
+            if (token !== generation || recognition !== instance) return;
             if (
                 token === generation &&
                 event.error === "phrases-not-supported" &&
@@ -228,7 +229,7 @@ export function createSpeechSession(
             recognition = null;
         };
         instance.onend = () => {
-            if (token !== generation) return;
+            if (token !== generation || recognition !== instance) return;
             recognition = null;
             state.interim = "";
             if (wanted) {

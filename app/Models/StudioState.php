@@ -16,7 +16,7 @@ class StudioState extends Model
 
     protected function casts(): array
     {
-        return ['snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+        return ['ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
     }
 
     public static function forUser(?User $user = null, bool $lock = false): self
@@ -40,13 +40,28 @@ class StudioState extends Model
 
     public function livePayload(): array
     {
-        $payload = $this->only('snapshot', 'revision', 'fade_ms', 'reduced_motion');
-        $payload['background'] = $this->background;
-        if (($payload['background']['source'] ?? null) === 'r2') {
-            $payload['background']['url'] = route('output.media', ['token' => $this->output_token, 'mediaAsset' => $payload['background']['id']]);
-        }
+        $payload = $this->only('snapshot', 'ticker', 'revision', 'fade_ms', 'reduced_motion');
+        $payload['background'] = $this->mediaPayload($this->background);
+        $payload['prepared_media'] = $this->mediaPayload($this->prepared_media);
 
         return $payload;
+    }
+
+    private function mediaPayload(?array $media): ?array
+    {
+        if (! $media) {
+            return null;
+        }
+        if (($media['source'] ?? null) === 'r2') {
+            $media['url'] = route('output.media', ['token' => $this->output_token, 'mediaAsset' => $media['id']]);
+        }
+        foreach ($media['metadata']['slides'] ?? [] as $index => $slide) {
+            if ($slide['source'] === 'r2') {
+                $media['metadata']['slides'][$index]['url'] = route('output.media', ['token' => $this->output_token, 'mediaAsset' => $slide['id']]);
+            }
+        }
+
+        return $media;
     }
 
     public static function defaultBranding(): array

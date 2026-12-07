@@ -6,6 +6,7 @@ import { songLyrics, songSlides } from "../lib/graphics";
 
 const props = defineProps({
     item: Object,
+    presentationOnly: Boolean,
     selected: Number,
     busy: Boolean,
     saveLyrics: Function,
@@ -14,13 +15,18 @@ const props = defineProps({
 });
 const emit = defineEmits(["select", "dirty", "send", "reorder", "editing"]);
 const dragged = ref(null);
+const reordering = ref(false);
 const lyricsInput = ref(null);
 function drop(to) {
     if (dragged.value !== null && to > 0 && !props.busy && !dirty.value)
         emit("reorder", dragged.value, to);
     dragged.value = null;
 }
-const editing = ref(props.memory.editing ?? !songLyrics(props.item).trim());
+const editing = ref(
+    props.presentationOnly
+        ? false
+        : (props.memory.editing ?? !songLyrics(props.item).trim()),
+);
 const lyrics = ref(props.memory.lyrics ?? songLyrics(props.item));
 const artist = ref(props.memory.artist ?? props.item.artist ?? "");
 const baseline = ref(
@@ -71,7 +77,7 @@ async function save() {
     if (saved) finishEditing();
     return saved;
 }
-defineExpose({ save, cancel, editing, finishEditing });
+defineExpose({ save, cancel, editing, finishEditing, open });
 </script>
 
 <template>
@@ -81,12 +87,12 @@ defineExpose({ save, cancel, editing, finishEditing });
                 Slides <span class="people-count">{{ slides.length }}</span>
             </h3>
             <button
-                v-if="!editing"
                 class="text-button"
+                :aria-pressed="reordering"
                 :disabled="busy"
-                @click="open"
+                @click="reordering = !reordering"
             >
-                <Pencil :size="14" /> Edit lyrics
+                {{ reordering ? "Done reordering" : "Reorder slides" }}
             </button>
         </div>
         <p v-if="!editing" class="field-help">
@@ -102,7 +108,7 @@ defineExpose({ save, cancel, editing, finishEditing });
                 @drop.prevent="drop(index)"
             >
                 <OrderHandle
-                    v-if="index > 0"
+                    v-if="index > 0 && reordering"
                     :index="index - 1"
                     :count="slides.length - 1"
                     :label="`lyrics ${index}`"

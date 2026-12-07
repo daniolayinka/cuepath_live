@@ -14,7 +14,9 @@ document.documentElement.classList.add("obs-document");
     <main class="obs-output">
         <GraphicStage
             :snapshot="state?.snapshot"
+            :ticker="state?.ticker"
             :background="state?.background"
+            :prepared="state?.prepared_media"
             :quiet="false"
             :clock-offset="clockOffset"
             :revision="state?.revision"

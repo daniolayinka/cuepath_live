@@ -25,7 +25,7 @@ class BibleApi
         }
         $cacheKey = 'bible:'.hash('sha256', $key).':'.hash('sha256', $path.json_encode($query));
 
-        return Cache::remember($cacheKey, now()->addHours(12), function () use ($base, $key, $path, $query) {
+        return Cache::remember($cacheKey, now()->addDays(14), function () use ($base, $key, $path, $query) {
             try {
                 $response = Http::withHeaders(['api-key' => $key])->acceptJson()->connectTimeout(4)->timeout(15)->withoutRedirecting()->get($base.'/v1/'.$path, $query);
             } catch (ConnectionException) {

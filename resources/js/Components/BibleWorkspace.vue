@@ -1,10 +1,15 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
-import { BookOpen, RefreshCw, Send, CornerDownLeft } from "lucide-vue-next";
+import {
+    Bookmark,
+    Clock,
+    BookOpen,
+    RefreshCw,
+    Send,
+    CornerDownLeft,
+} from "lucide-vue-next";
 import SearchPicker from "./SearchPicker.vue";
-import TypographyToolbar from "./TypographyToolbar.vue";
-import BackgroundTransparency from "./BackgroundTransparency.vue";
-import ScreenFormats from "./ScreenFormats.vue";
+import DisplayControls from "./DisplayControls.vue";
 import { api } from "../lib/api";
 import { bibleSlides } from "../lib/bibleSlides";
 import { trackBibleView } from "../lib/bibleTracking";
@@ -17,6 +22,59 @@ const props = defineProps({
     liveSnapshot: Object,
 });
 const emit = defineEmits(["preview", "ready", "send"]);
+props.memory.bookmarks ||= [];
+props.memory.recent ||= [];
+const libraryView = computed({
+    get: () => props.memory.libraryView || "browse",
+    set: (value) => (props.memory.libraryView = value),
+});
+const referenceKey = (entry) =>
+    JSON.stringify([
+        entry.translation,
+        entry.book,
+        entry.chapter,
+        entry.selected,
+    ]);
+const currentReference = computed(() =>
+    canUsePassage.value && selected.value.length
+        ? {
+              translation: translation.value,
+              book: book.value,
+              chapter: chapter.value,
+              selected: [...selected.value].sort((a, b) => a - b),
+              anchor: anchor.value,
+              slideIndex: 0,
+              label: `${passage.value.reference}:${[...selected.value].sort((a, b) => a - b).join(", ")} · ${translation.value}`,
+          }
+        : null,
+);
+const bookmarked = computed(
+    () =>
+        currentReference.value &&
+        props.memory.bookmarks.some(
+            (entry) =>
+                referenceKey(entry) === referenceKey(currentReference.value),
+        ),
+);
+function toggleReference(entry = currentReference.value) {
+    if (!entry) return;
+    const key = referenceKey(entry);
+    props.memory.bookmarks = props.memory.bookmarks.some(
+        (saved) => referenceKey(saved) === key,
+    )
+        ? props.memory.bookmarks.filter((saved) => referenceKey(saved) !== key)
+        : [JSON.parse(JSON.stringify(entry)), ...props.memory.bookmarks];
+}
+async function openReference(entry) {
+    if (props.busy || loading.value) return;
+    if (!versions.value.some((version) => version.code === entry.translation)) {
+        error.value =
+            "This translation is not available. Open Browse to choose an available translation.";
+        return;
+    }
+    translation.value = entry.translation;
+    await loadBooks(entry);
+}
 const versePanel = ref(null),
     verseInput = ref(props.memory.verseInput || "");
 const versions = ref([]),
@@ -243,6 +301,19 @@ async function loadChapter(restore = null) {
         if (generation === navigationGeneration) loading.value = false;
     }
 }
+watch(
+    currentReference,
+    (entry) => {
+        if (!entry) return;
+        props.memory.recent = [
+            JSON.parse(JSON.stringify(entry)),
+            ...props.memory.recent.filter(
+                (saved) => referenceKey(saved) !== referenceKey(entry),
+            ),
+        ].slice(0, 50);
+    },
+    { deep: true },
+);
 function selectVerse(number, event) {
     if (props.busy || !canUsePassage.value) return;
     if (event.shiftKey && anchor.value !== null) {
@@ -421,7 +492,90 @@ onUnmounted(() => {
                 </div>
                 <BookOpen :size="20" />
             </div>
-            <fieldset :disabled="busy" class="bible-fields">
+            <nav class="song-library-filters" aria-label="Bible library filter">
+                <button
+                    :aria-pressed="libraryView === 'browse'"
+                    @click="libraryView = 'browse'"
+                >
+                    Browse
+                </button>
+                <button
+                    :aria-pressed="libraryView === 'bookmarked'"
+                    @click="libraryView = 'bookmarked'"
+                >
+                    <Bookmark :size="13" />Bookmarked
+                </button>
+                <button
+                    :aria-pressed="libraryView === 'recent'"
+                    @click="libraryView = 'recent'"
+                >
+                    <Clock :size="13" />Recent
+                </button>
+            </nav>
+            <button
+                class="text-button bible-bookmark-current"
+                :disabled="!currentReference || busy"
+                :aria-pressed="!!bookmarked"
+                @click="toggleReference()"
+            >
+                <Bookmark
+                    :size="14"
+                    :fill="bookmarked ? 'currentColor' : 'none'"
+                />{{
+                    bookmarked ? "Bookmarked selection" : "Bookmark selection"
+                }}
+            </button>
+            <div
+                v-if="libraryView !== 'browse'"
+                class="library-items bible-reference-list"
+            >
+                <div
+                    v-for="entry in libraryView === 'bookmarked'
+                        ? memory.bookmarks
+                        : memory.recent"
+                    :key="referenceKey(entry)"
+                    class="library-row"
+                >
+                    <button
+                        class="library-item"
+                        :disabled="busy || loading"
+                        @click="openReference(entry)"
+                    >
+                        <span class="item-description"
+                            ><strong>{{ entry.label }}</strong></span
+                        >
+                    </button>
+                    <button
+                        v-if="libraryView === 'bookmarked'"
+                        class="icon-button"
+                        :aria-label="`Remove bookmark ${entry.label}`"
+                        @click="toggleReference(entry)"
+                    >
+                        <Bookmark :size="15" fill="currentColor" />
+                    </button>
+                </div>
+                <p
+                    v-if="
+                        !(
+                            libraryView === 'bookmarked'
+                                ? memory.bookmarks
+                                : memory.recent
+                        ).length
+                    "
+                    class="field-help"
+                >
+                    {{
+                        libraryView === "bookmarked"
+                            ? "Bookmark a verse selection in Browse to find it here."
+                            : "Passages you select will appear here."
+                    }}
+                </p>
+            </div>
+            <fieldset
+                v-show="libraryView === 'browse'"
+                :disabled="busy"
+                class="bible-fields"
+            >
                 <label
                     >Translation<select
                         v-model="translation"
@@ -524,25 +678,12 @@ onUnmounted(() => {
                     />Loading…</span
                 >
             </div>
-            <nav
-                class="editor-tabs editor-fixed-tabs"
-                aria-label="Bible settings"
-            >
-                <button
-                    :disabled="busy"
-                    :class="{ active: tab === 'verses' }"
-                    @click="tab = 'verses'"
-                >
-                    Verses</button
-                ><button
-                    :disabled="busy"
-                    :class="{ active: tab === 'design' }"
-                    @click="tab = 'design'"
-                >
-                    Design
-                </button>
-            </nav>
-            <TypographyToolbar v-model="config" />
+            <DisplayControls
+                v-model="config"
+                :branding="branding"
+                :logos="logos"
+                :disabled="busy"
+            />
             <fieldset
                 ref="versePanel"
                 :disabled="busy"
@@ -576,7 +717,7 @@ onUnmounted(() => {
                         loadedLocation?.translation
                     }}) until the selected chapter is ready.
                 </p>
-                <template v-if="tab === 'verses'">
+                <template v-if="true">
                     <p class="field-help">
                         Click a verse to preview. Shift-click for a range;
                         Ctrl/Cmd-click to add or remove verses. Then send to
@@ -646,51 +787,6 @@ onUnmounted(() => {
                     </p>
                     <p v-if="passage?.copyright" class="bible-attribution">
                         {{ passage.copyright }}
-                    </p>
-                </template>
-                <template v-else>
-                    <ScreenFormats v-model="config.layout" />
-                    <BackgroundTransparency v-model="config.transparent" />
-                    <div class="colour-fields">
-                        <label
-                            v-for="[field, title] in [
-                                ['background', 'Background'],
-                                ['foreground', 'Text'],
-                                ['accent', 'Accent'],
-                            ]"
-                            :key="field"
-                            ><span>{{ title }}</span>
-                            <div class="colour-input">
-                                <input
-                                    type="color"
-                                    v-model="config[field]"
-                                    :aria-label="`${title} colour`"
-                                /><input
-                                    v-model="config[field]"
-                                    maxlength="7"
-                                    :aria-label="`${title} hex colour`"
-                                /></div
-                        ></label>
-                    </div>
-
-                    <label
-                        >Logo<select
-                            v-model="config.logo_id"
-                            aria-label="Bible logo"
-                        >
-                            <option :value="null">No logo</option>
-                            <option
-                                v-for="logo in logos"
-                                :key="logo.id"
-                                :value="logo.id"
-                            >
-                                {{ logo.name }}
-                            </option>
-                        </select></label
-                    >
-                    <p class="field-help">
-                        These settings apply to the selected passage. Scripture
-                        wording cannot be edited.
                     </p>
                 </template>
             </fieldset>

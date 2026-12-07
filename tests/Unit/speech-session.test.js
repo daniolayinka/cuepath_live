@@ -109,6 +109,52 @@ test("stop during microphone permission discards a late stream and never begins 
     assert.equal(h.state.status, "idle");
     h.engine.dispose();
 });
+test("interim revisions and short pauses never replace confirmed words", async () => {
+    const h = harness();
+    await h.engine.start("group");
+    const recognition = h.instances[0];
+    const first = result("Keep these confirmed words.");
+    const provisional = result("The wrong draft");
+    provisional.isFinal = false;
+    recognition.onresult({ results: [first, provisional] });
+    provisional[0].transcript = "The revised draft";
+    recognition.onresult({ resultIndex: 1, results: [first, provisional] });
+    recognition.onresult({ resultIndex: 1, results: [first] });
+    assert.equal(h.state.interim, "");
+    assert.deepEqual(
+        h.entries.map((e) => e.body),
+        [first[0].transcript],
+    );
+    recognition.onresult({
+        resultIndex: 1,
+        results: [first, result("Append the next confirmed phrase.")],
+    });
+    assert.deepEqual(
+        h.entries.map((e) => e.body),
+        ["Keep these confirmed words.", "Append the next confirmed phrase."],
+    );
+    h.engine.dispose();
+});
+
+test("late callbacks from an ended recognizer cannot alter the restarted session", async () => {
+    const h = harness();
+    await h.engine.start("group");
+    const previous = h.instances[0];
+    previous.onresult({ results: [result("Before the pause.")] });
+    previous.onend();
+    await new Promise((resolve) => setTimeout(resolve, 550));
+    h.instances[1].onresult({ results: [result("After the pause.")] });
+    previous.onresult({ results: [result("Late stale words.")] });
+    previous.onerror({ error: "audio-capture" });
+    previous.onend();
+    assert.equal(h.state.status, "listening");
+    assert.deepEqual(
+        h.entries.map((e) => e.body),
+        ["Before the pause.", "After the pause."],
+    );
+    assert.equal(h.entries[0].session_id, h.entries[1].session_id);
+    h.engine.dispose();
+});
 test("denied permission never falls back to cloud recognition", async () => {
     const h = harness();
     h.env.navigator.mediaDevices.getUserMedia = async () => {
