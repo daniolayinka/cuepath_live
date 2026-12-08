@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 test.use({ ignoreHTTPSErrors: true });
-const setupUrl = "https://newtribes-graphics.test/song-library-trial.html";
+const setupUrl = "https://cuepath.test/song-library-trial.html";
 const sourceUrl = "https://app.cloudofworship.com/";
-const trial = (page) => page.frameLocator("#stream-assets-song-library-trial");
+const trial = (page) => page.frameLocator("#cuepath-song-library-trial");
 const rawLyrics =
     "[Verse 1]\nA complete first line\nA complete second line\n\n[Chorus]\nThe chorus stays together\n\n[force-verse-break]\nA final section";
 async function bookmark(page) {
@@ -163,13 +163,13 @@ test("bookmark reads all cached songs without touching credentials, writing data
         .getByRole("button", { name: "Song 039 Test artist", exact: true })
         .click();
     await page.screenshot({
-        path: "/tmp/stream-assets-song-trial-panel.png",
+        path: "/tmp/cuepath-song-trial-panel.png",
         fullPage: true,
     });
     await dialog
         .getByRole("button", { name: "Close library trial", exact: true })
         .click();
-    await expect(page.locator("#stream-assets-song-library-trial")).toHaveCount(
+    await expect(page.locator("#cuepath-song-library-trial")).toHaveCount(
         0,
     );
     await expect(page.locator("#original")).toBeFocused();
@@ -237,7 +237,7 @@ test("setup page explains bookmark installation and the bookmark refuses another
         .click();
     await expect(page.locator("#bookmark-help")).toBeVisible();
     await page.screenshot({
-        path: "/tmp/stream-assets-song-trial-setup.png",
+        path: "/tmp/cuepath-song-trial-setup.png",
         fullPage: true,
     });
     let message = "";

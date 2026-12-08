@@ -2,6 +2,9 @@
 
 namespace App\Events;
 
+use App\Models\StudioState;
+use App\Models\User;
+use App\WorkspaceAccess;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 
@@ -21,6 +24,11 @@ class LiveStateChanged implements ShouldBroadcastNow
 
     public function broadcastWith(): array
     {
-        return $this->payload;
+        if ($this->revoked) {
+            return $this->payload;
+        }
+        $state = StudioState::where('output_token', $this->token)->first();
+
+        return app(WorkspaceAccess::class)->filterOutput($state ? User::find($state->user_id) : null, $this->payload);
     }
 }

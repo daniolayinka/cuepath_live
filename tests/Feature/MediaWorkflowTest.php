@@ -255,11 +255,11 @@ class MediaWorkflowTest extends TestCase
     {
         config(['filesystems.disks.r2.key' => 'EXAMPLEACCESSKEY', 'filesystems.disks.r2.secret' => 'example-secret-never-in-a-url', 'filesystems.disks.r2.bucket' => 'test-media', 'filesystems.disks.r2.endpoint' => 'https://example.r2.cloudflarestorage.com']);
         Storage::forgetDisk('r2');
-        $asset = new MediaAsset(['path' => 'stream-assets/1/example.mp4', 'content_type' => 'video/mp4']);
+        $asset = new MediaAsset(['path' => 'cuepath/1/example.mp4', 'content_type' => 'video/mp4']);
         $signed = (new R2MediaStorage)->upload($asset);
         $this->assertStringContainsString('X-Amz-Signature=', $signed['url']);
         $this->assertStringNotContainsString('example-secret-never-in-a-url', $signed['url']);
-        $this->assertStringStartsWith('https://example.r2.cloudflarestorage.com/test-media/stream-assets/1/example.mp4?', $signed['url']);
+        $this->assertStringStartsWith('https://example.r2.cloudflarestorage.com/test-media/cuepath/1/example.mp4?', $signed['url']);
         $this->assertArrayNotHasKey('Host', $signed['headers']);
     }
 }

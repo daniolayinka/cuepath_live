@@ -13,7 +13,7 @@ test("excerpt groups save a list with shared design and publish only the selecte
         .getByLabel("Password", { exact: true })
         .fill("Browser-test-password!");
     await page
-        .getByRole("button", { name: "Open studio", exact: true })
+        .getByRole("button", { name: "Sign in", exact: true })
         .click();
     await page
         .getByRole("navigation", { name: "Content sections" })

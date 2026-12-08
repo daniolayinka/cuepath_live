@@ -47,7 +47,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
             .getByLabel("Password", { exact: true })
             .fill("Browser-test-password!");
         await page
-            .getByRole("button", { name: "Open studio", exact: true })
+            .getByRole("button", { name: "Sign in", exact: true })
             .click();
     }
     await expect(
@@ -89,7 +89,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     await expect(page.getByRole("status")).toContainText("Name list saved.");
     await page.getByRole("button", { name: "Design", exact: true }).click();
     const logo = fileURLToPath(
-        new URL("../Fixtures/newtribes-logo.png", import.meta.url),
+        new URL("../Fixtures/sample-logo.png", import.meta.url),
     );
     if (fs.existsSync(logo)) {
         await page.locator("input[type=file]").setInputFiles(logo);
@@ -300,7 +300,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         .getByLabel("Password", { exact: true })
         .fill("Browser-test-password!");
     await page
-        .getByRole("button", { name: "Open studio", exact: true })
+        .getByRole("button", { name: "Sign in", exact: true })
         .click();
     await page
         .getByRole("navigation", { name: "Content sections" })

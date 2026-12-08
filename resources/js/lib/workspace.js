@@ -1,6 +1,8 @@
 import { reactive, watch, onBeforeUnmount } from "vue";
+import { migrateBrowserKey } from "./browser-storage";
 export function useWorkspace(user) {
-    const key = `newtribes.workspace.v2.${encodeURIComponent(user?.id ?? user?.email ?? "operator")}`;
+    const key = `cuepath.workspace.v2.${encodeURIComponent(user?.id ?? user?.email ?? "operator")}`;
+    migrateBrowserKey(key, key.slice(key.indexOf(".workspace.")));
     let saved;
     try {
         saved = JSON.parse(localStorage.getItem(key));

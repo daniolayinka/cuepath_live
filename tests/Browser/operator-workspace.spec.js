@@ -3,9 +3,9 @@ async function login(page) {
     page.on("dialog", (dialog) => dialog.accept());
     await page.goto("/login");
     await expect(
-        page.getByRole("img", { name: "NewTribes Assembly", exact: true }),
+        page.getByRole("img", { name: "Borderline", exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".auth-brand")).toContainText("Stream Assets");
+    await expect(page.locator(".auth-brand")).toContainText("CuePath");
     await page
         .getByLabel("Email address")
         .fill(process.env.OPERATOR_EMAIL || "operator@example.test");
@@ -13,7 +13,7 @@ async function login(page) {
         .getByLabel("Password", { exact: true })
         .fill(process.env.OPERATOR_PASSWORD || "Browser-test-password!");
     await page
-        .getByRole("button", { name: "Open studio", exact: true })
+        .getByRole("button", { name: "Sign in", exact: true })
         .click();
     await expect(
         page.getByRole("navigation", { name: "Content sections" }),
@@ -319,7 +319,7 @@ test("Bible remembers references and searches, jumps to verses, and sends only o
         JSON.stringify(
             Object.fromEntries(
                 Object.entries(localStorage).filter(([key]) =>
-                    key.startsWith("newtribes.workspace."),
+                    key.startsWith("cuepath.workspace."),
                 ),
             ),
         ),
@@ -536,7 +536,7 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
         .poll(() =>
             page.evaluate(() => {
                 const key = Object.keys(localStorage).find((key) =>
-                    key.startsWith("newtribes.workspace.v2."),
+                    key.startsWith("cuepath.workspace.v2."),
                 );
                 return JSON.parse(localStorage.getItem(key) || "{}").sections
                     ?.song?.pageScroll;
@@ -546,7 +546,7 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
     await page.reload();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(500);
     await page.screenshot({
-        path: "/tmp/newtribes-workspace-mobile.png",
+        path: "/tmp/cuepath-workspace-mobile.png",
         fullPage: true,
     });
 });

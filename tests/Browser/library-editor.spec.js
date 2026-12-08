@@ -13,7 +13,7 @@ async function login(page) {
         .getByLabel("Password", { exact: true })
         .fill("Song-import-password!");
     await page
-        .getByRole("button", { name: /Create studio|Open studio/ })
+        .getByRole("button", { name: /Create studio|Sign in/ })
         .click();
     await expect(
         page.getByRole("navigation", { name: "Content sections" }),

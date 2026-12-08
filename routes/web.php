@@ -2,26 +2,73 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BibleController;
+use App\Http\Controllers\BillingController;
+use App\Http\Controllers\CompanionController;
+use App\Http\Controllers\CustomerAuthController;
+use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\OutputController;
 use App\Http\Controllers\ProjectorController;
+use App\Http\Controllers\PublicSiteController;
 use App\Http\Controllers\SongImportController;
 use App\Http\Controllers\StudioController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TickerController;
 use App\Http\Controllers\TranscriptController;
+use App\Http\Middleware\EnsureCustomerOnboarding;
+use App\Http\Middleware\EnsurePlanAccess;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/features', [PublicSiteController::class, 'show'])->name('public.features');
+Route::domain(parse_url(config('customer.public_url'), PHP_URL_HOST))->get('/', [PublicSiteController::class, 'show'])->name('public.home');
+Route::domain('www.'.parse_url(config('customer.public_url'), PHP_URL_HOST))->get('/', fn () => redirect()->away(config('customer.public_url')));
 
 Route::get('/join/{token}', [TeamController::class, 'show'])->where('token', '[a-zA-Z0-9]{64}')->name('team.join');
 Route::post('/join/{token}', [TeamController::class, 'accept'])->where('token', '[a-zA-Z0-9]{64}')->middleware('throttle:6,1');
 Route::get('/login', [AuthController::class, 'show'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
 Route::post('/setup', [AuthController::class, 'setup'])->middleware('throttle:6,1');
+Route::middleware('guest')->group(function () {
+    Route::get('/register', [CustomerAuthController::class, 'registerForm'])->name('register');
+    Route::post('/register', [CustomerAuthController::class, 'register'])->middleware('throttle:6,1');
+    Route::get('/forgot-password', [CustomerAuthController::class, 'forgotForm'])->name('password.request');
+    Route::post('/forgot-password', [CustomerAuthController::class, 'forgot'])->middleware('throttle:6,1')->name('password.email');
+    Route::get('/reset-password/{token}', [CustomerAuthController::class, 'resetForm'])->name('password.reset');
+    Route::post('/reset-password', [CustomerAuthController::class, 'reset'])->middleware('throttle:6,1')->name('password.update');
+    Route::get('/auth/google', [GoogleAuthController::class, 'redirect'])->middleware('throttle:10,1')->name('google.redirect');
+    Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->middleware('throttle:10,1')->name('google.callback');
+});
+Route::middleware('auth')->group(function () {
+    Route::get('/verify-email', [CustomerAuthController::class, 'verification'])->name('verification.notice');
+    Route::get('/verify-email/{id}/{hash}', [CustomerAuthController::class, 'verify'])->middleware(['signed:relative', 'throttle:verification-links'])->name('verification.verify');
+    Route::post('/email/verification-notification', [CustomerAuthController::class, 'resend'])->middleware('throttle:verification-emails')->name('verification.send');
+    Route::get('/onboarding', [CustomerAuthController::class, 'onboarding'])->middleware('verified')->name('onboarding');
+    Route::post('/onboarding', [CustomerAuthController::class, 'complete'])->middleware(['verified', 'throttle:6,1']);
+});
+Route::get('/pricing', [BillingController::class, 'pricing'])->name('pricing');
+Route::post('/webhooks/squad', [BillingController::class, 'webhook'])->middleware('throttle:120,1')->name('squad.webhook');
+Route::middleware(['auth', EnsureCustomerOnboarding::class])->group(function () {
+    Route::get('/billing', [BillingController::class, 'show'])->name('billing');
+    Route::post('/billing/checkout', [BillingController::class, 'checkout'])->middleware('throttle:4,1')->name('billing.checkout');
+    Route::get('/billing/return/{reference}', [BillingController::class, 'returned'])->where('reference', '[a-zA-Z0-9]{24,80}')->middleware('throttle:20,1')->name('billing.return');
+});
 Route::get('/output/{token}', [OutputController::class, 'show'])->where('token', '[a-zA-Z0-9]{64}')->name('output');
 Route::get('/projector/{token}', [ProjectorController::class, 'show'])->where('token', '[a-zA-Z0-9]{64}')->name('projector');
 Route::get('/output/{token}/state', [OutputController::class, 'state'])->where('token', '[a-zA-Z0-9]{64}')->name('output.state');
 Route::get('/output/{token}/media/{mediaAsset}', [MediaController::class, 'output'])->where('token', '[a-zA-Z0-9]{64}')->name('output.media');
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::class])->group(function () {
+    Route::get('/companion', [CompanionController::class, 'show'])->name('companion');
+    Route::prefix('studio/companion')->group(function () {
+        Route::get('/state', [CompanionController::class, 'state']);
+        Route::post('/code', [CompanionController::class, 'code'])->middleware('throttle:6,1');
+        Route::post('/pair', [CompanionController::class, 'pair'])->middleware('throttle:6,1');
+        Route::delete('/pair', [CompanionController::class, 'disconnect']);
+        Route::delete('/pair/{pairing}', [CompanionController::class, 'revoke'])->whereUuid('pairing');
+        Route::post('/control', [CompanionController::class, 'control'])->middleware('throttle:180,1');
+    });
+    Route::post('/studio/documents', [DocumentController::class, 'store'])->middleware('throttle:6,1');
+    Route::patch('/studio/documents/{mediaAsset}/size', [DocumentController::class, 'resize']);
     Route::get('/studio/songs/import', [SongImportController::class, 'show'])->name('songs.import');
     Route::post('/studio/songs/import/preview', [SongImportController::class, 'preview']);
     Route::post('/studio/songs/import', [SongImportController::class, 'store'])->middleware('throttle:30,1');
@@ -83,7 +130,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/live', [BibleController::class, 'publish']);
     });
     Route::get('/', [StudioController::class, 'index'])->name('studio');
-    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::post('/studio/items', [StudioController::class, 'store']);
     Route::put('/studio/items/{item}', [StudioController::class, 'update']);
     Route::patch('/studio/items/{item}/group-content', [StudioController::class, 'updateGroupContent']);
@@ -96,3 +142,5 @@ Route::middleware('auth')->group(function () {
     Route::put('/studio/branding', [StudioController::class, 'branding']);
     Route::post('/studio/output/regenerate', [StudioController::class, 'regenerate'])->middleware('throttle:10,1');
 });
+
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');

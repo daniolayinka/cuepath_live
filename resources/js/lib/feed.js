@@ -15,7 +15,11 @@ export function useLiveFeed(url, token, settings, initial) {
         if (
             g === generation &&
             !revoked.value &&
-            (!state.value || data.revision > state.value.revision)
+            (!state.value ||
+                data.revision > state.value.revision ||
+                (data.revision === state.value.revision &&
+                    data.entitlement !== undefined &&
+                    data.entitlement !== state.value.entitlement))
         )
             state.value = data;
     };
@@ -26,8 +30,14 @@ export function useLiveFeed(url, token, settings, initial) {
         try {
             const sentAt = Date.now();
             const endpoint = new URL(toValue(url), location.href);
-            if (state.value)
+            if (state.value) {
                 endpoint.searchParams.set("revision", state.value.revision);
+                if (state.value.entitlement)
+                    endpoint.searchParams.set(
+                        "entitlement",
+                        state.value.entitlement,
+                    );
+            }
             const r = await fetch(endpoint, {
                 cache: "no-store",
                 signal: AbortSignal.timeout(8000),
@@ -72,7 +82,7 @@ export function useLiveFeed(url, token, settings, initial) {
         channel?.close();
         channel =
             typeof BroadcastChannel === "function"
-                ? new BroadcastChannel(`stream-assets.output.${toValue(token)}`)
+                ? new BroadcastChannel(`cuepath.output.${toValue(token)}`)
                 : null;
         if (channel) channel.onmessage = (event) => receive(event.data, g);
         echo = null;

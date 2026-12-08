@@ -116,7 +116,7 @@ test("Bible retains the current passage on a slow request, times out with Retry,
         .getByLabel("Password", { exact: true })
         .fill("Browser-test-password!");
     await page
-        .getByRole("button", { name: "Open studio", exact: true })
+        .getByRole("button", { name: "Sign in", exact: true })
         .click();
     await page
         .getByRole("navigation", { name: "Content sections" })
@@ -182,7 +182,7 @@ test("Bible retains the current passage on a slow request, times out with Retry,
     expect(previewRequests).toBe(0);
     const stored = await page.evaluate(() =>
         Object.keys(localStorage)
-            .filter((key) => key.startsWith("newtribes.workspace"))
+            .filter((key) => key.startsWith("cuepath.workspace"))
             .map((key) => localStorage.getItem(key))
             .join(""),
     );

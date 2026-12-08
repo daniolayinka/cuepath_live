@@ -94,7 +94,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         .getByLabel("Password", { exact: true })
         .fill("Browser-test-password!");
     await page
-        .getByRole("button", { name: "Open studio", exact: true })
+        .getByRole("button", { name: "Sign in", exact: true })
         .click();
     await page
         .getByRole("navigation", { name: "Content sections" })
@@ -151,7 +151,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         }),
     ).toBe(true);
     await page.screenshot({
-        path: "/tmp/newtribes-dropdown-unclipped.png",
+        path: "/tmp/cuepath-dropdown-unclipped.png",
     });
     await page.setViewportSize({ width: 1456, height: 600 });
     await chapterPicker.click();
@@ -230,7 +230,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         ).toContainText("5 Fixture verse 5.");
     }
     await page.screenshot({
-        path: "/tmp/newtribes-bible-formats.png",
+        path: "/tmp/cuepath-bible-formats.png",
         fullPage: true,
     });
 
@@ -248,7 +248,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         "5 Fixture verse 5.",
     );
     await page.screenshot({
-        path: "/tmp/newtribes-bible-browser.png",
+        path: "/tmp/cuepath-bible-browser.png",
         fullPage: true,
     });
     await page.getByLabel("Bible translation").selectOption("NLT");

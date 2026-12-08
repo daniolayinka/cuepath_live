@@ -7,8 +7,8 @@ async function inspectCloudSongLibrary(options = {}) {
     }
     const importing = typeof options.destination === "string";
     const hostId = importing
-        ? "stream-assets-song-library-import"
-        : "stream-assets-song-library-trial";
+        ? "cuepath-song-library-import"
+        : "cuepath-song-library-trial";
     if (document.getElementById(hostId)) {
         document.getElementById(hostId).focus();
         return;
@@ -16,7 +16,7 @@ async function inspectCloudSongLibrary(options = {}) {
     let transferCleanup = () => {};
     const previousFocus = document.activeElement;
     const host = document.createElement("iframe");
-    host.title = "Stream Assets read-only song library trial";
+    host.title = "CuePath read-only song library trial";
     host.id = hostId;
     host.style.cssText =
         "position:fixed;inset:0;z-index:2147483647;width:100vw;height:100vh;border:0;display:block;background:transparent;";
@@ -59,20 +59,20 @@ async function inspectCloudSongLibrary(options = {}) {
         element(
             "p",
             importing
-                ? "STREAM ASSETS · SONG TRANSFER"
-                : "STREAM ASSETS · READ-ONLY TRIAL",
+                ? "CUEPATH · SONG TRANSFER"
+                : "CUEPATH · READ-ONLY TRIAL",
             "eyebrow",
         ),
         element(
             "h1",
             importing
-                ? "Review your songs in Stream Assets"
+                ? "Review your songs in CuePath"
                 : "Check your saved song library",
         ),
         element(
             "small",
             importing
-                ? "Cloud of Worship stays unchanged. Import only after reviewing and confirming in Stream Assets."
+                ? "Cloud of Worship stays unchanged. Import only after reviewing and confirming in CuePath."
                 : "This check stays in this browser. It does not import or change songs.",
         ),
     );
@@ -92,7 +92,7 @@ async function inspectCloudSongLibrary(options = {}) {
         element(
             "p",
             importing
-                ? "Send cached songs for review, then choose what to import in Stream Assets."
+                ? "Send cached songs for review, then choose what to import in CuePath."
                 : "Next: tell us the cached song count and whether a selected song’s lyrics match Cloud of Worship.",
         ),
     );
@@ -278,7 +278,7 @@ async function inspectCloudSongLibrary(options = {}) {
             element(
                 "p",
                 importing
-                    ? "These are cached songs, not a verified online account total. Only song fields are transferred to Stream Assets, after you click Review. Passwords and sign-in tokens stay here."
+                    ? "These are cached songs, not a verified online account total. Only song fields are transferred to CuePath, after you click Review. Passwords and sign-in tokens stay here."
                     : "These are cached songs, not a verified online account total. Open My Library → Songs and let it finish loading before checking. This trial makes no network requests and does not read sign-in tokens.",
                 "notice",
             ),
@@ -432,7 +432,7 @@ async function inspectCloudSongLibrary(options = {}) {
                 })),
             };
             const actions = element("div"),
-                send = element("button", "Review in Stream Assets"),
+                send = element("button", "Review in CuePath"),
                 download = element("button", "Download transfer file"),
                 status = element("p", "");
             status.setAttribute("role", "status");
@@ -455,7 +455,7 @@ async function inspectCloudSongLibrary(options = {}) {
                         throw Error();
                 } catch {
                     status.textContent =
-                        "The Stream Assets destination is invalid. Create a fresh bookmark from Stream Assets.";
+                        "The CuePath destination is invalid. Create a fresh bookmark from CuePath.";
                     return;
                 }
                 const encoded = JSON.stringify(payload);
@@ -471,16 +471,16 @@ async function inspectCloudSongLibrary(options = {}) {
                 destination.searchParams.set("bridge", nonce);
                 const popup = window.open(
                     destination.href,
-                    "stream-assets-song-import",
+                    "cuepath-song-import",
                 );
                 if (!popup) {
                     status.textContent =
-                        "The review window did not open. Allow this popup or download the transfer file and open Import songs in Stream Assets.";
+                        "The review window did not open. Allow this popup or download the transfer file and open Import songs in CuePath.";
                     return;
                 }
                 send.disabled = true;
                 status.textContent =
-                    "Waiting for Stream Assets. Sign in there if prompted. No songs have been imported.";
+                    "Waiting for CuePath. Sign in there if prompted. No songs have been imported.";
                 const receive = (event) => {
                     if (
                         event.origin !== destination.origin ||
@@ -488,21 +488,21 @@ async function inspectCloudSongLibrary(options = {}) {
                         event.data?.nonce !== nonce
                     )
                         return;
-                    if (event.data.type === "stream-assets-song-import-ready")
+                    if (event.data.type === "cuepath-song-import-ready")
                         popup.postMessage(
                             {
-                                type: "stream-assets-song-import-payload",
+                                type: "cuepath-song-import-payload",
                                 nonce,
                                 payload,
                             },
                             destination.origin,
                         );
                     if (
-                        event.data.type === "stream-assets-song-import-received"
+                        event.data.type === "cuepath-song-import-received"
                     ) {
                         cancelTransfer();
                         status.textContent =
-                            "Songs sent for review. Choose the songs and confirm the import in Stream Assets.";
+                            "Songs sent for review. Choose the songs and confirm the import in CuePath.";
                     }
                 };
                 const timer = setTimeout(
@@ -533,7 +533,7 @@ async function inspectCloudSongLibrary(options = {}) {
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
                 status.textContent =
-                    "Transfer file downloaded. In Stream Assets → Songs → Import songs, choose this file.";
+                    "Transfer file downloaded. In CuePath → Songs → Import songs, choose this file.";
             });
             actions.append(send, download, status);
             footer.append(actions);

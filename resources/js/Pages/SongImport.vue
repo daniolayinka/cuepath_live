@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from "../Components/BrandLogo.vue";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import { ArrowLeft, Download, Upload, Check, Search } from "lucide-vue-next";
@@ -106,7 +107,7 @@ function acceptPayload(raw) {
         raw.songs.length > 5000
     )
         throw Error(
-            "Choose a Cloud of Worship transfer with 1–5,000 songs, created by the Stream Assets bookmark.",
+            "Choose a Cloud of Worship transfer with 1–5,000 songs, created by the CuePath bookmark.",
         );
     if (new Blob([JSON.stringify(raw)]).size > 8 * 1024 * 1024)
         throw Error("The transfer exceeds 8 MB. Use a smaller transfer.");
@@ -176,12 +177,12 @@ async function receive(event) {
         event.origin !== sourceOrigin ||
         event.source !== window.opener ||
         event.data?.nonce !== bridge ||
-        event.data.type !== "stream-assets-song-import-payload"
+        event.data.type !== "cuepath-song-import-payload"
     )
         return;
     if (accepted) {
         window.opener.postMessage(
-            { type: "stream-assets-song-import-received", nonce: bridge },
+            { type: "cuepath-song-import-received", nonce: bridge },
             sourceOrigin,
         );
         return;
@@ -191,7 +192,7 @@ async function receive(event) {
         accepted = true;
         clearInterval(readyTimer);
         window.opener.postMessage(
-            { type: "stream-assets-song-import-received", nonce: bridge },
+            { type: "cuepath-song-import-received", nonce: bridge },
             sourceOrigin,
         );
         transferState.value =
@@ -266,7 +267,7 @@ onMounted(() => {
         const ready = () => {
             try {
                 window.opener.postMessage(
-                    { type: "stream-assets-song-import-ready", nonce: bridge },
+                    { type: "cuepath-song-import-ready", nonce: bridge },
                     sourceOrigin,
                 );
             } catch {}
@@ -286,10 +287,7 @@ onBeforeUnmount(() => {
         <Head title="Import songs" />
         <header class="import-topbar">
             <a href="/" class="import-brand"
-                ><img
-                    :src="'/newtribes-logo.png'"
-                    alt="NewTribes Assembly"
-                /><strong>Stream Assets</strong></a
+                ><BrandLogo /><strong>CuePath</strong></a
             ><button class="secondary" @click="router.visit('/?section=song')">
                 <ArrowLeft :size="16" />Songs
             </button>
@@ -321,7 +319,7 @@ onBeforeUnmount(() => {
                     class="import-bookmark"
                     draggable="true"
                     @click.prevent="help = true"
-                    >Send songs to Stream Assets</a
+                    >Send songs to CuePath</a
                 >
                 <p v-if="help" class="import-notice">
                     Drag the button to the bookmarks bar. On Mac, ⌘ Shift B
@@ -343,8 +341,8 @@ onBeforeUnmount(() => {
                 <h2>3. Send songs for review</h2>
                 <p>
                     Click the saved bookmark, then
-                    <strong>Review in Stream Assets</strong>. Sign in to Stream
-                    Assets if prompted. Only song data is transferred.
+                    <strong>Review in CuePath</strong>. Sign in to CuePath if
+                    prompted. Only song data is transferred.
                 </p>
             </div>
             <div class="import-file">
@@ -571,9 +569,8 @@ onBeforeUnmount(() => {
                     }}
                 </p>
                 <p class="field-help">
-                    Imported songs use your Stream Assets design defaults. The
-                    Cloud of Worship library and your live output stay
-                    unchanged.
+                    Imported songs use your CuePath design defaults. The Cloud
+                    of Worship library and your live output stay unchanged.
                 </p>
             </footer>
         </section>

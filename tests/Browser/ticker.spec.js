@@ -47,7 +47,7 @@ async function signIn(page) {
         .getByLabel("Password", { exact: true })
         .fill("Ticker-browser-test!");
     await page
-        .getByRole("button", { name: /Create studio|Open studio/ })
+        .getByRole("button", { name: /Create studio|Sign in/ })
         .click();
     await tab(page, "Ticker").click();
 }
@@ -148,7 +148,7 @@ test("ticker groups, pause and resume, overlay layout and independent output sur
         "https://ticker-media.example.test/background.png",
         (route) =>
             route.fulfill({
-                path: path.resolve("tests/Fixtures/newtribes-logo.png"),
+                path: path.resolve("tests/Fixtures/sample-logo.png"),
                 contentType: "image/png",
             }),
     );
@@ -228,7 +228,7 @@ test("ticker groups, pause and resume, overlay layout and independent output sur
         "https://ticker-media.example.test/background.png",
         (route) =>
             route.fulfill({
-                path: path.resolve("tests/Fixtures/newtribes-logo.png"),
+                path: path.resolve("tests/Fixtures/sample-logo.png"),
                 contentType: "image/png",
             }),
     );
@@ -262,7 +262,7 @@ test("ticker groups, pause and resume, overlay layout and independent output sur
     await expect(line).toContainText("Updated announcement");
     await page.setViewportSize({ width: 1218, height: 806 });
     await page.screenshot({
-        path: "/tmp/stream-assets-ticker-review/ticker.png",
+        path: "/tmp/cuepath-ticker-review/ticker.png",
         fullPage: true,
     });
     await page
@@ -324,7 +324,7 @@ test("ticker design supports a top band, draft persistence, ordering and narrow 
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
     await page.screenshot({
-        path: "/tmp/stream-assets-ticker-review/mobile.png",
+        path: "/tmp/cuepath-ticker-review/mobile.png",
         fullPage: true,
     });
     await editor(page)

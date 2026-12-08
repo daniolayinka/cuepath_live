@@ -20,7 +20,7 @@ export default defineConfig({
             APP_ENV: "testing",
             APP_URL: "http://127.0.0.1:8092",
             DB_CONNECTION: "sqlite",
-            DB_DATABASE: "/tmp/stream-assets-song-import-browser.sqlite",
+            DB_DATABASE: "/tmp/cuepath-song-import-browser.sqlite",
             SESSION_DRIVER: "file",
             SESSION_SECURE_COOKIE: "false",
             CACHE_STORE: "array",

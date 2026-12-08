@@ -13,7 +13,7 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         .getByLabel("Password", { exact: true })
         .fill("Browser-test-password!");
     await page
-        .getByRole("button", { name: "Open studio", exact: true })
+        .getByRole("button", { name: "Sign in", exact: true })
         .click();
     await page
         .getByRole("navigation", { name: "Content sections" })
@@ -91,7 +91,7 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         await expect(output.locator(`.layout-${layout}`)).toHaveCount(1);
     }
     await page.screenshot({
-        path: "/tmp/newtribes-song-formats.png",
+        path: "/tmp/cuepath-song-formats.png",
         fullPage: true,
     });
 

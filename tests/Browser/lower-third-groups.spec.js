@@ -13,7 +13,7 @@ test("a lower-third group reuses its design across a saved list of names", async
         .getByLabel("Password", { exact: true })
         .fill("Browser-test-password!");
     await page
-        .getByRole("button", { name: "Open studio", exact: true })
+        .getByRole("button", { name: "Sign in", exact: true })
         .click();
     await expect(page.getByLabel("Group name")).toBeVisible();
     if (

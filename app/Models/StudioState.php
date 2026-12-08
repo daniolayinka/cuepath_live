@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\WorkspaceAccess;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -12,11 +13,13 @@ class StudioState extends Model
 
     protected $guarded = [];
 
+    protected $attributes = ['revision' => 0];
+
     protected $hidden = ['output_token'];
 
     protected function casts(): array
     {
-        return ['ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+        return ['companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
     }
 
     public static function forUser(?User $user = null, bool $lock = false): self
@@ -44,7 +47,7 @@ class StudioState extends Model
         $payload['background'] = $this->mediaPayload($this->background);
         $payload['prepared_media'] = $this->mediaPayload($this->prepared_media);
 
-        return $payload;
+        return app(WorkspaceAccess::class)->filterOutput(User::find($this->user_id), $payload);
     }
 
     private function mediaPayload(?array $media): ?array
@@ -66,6 +69,6 @@ class StudioState extends Model
 
     public static function defaultBranding(): array
     {
-        return ['name' => 'NewTribes Assembly', 'background' => '#172239', 'foreground' => '#FFFFFF', 'accent' => '#B89A5A', 'logo_id' => null];
+        return ['name' => 'CuePath', 'background' => '#0f2b6a', 'foreground' => '#FFFFFF', 'accent' => '#9db202', 'logo_id' => null];
     }
 }

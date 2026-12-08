@@ -1,9 +1,12 @@
 <script setup>
+import BrandLogo from "../Components/BrandLogo.vue";
+import { readBrowserValue } from "../lib/browser-storage";
 import "../../css/studio-theme.css";
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import {
     Moon,
+    CreditCard,
     Sun,
     Bookmark,
     Pencil,
@@ -43,6 +46,7 @@ import TickerWorkspace from "../Components/TickerWorkspace.vue";
 import TeamMembers from "../Components/TeamMembers.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
 import DisplayControls from "../Components/DisplayControls.vue";
+import PaidFeaturePreview from "../Components/PaidFeaturePreview.vue";
 import GroupEntries from "../Components/GroupEntries.vue";
 import SongSlides from "../Components/SongSlides.vue";
 import ContentLibraryEditor from "../Components/ContentLibraryEditor.vue";
@@ -78,10 +82,15 @@ const props = defineProps({
     outputUrl: String,
     settings: Object,
     user: Object,
+    plan: Object,
 });
 const { state: workspace, flush: flushWorkspace } = useWorkspace(props.user);
 const requestedKind = new URLSearchParams(location.search).get("section");
-const initialChoice = requestedKind === "song" ? "song" : workspace.activeKind;
+const initialChoice =
+    requestedKind === "song" ||
+    props.plan?.features?.[workspace.activeKind] === false
+        ? "song"
+        : workspace.activeKind;
 const initialKind = [
     "lower_third",
     "excerpt",
@@ -94,6 +103,9 @@ const initialKind = [
 ].includes(initialChoice)
     ? initialChoice
     : "lower_third";
+const featureLocked = computed(
+    () => props.plan?.features?.[kind.value] === false,
+);
 const teamOpen = ref(false);
 const profileMenu = ref(null);
 const railProfileMenu = ref(null);
@@ -116,9 +128,9 @@ function closeProfileMenu(location) {
     menu.open = false;
     menu.querySelector("summary")?.focus();
 }
-const darkMode = ref(localStorage.getItem("stream-assets-theme") === "dark");
+const darkMode = ref(readBrowserValue("cuepath-theme", "-theme") === "dark");
 watch(darkMode, (value) =>
-    localStorage.setItem("stream-assets-theme", value ? "dark" : "light"),
+    localStorage.setItem("cuepath-theme", value ? "dark" : "light"),
 );
 const appearanceStatus = ref("");
 const appearanceQueues = new Map();
@@ -1145,12 +1157,13 @@ onUnmounted(() => {
         <Head title="Control room" />
         <TeamMembers v-if="teamOpen" @close="teamOpen = false" />
         <header class="topbar">
-            <a href="/" class="wordbrand" aria-label="NewTribes Assembly home">
-                <img
-                    class="studio-logo"
-                    :src="'/newtribes-logo.png'"
-                    alt="NewTribes Assembly"
-                />
+            <a
+                href="/"
+                class="wordbrand"
+                aria-label="CuePath home"
+                title="CuePath — From cue to screen."
+            >
+                <BrandLogo /><span class="product-name">CuePath</span>
             </a>
             <nav class="top-navigation" aria-label="Main navigation">
                 <details
@@ -1263,11 +1276,19 @@ onUnmounted(() => {
                         <button
                             v-if="user?.is_owner"
                             @click="
-                                teamOpen = true;
+                                plan?.features?.team
+                                    ? (teamOpen = true)
+                                    : router.visit('/billing');
                                 profileMenu.open = false;
                             "
                         >
                             <Users :size="16" />Team members
+                        </button>
+                        <button @click="router.visit('/companion')">
+                            Phone companion
+                        </button>
+                        <button @click="router.visit('/billing')">
+                            <CreditCard :size="16" />Plan and billing
                         </button>
                         <button
                             :disabled="transcribeBusy"
@@ -1368,11 +1389,19 @@ onUnmounted(() => {
                         <button
                             v-if="user?.is_owner"
                             @click="
-                                teamOpen = true;
+                                plan?.features?.team
+                                    ? (teamOpen = true)
+                                    : router.visit('/billing');
                                 railProfileMenu.open = false;
                             "
                         >
                             <Users :size="16" />Team members
+                        </button>
+                        <button @click="router.visit('/companion')">
+                            Phone companion
+                        </button>
+                        <button @click="router.visit('/billing')">
+                            <CreditCard :size="16" />Plan and billing
                         </button>
                         <button
                             :disabled="transcribeBusy"
@@ -1395,7 +1424,8 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <section class="workspace">
+        <PaidFeaturePreview v-if="featureLocked" :kind="kind" :live="live" />
+        <section v-else class="workspace">
             <TickerWorkspace
                 v-if="tickerMounted"
                 v-show="kind === 'ticker'"

@@ -20,10 +20,10 @@ class AuthController extends Controller
     public function show(Request $request): Response|RedirectResponse
     {
         if ($request->user()) {
-            return redirect()->route('studio');
+            return redirect()->route($request->user()->onboarding_required ? ($request->user()->hasVerifiedEmail() ? 'onboarding' : 'verification.notice') : 'studio');
         }
 
-        return Inertia::render('Auth', ['setup' => ! User::exists()]);
+        return Inertia::render('Auth', ['setup' => ! User::exists(), 'mode' => 'login', 'googleEnabled' => GoogleAuthController::enabled(), 'status' => $request->session()->get('status')]);
     }
 
     public function setup(Request $request): RedirectResponse
@@ -47,11 +47,18 @@ class AuthController extends Controller
 
     public function login(Request $request): RedirectResponse
     {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower(trim($request->input('email')))]);
+        }
         $credentials = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
         if (! Auth::attempt([...$credentials, 'is_active' => true], false)) {
             throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
         }
         $request->session()->regenerate();
+
+        if ($request->user()->onboarding_required) {
+            return redirect()->route($request->user()->hasVerifiedEmail() ? 'onboarding' : 'verification.notice');
+        }
 
         return redirect()->intended(route('studio'));
     }

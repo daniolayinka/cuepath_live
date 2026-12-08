@@ -8,7 +8,7 @@ export default defineConfig({
         env: {
             ...songImport.webServer.env,
             DB_CONNECTION: "mysql",
-            DB_DATABASE: "newtribes_graphics_browser_test",
+            DB_DATABASE: "cuepath_browser_test",
             DB_HOST: "127.0.0.1",
             DB_PORT: "3306",
             DB_USERNAME: "root",

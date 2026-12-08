@@ -25,7 +25,7 @@ export default defineConfig({
             env: {
                 APP_ENV: "testing",
                 DB_CONNECTION: "sqlite",
-                DB_DATABASE: "/tmp/stream-assets-media-browser.sqlite",
+                DB_DATABASE: "/tmp/cuepath-media-browser.sqlite",
                 SESSION_DRIVER: "file",
                 SESSION_SECURE_COOKIE: "false",
                 CACHE_STORE: "array",

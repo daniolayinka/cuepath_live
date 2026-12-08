@@ -1,16 +1,16 @@
-# StreamAssets — NewTribes Assembly
+# CuePath — From cue to screen
 
-A single-owner live graphics studio. Laravel 13, Vue 3, Inertia 3, Tailwind 4 and Laravel Reverb. The operator prepares content separately from a persisted live snapshot. The output page is a transparent 1920 × 1080 HTML canvas suitable for an OBS Browser Source.
+A live presentation studio for customer workspaces. Laravel 13, Vue 3, Inertia 3, Tailwind 4 and Laravel Reverb. The operator prepares content separately from a persisted live snapshot. The output page is a transparent 1920 × 1080 HTML canvas suitable for an OBS Browser Source.
 
 ## Run locally
 
-PHP 8.4.1+ (required by the locked production dependencies), Composer, Node 22 and npm are required. Development uses PHP 8.5.
+PHP 8.4.1+ (required by the locked production dependencies), Composer, Node 22 and npm are required. Use Herd’s PHP and Composer commands for local development.
 
 ```sh
 composer install
 cp .env.example .env
 php artisan key:generate
-# For a new SQLite installation only, create database/database.sqlite if missing.
+# Create the MySQL database configured in .env before running migrations.
 php artisan migrate
 php artisan storage:link
 npm ci
@@ -20,11 +20,11 @@ php artisan reverb:start --host=127.0.0.1 --port=8087
 
 For a fresh installation, set REVERB_APP_KEY and REVERB_APP_SECRET to distinct randomly generated values in .env before starting Reverb. Generate each value with `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'`. Set APP_URL to the address serving the app and REVERB_ALLOWED_ORIGINS to that hostname. These values are configured locally and are not committed.
 
-The existing development checkout is served by Herd at http://newtribes-graphics.test. New clones should use their own local URL. Open the site and create the owner account on first visit; registration closes after the first owner exists. Seeding does not create a default account. When updating an existing installation, preserve its `.env`, database and uploaded files.
+The existing development checkout is served by Herd at https://cuepath.test. New clones should use their own local URL. Customers can create an account with email or with Google when OAuth is configured. Seeding does not create a default account. When updating an existing installation, preserve its `.env`, database and uploaded files.
 
 Alternatively, use `php artisan serve` and set APP_URL to that address. For frontend development, run `npm run dev` in another terminal. Reverb runs in a separate process. If the server is temporarily unavailable, the output synchronises through a two-second state check and returns to WebSockets when available.
 
-SQLite is used locally so no existing database is touched. MySQL is supported through Laravel's DB_CONNECTION, DB_HOST, DB_DATABASE, DB_USERNAME and DB_PASSWORD configuration.
+Local development uses MySQL. The active database is `cuepath`; automated MySQL tests use the separate `cuepath_test` database. SQLite remains available for isolated fast tests. Never run tests against the application database.
 
 ## Operate
 
@@ -52,7 +52,7 @@ The output URL is a bearer link: anyone with it can view the live graphic, but c
 
 ## Production deployment
 
-The intended public hostname is `streamassets.newtribesassembly.org`, subject to DNS and hosting setup. The repository does not provision hosting or publish that address. A Laravel-capable VPS can host the app; Cloudways requires its Laravel/PHP application setup and provider confirmation of the Reverb process and WebSocket proxy configuration.
+The public website uses `cuepathlive.com`; the customer application uses `app.cuepathlive.com`, subject to DNS and hosting setup. Enable `CUSTOMER_SEPARATE_HOSTS` after both hosts are configured, and set `APP_URL` to the application address. The repository does not provision hosting or publish that address. A Laravel-capable VPS can host the app; Cloudways requires its Laravel/PHP application setup and provider confirmation of the Reverb process and WebSocket proxy configuration.
 
 - Serve `public/` over HTTPS. Set APP_ENV=production, APP_DEBUG=false and APP_URL to the domain. Set SESSION_SECURE_COOKIE=true.
 - Configure a dedicated MySQL database; run `php artisan migrate --force`. Preserve the APP_KEY between releases.
@@ -71,10 +71,10 @@ The intended public hostname is `streamassets.newtribesassembly.org`, subject to
 The Playwright flows use a separate test SQLite database and local test server. They check WebSocket delivery, Preview isolation, name/excerpt groups, song slides, layouts, transparent output, refresh restoration, fade preferences, frame opacity, stable controls, identical-content publishing, link regeneration and mobile layout. They do not connect to a running OBS instance. All browser test accounts and fixtures are for the isolated test database only.
 
 ```sh
-# Create an empty /tmp/newtribes-graphics-e2e.sqlite if it does not exist.
+# Create an empty /tmp/cuepath-e2e.sqlite if it does not exist.
 # Run studio.spec.js first on a new test database to create its test owner.
-DB_DATABASE=/tmp/newtribes-graphics-e2e.sqlite APP_URL=http://127.0.0.1:8097 php artisan migrate
-DB_DATABASE=/tmp/newtribes-graphics-e2e.sqlite CACHE_STORE=database CACHE_PREFIX=graphics_browser_tests_ APP_URL=http://127.0.0.1:8097 php artisan serve --host=127.0.0.1 --port=8097 --no-reload
+DB_DATABASE=/tmp/cuepath-e2e.sqlite APP_URL=http://127.0.0.1:8097 php artisan migrate
+DB_DATABASE=/tmp/cuepath-e2e.sqlite CACHE_STORE=database CACHE_PREFIX=graphics_browser_tests_ APP_URL=http://127.0.0.1:8097 php artisan serve --host=127.0.0.1 --port=8097 --no-reload
 # Keep Reverb running; in another terminal:
 npx playwright test studio.spec.js
 npm run test:e2e

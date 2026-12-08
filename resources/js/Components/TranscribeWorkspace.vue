@@ -1,4 +1,5 @@
 <script setup>
+import { migrateBrowserKey } from "../lib/browser-storage";
 import {
     computed,
     nextTick,
@@ -58,7 +59,12 @@ const emit = defineEmits([
     "capture-state",
 ]);
 const user = usePage().props.user;
-const prefKey = `newtribes.transcribe.preferences.${user.id}`;
+const prefKey = `cuepath.transcribe.preferences.${user.id}`;
+migrateBrowserKey(prefKey, `.transcribe.preferences.${user.id}`);
+migrateBrowserKey(
+    `cuepath.transcribe.draft.${user.id}`,
+    `.transcribe.draft.${user.id}`,
+);
 let preferences = {};
 try {
     preferences = JSON.parse(localStorage.getItem(prefKey) || "{}");
@@ -272,7 +278,7 @@ function commitParagraph(entry) {
     outbox.add(entry);
 }
 const paragraphBuffer = createParagraphBuffer({
-    key: `newtribes.transcribe.draft.${user.id}`,
+    key: `cuepath.transcribe.draft.${user.id}`,
     commit: commitParagraph,
     changed: (draft, durable) => {
         buildingParagraph.value = draft;
@@ -1091,7 +1097,7 @@ onBeforeUnmount(() => {
                                 :disabled="locked"
                                 maxlength="5000"
                                 rows="4"
-                                placeholder="NewTribes Assembly&#10;Brendy Mba"
+                                placeholder="Organisation name&#10;Speaker name"
                                 aria-label="Names and vocabulary hints"
                             ></textarea>
                         </label>

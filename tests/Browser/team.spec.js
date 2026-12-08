@@ -104,7 +104,7 @@ async function signIn(page) {
         .getByLabel("Password", { exact: true })
         .fill("Team-owner-password!");
     await page
-        .getByRole("button", { name: /Create studio|Open studio/ })
+        .getByRole("button", { name: /Create studio|Sign in/ })
         .click();
     await expect(tab(page, "Transcribe")).toBeVisible();
 }
@@ -127,7 +127,7 @@ test("two browsers share ongoing transcription, capture independently and keep s
     const invitation = await owner.getByLabel("Invitation link").inputValue();
     expect(invitation).toContain("/join/");
     await owner.screenshot({
-        path: "/tmp/stream-assets-team-invitations.png",
+        path: "/tmp/cuepath-team-invitations.png",
         fullPage: true,
     });
     await owner.getByRole("button", { name: "Close team members" }).click();
@@ -219,11 +219,11 @@ test("two browsers share ongoing transcription, capture independently and keep s
         .poll(() => owner.evaluate(() => window.speechTest.track.readyState))
         .toBe("live");
     await owner.screenshot({
-        path: "/tmp/stream-assets-team-owner.png",
+        path: "/tmp/cuepath-team-owner.png",
         fullPage: true,
     });
     await member.screenshot({
-        path: "/tmp/stream-assets-team-member.png",
+        path: "/tmp/cuepath-team-member.png",
         fullPage: true,
     });
     await member.getByRole("button", { name: "Stop", exact: true }).click();

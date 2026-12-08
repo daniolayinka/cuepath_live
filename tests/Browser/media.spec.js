@@ -15,7 +15,7 @@ async function signIn(page) {
         .getByLabel("Password", { exact: true })
         .fill("Media-browser-test!");
     await page
-        .getByRole("button", { name: /Create studio|Open studio/ })
+        .getByRole("button", { name: /Create studio|Sign in/ })
         .click();
     await expect(
         page.getByRole("navigation", { name: "Content sections" }),
@@ -189,7 +189,7 @@ test("direct cloud upload plays in an independent output page and keeps running 
         .click();
     await expect.poll(() => video.evaluate((el) => el.paused)).toBe(false);
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/video.png",
+        path: "/tmp/cuepath-media-review/video.png",
         fullPage: true,
     });
     await editor(page)
@@ -275,11 +275,11 @@ test("PDF pages render locally, upload directly, and follow operator page select
     ).toBeEnabled();
     await expect(output.locator(".pdf-message")).toHaveCount(0);
     await output.screenshot({
-        path: "/tmp/stream-assets-media-review/pdf-output.png",
+        path: "/tmp/cuepath-media-review/pdf-output.png",
         fullPage: true,
     });
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/files.png",
+        path: "/tmp/cuepath-media-review/files.png",
         fullPage: true,
     });
     await editor(page)
@@ -351,7 +351,7 @@ test("storage stays in the application environment and both sections enable clou
         ).toBeEnabled();
     }
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/storage-removed.png",
+        path: "/tmp/cuepath-media-review/storage-removed.png",
         fullPage: true,
     });
 });
@@ -386,7 +386,7 @@ test("video and files follow the create-group editor flow and preserve items whe
         workspace.getByLabel("Group item", { exact: true }),
     ).toHaveCount(0);
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/video-groups.png",
+        path: "/tmp/cuepath-media-review/video-groups.png",
         fullPage: true,
     });
     await tab(page, "Files").click();
@@ -405,7 +405,7 @@ test("video and files follow the create-group editor flow and preserve items whe
         workspace.locator(".library-item").filter({ hasText: fileName }),
     ).toContainText("1 item");
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/file-groups.png",
+        path: "/tmp/cuepath-media-review/file-groups.png",
         fullPage: true,
     });
     await tab(page, "Video").click();
@@ -541,7 +541,7 @@ test("a late library response cannot undo a newly saved group or its unfinished 
         .fill("https://example.test/pending.mp4");
     await page.setViewportSize({ width: 1218, height: 806 });
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/video-create-group.png",
+        path: "/tmp/cuepath-media-review/video-create-group.png",
         fullPage: true,
     });
     await workspace
@@ -587,7 +587,7 @@ test("a late library response cannot undo a newly saved group or its unfinished 
         }),
     ).toBeVisible();
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/files-create-group.png",
+        path: "/tmp/cuepath-media-review/files-create-group.png",
         fullPage: true,
     });
 });
@@ -745,7 +745,7 @@ test("optimised multi-image slideshow prepares remotely, preserves live edits an
     ).toHaveAttribute("alt", "slide-1.png", { timeout: 8000 });
     await page.setViewportSize({ width: 1218, height: 806 });
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/slideshow.png",
+        path: "/tmp/cuepath-media-review/slideshow.png",
         fullPage: true,
     });
     await output.close();
@@ -773,7 +773,7 @@ test("Create group offers three media types and image groups have image-only ite
     ]);
     await page.setViewportSize({ width: 1218, height: 806 });
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/group-type-menu.png",
+        path: "/tmp/cuepath-media-review/group-type-menu.png",
         fullPage: true,
     });
     await types.getByRole("button", { name: "Image", exact: true }).click();
@@ -798,13 +798,13 @@ test("Create group offers three media types and image groups have image-only ite
     await expect(editor(page).getByRole("alert")).toContainText(
         "Choose an image file for this group.",
     );
-    await input(page).setInputFiles(fixture("newtribes-logo.png"));
+    await input(page).setInputFiles(fixture("sample-logo.png"));
     await expect(editor(page).locator(".media-item")).toHaveCount(1);
     await expect(editor(page).locator(".media-item")).toContainText(
-        "newtribes-logo.png",
+        "sample-logo.png",
     );
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/image-group.png",
+        path: "/tmp/cuepath-media-review/image-group.png",
         fullPage: true,
     });
     await editor(page)
@@ -930,7 +930,7 @@ test("slideshow Preview can be tested before Live then stays still while text is
     );
     await expect(preview).toHaveAttribute("alt", frame);
     await page.screenshot({
-        path: "/tmp/stream-assets-media-review/still-slideshow-preview.png",
+        path: "/tmp/cuepath-media-review/still-slideshow-preview.png",
         fullPage: true,
     });
 });

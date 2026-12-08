@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from "../Components/BrandLogo.vue";
 import { Head, useForm } from "@inertiajs/vue3";
 const props = defineProps({ token: String, email: String, ownerName: String });
 const form = useForm({ name: "", password: "", password_confirmation: "" });
@@ -12,18 +13,7 @@ function submit() {
     <main class="auth-layout">
         <Head title="Join your team" />
         <section class="auth-story">
-            <div class="auth-brand">
-                <img
-                    :src="'/newtribes-logo.png'"
-                    alt="NewTribes Assembly"
-                    style="
-                        width: 90px;
-                        background: white;
-                        border-radius: 5px;
-                        padding: 8px;
-                    "
-                /><span>Stream Assets</span>
-            </div>
+            <div class="auth-brand"><BrandLogo /><span>CuePath</span></div>
             <div>
                 <p class="eyebrow">CREATE TOGETHER</p>
                 <h1>One library.<br />Your own output.</h1>

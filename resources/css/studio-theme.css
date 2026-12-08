@@ -501,9 +501,8 @@
     border-color: var(--ui-border);
 }
 .studio-app.studio-app.dark-mode .wordbrand {
-    padding: 2px 5px;
-    border-radius: 6px;
-    background: #ffffff;
+    padding: 0;
+    background: transparent;
 }
 .studio-app.studio-app
     :is(
@@ -680,4 +679,38 @@
 .studio-app.studio-app .rail-profile-menu .profile-dropdown {
     max-height: calc(100dvh - 90px);
     overflow-y: auto;
+}
+
+.studio-app.studio-app .plan-locked {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+}
+.studio-app.studio-app .plan-lock-card {
+    max-width: 560px;
+    margin: 24px;
+    padding: 40px;
+    border: 1px solid var(--ui-border);
+    border-radius: 14px;
+    background: var(--ui-surface);
+    text-align: center;
+    color: var(--ui-ink);
+}
+.studio-app.studio-app .plan-lock-card > svg {
+    color: var(--ui-action);
+    margin-bottom: 15px;
+}
+.studio-app.studio-app .plan-lock-card h1 {
+    font-size: 25px;
+    line-height: 1.3;
+    margin: 12px 0;
+}
+.studio-app.studio-app .plan-lock-card p:not(.eyebrow) {
+    color: var(--ui-muted);
+    line-height: 1.7;
+    margin-bottom: 22px;
+}
+.studio-app.studio-app .plan-lock-card button {
+    margin: 5px;
 }

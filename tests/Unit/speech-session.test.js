@@ -276,7 +276,7 @@ test("supported vocabulary hints and automatic punctuation are applied locally",
             this.boost = boost;
         }
     };
-    h.state.hints = "NewTribes Assembly\nBrendy Mba";
+    h.state.hints = "CuePath\nBrendy Mba";
     h.state.processing = "mixer";
     await h.engine.start("group");
     assert.equal(h.instances[0].phrases.length, 2);
@@ -308,7 +308,7 @@ test("rejected vocabulary hints restart local recognition without hints", async 
             this.phrase = phrase;
         }
     };
-    h.state.hints = "NewTribes";
+    h.state.hints = "CuePath";
     await h.engine.start("group");
     h.instances[0].onerror({ error: "phrases-not-supported" });
     await new Promise((resolve) => setTimeout(resolve, 550));

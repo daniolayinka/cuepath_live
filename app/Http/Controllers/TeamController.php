@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Events\LiveStateChanged;
 use App\Models\StudioState;
 use App\Models\User;
+use App\WorkspaceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ class TeamController extends Controller
         DB::transaction(function () use ($request, $data, $token, $id): void {
             User::lockForUpdate()->findOrFail($request->user()->id);
             DB::table('team_invitations')->where('owner_id', $request->user()->id)->where('email', $data['email'])->whereNull('accepted_at')->delete();
+            app(WorkspaceAccess::class)->requireSeat($request->user());
             DB::table('team_invitations')->insert(['id' => $id, 'owner_id' => $request->user()->id, 'email' => $data['email'], 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(7), 'created_at' => now(), 'updated_at' => now()]);
         });
 
@@ -55,6 +57,10 @@ class TeamController extends Controller
         abort_unless($member->account_owner_id === $request->user()->id, 404);
         $data = $request->validate(['is_active' => ['required', 'boolean']]);
         $old = DB::transaction(function () use ($member, $data): ?string {
+            $owner = User::lockForUpdate()->findOrFail($member->account_owner_id);
+            if ($data['is_active'] && ! $member->is_active) {
+                app(WorkspaceAccess::class)->requireSeat($owner, exceptMember: $member->id);
+            }
             $member->is_active = $data['is_active'];
             $member->save();
             if ($member->is_active) {
@@ -93,8 +99,12 @@ class TeamController extends Controller
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'password' => ['required', 'confirmed', Password::min(12)]]);
         $user = DB::transaction(function () use ($data, $token): User {
-            $invite = DB::table('team_invitations')->where('token_hash', hash('sha256', $token))->whereNull('accepted_at')->where('expires_at', '>', now())->lockForUpdate()->first();
+            $pending = DB::table('team_invitations')->where('token_hash', hash('sha256', $token))->first();
+            abort_unless($pending, 404);
+            $owner = User::lockForUpdate()->findOrFail($pending->owner_id);
+            $invite = DB::table('team_invitations')->where('id', $pending->id)->whereNull('accepted_at')->where('expires_at', '>', now())->lockForUpdate()->first();
             abort_unless($invite && User::whereKey($invite->owner_id)->where('is_active', true)->exists(), 404);
+            app(WorkspaceAccess::class)->requireSeat($owner, exceptInvitation: $invite->id);
             abort_if(User::where('email', $invite->email)->exists(), 422, 'This email already has an account.');
             $user = User::create([...$data, 'email' => $invite->email]);
             $user->account_owner_id = $invite->owner_id;
@@ -113,5 +123,6 @@ class TeamController extends Controller
     private function owner(Request $request): void
     {
         abort_unless($request->user()->isOwner(), 403, 'Only the account owner can manage members.');
+        app(WorkspaceAccess::class)->requireFeature($request->user(), 'team');
     }
 }

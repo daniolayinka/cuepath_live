@@ -1,0 +1,183 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\SquadPayments;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
+use Tests\TestCase;
+
+class BillingWorkflowTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
+        config(['inertia.ssr.enabled' => false, 'billing.enforce' => true, 'billing.bible_enabled' => false, 'billing.squad.secret_key' => 'sandbox_sk_test-secret', 'billing.squad.environment' => 'sandbox']);
+        Http::preventStrayRequests();
+    }
+
+    private function order(User $user, string $interval = 'monthly'): string
+    {
+        $ref = 'CuePath'.str_replace('-', '', (string) Str::uuid());
+        DB::table('billing_payments')->insert(['id' => (string) Str::uuid(), 'reference' => $ref, 'user_id' => $user->id, 'interval' => $interval, 'amount' => config('billing.prices.'.$interval), 'currency' => 'NGN', 'environment' => 'sandbox', 'email' => $user->email, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+
+        return $ref;
+    }
+
+    private function verified(User $user, string $reference, array $overrides = []): array
+    {
+        $payment = DB::table('billing_payments')->where('reference', $reference)->first();
+
+        return ['success' => true, 'data' => [...['transaction_amount' => (int) $payment->amount, 'transaction_ref' => $reference, 'email' => $user->email, 'transaction_status' => 'Success', 'transaction_currency_id' => 'NGN', 'gateway_transaction_ref' => 'gateway-'.$reference], ...$overrides]];
+    }
+
+    private function webhook(string $reference, ?string $signature = null): TestResponse
+    {
+        $body = json_encode(['Event' => 'charge_successful', 'TransactionRef' => $reference, 'Body' => ['transaction_ref' => $reference]]);
+        $signature ??= strtoupper(hash_hmac('sha512', $body, 'sandbox_sk_test-secret'));
+
+        return $this->call('POST', '/webhooks/squad', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_SQUAD_ENCRYPTED_BODY' => $signature], $body);
+    }
+
+    public function test_checkout_prices_and_identity_come_from_the_server(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        Http::fake(['*/transaction/initiate' => Http::response(['data' => ['checkout_url' => 'https://sandbox-pay.squadco.com/checkout']])]);
+        foreach (['monthly' => 500000, 'annual' => 5000000] as $interval => $amount) {
+            $this->post('/billing/checkout', ['interval' => $interval])->assertRedirect('https://sandbox-pay.squadco.com/checkout');
+            $this->assertDatabaseHas('billing_payments', ['user_id' => $user->id, 'interval' => $interval, 'amount' => $amount, 'currency' => 'NGN', 'status' => 'pending']);
+            Http::assertSent(fn ($request) => $request['amount'] === $amount && $request['email'] === $user->email && $request['currency'] === 'NGN' && $request['is_recurring'] === false && $request->hasHeader('Authorization', 'Bearer sandbox_sk_test-secret'));
+        }
+        $this->assertNull($user->fresh()->paid_until);
+    }
+
+    public function test_checkout_rejects_browser_price_currency_and_customer_overrides(): void
+    {
+        $this->actingAs(User::factory()->create());
+        foreach (['amount' => 1, 'currency' => 'USD', 'user_id' => 999] as $field => $value) {
+            $this->postJson('/billing/checkout', ['interval' => 'monthly', $field => $value])->assertUnprocessable();
+        }
+        $this->postJson('/billing/checkout', ['interval' => 'lifetime'])->assertUnprocessable();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('billing_payments', 0);
+    }
+
+    public function test_verified_callback_and_replayed_webhook_grant_access_only_once(): void
+    {
+        $this->travelTo(now()->startOfDay());
+        $user = User::factory()->create();
+        $ref = $this->order($user);
+        Http::fake(['*/transaction/verify/'.$ref => Http::response($this->verified($user, $ref))]);
+        $this->actingAs($user)->get('/billing/return/'.$ref.'?status=success&amount=1')->assertRedirect('/billing');
+        $until = $user->fresh()->paid_until;
+        $this->assertTrue($until->equalTo(now()->addMonthNoOverflow()));
+        $this->get('/billing/return/'.$ref)->assertRedirect('/billing');
+        $this->webhook($ref)->assertOk();
+        $this->assertTrue($until->equalTo($user->fresh()->paid_until));
+        $this->assertDatabaseHas('billing_payments', ['reference' => $ref, 'status' => 'paid']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_early_annual_renewal_adds_a_year_and_uses_the_workspace_owner(): void
+    {
+        $this->travelTo(now()->startOfDay());
+        $owner = User::factory()->create(['paid_until' => now()->addDays(10)]);
+        $ref = $this->order($owner, 'annual');
+        Http::fake(['*/transaction/verify/'.$ref => Http::response($this->verified($owner, $ref))]);
+        $this->webhook($ref)->assertOk();
+        $this->assertTrue($owner->fresh()->paid_until->equalTo(now()->addDays(10)->addYearNoOverflow()));
+        $this->assertSame('annual', $owner->fresh()->billing_interval);
+    }
+
+    public function test_unsigned_webhooks_and_browser_success_flags_cannot_activate_a_plan(): void
+    {
+        $user = User::factory()->create();
+        $ref = $this->order($user);
+        $this->webhook($ref, str_repeat('0', 128))->assertUnauthorized();
+        Http::assertNothingSent();
+        Http::fake(['*/transaction/verify/'.$ref => Http::response($this->verified($user, $ref, ['transaction_status' => 'Pending']))]);
+        $this->actingAs($user)->get('/billing/return/'.$ref.'?status=Success')->assertRedirect('/billing');
+        $this->assertNull($user->fresh()->paid_until);
+        $this->assertDatabaseHas('billing_payments', ['reference' => $ref, 'status' => 'pending']);
+    }
+
+    public function test_verified_amount_currency_reference_and_email_must_match_the_order(): void
+    {
+        $user = User::factory()->create();
+        foreach (['transaction_amount' => 1, 'transaction_currency_id' => 'USD', 'transaction_ref' => 'other-reference', 'email' => 'other@example.test'] as $key => $value) {
+            $ref = $this->order($user);
+            Http::fake(['*/transaction/verify/'.$ref => Http::response($this->verified($user, $ref, [$key => $value]))]);
+            $this->webhook($ref)->assertUnprocessable();
+            $this->assertNull($user->fresh()->paid_until);
+            $this->assertDatabaseHas('billing_payments', ['reference' => $ref, 'status' => 'pending']);
+        }
+    }
+
+    public function test_customers_cannot_manage_other_workspaces_or_switch_provider_environment(): void
+    {
+        $owner = User::factory()->create();
+        $ref = $this->order($owner);
+        $this->actingAs(User::factory()->create())->get('/billing/return/'.$ref)->assertNotFound();
+        $member = User::factory()->create(['account_owner_id' => $owner->id]);
+        $this->actingAs($member)->post('/billing/checkout', ['interval' => 'monthly'])->assertForbidden();
+        $this->get('/billing')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('payments', [])->where('plan.is_owner', false)->etc());
+        config(['billing.squad.environment' => 'live']);
+        $this->webhook($ref)->assertStatus(503);
+        Http::assertNothingSent();
+    }
+
+    public function test_provider_failure_and_untrusted_checkout_urls_leave_the_customer_free(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        Http::fake(['*/transaction/initiate' => Http::sequence()->push(['data' => ['checkout_url' => 'https://attacker.example/checkout']])->push([], 503)]);
+        $this->post('/billing/checkout', ['interval' => 'monthly'])->assertSessionHasErrors('payment');
+        $this->post('/billing/checkout', ['interval' => 'monthly'])->assertSessionHasErrors('payment');
+        $this->assertNull($user->fresh()->paid_until);
+        $this->assertSame(2, DB::table('billing_payments')->where('status', 'initiation_failed')->count());
+    }
+
+    public function test_pricing_is_public_without_exposing_payment_records(): void
+    {
+        $this->get('/pricing')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->component('Billing')->where('authenticated', false)->where('payments', [])->where('plan.prices.monthly', 500000)->etc());
+        Http::assertNothingSent();
+    }
+
+    public function test_one_provider_transaction_cannot_pay_two_orders(): void
+    {
+        $user = User::factory()->create();
+        $first = $this->order($user);
+        $second = $this->order($user);
+        Http::fake([
+            '*/transaction/verify/'.$first => Http::response($this->verified($user, $first, ['gateway_transaction_ref' => 'same-gateway'])),
+            '*/transaction/verify/'.$second => Http::response($this->verified($user, $second, ['gateway_transaction_ref' => 'same-gateway'])),
+        ]);
+        $this->webhook($first)->assertOk();
+        $until = $user->fresh()->paid_until;
+        $this->webhook($second)->assertUnprocessable();
+        $this->assertTrue($until->equalTo($user->fresh()->paid_until));
+        $this->assertDatabaseHas('billing_payments', ['reference' => $second, 'status' => 'pending']);
+    }
+
+    public function test_missing_squad_credentials_disable_checkout_without_network_calls(): void
+    {
+        config(['billing.squad.secret_key' => null]);
+        $this->actingAs(User::factory()->create())->get('/billing')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->component('Billing')->where('checkoutReady', false)->where('plan.prices.monthly', 500000)->where('plan.prices.annual', 5000000)->etc());
+        $this->post('/billing/checkout', ['interval' => 'monthly'])->assertStatus(503);
+        Http::assertNothingSent();
+    }
+
+    public function test_live_key_is_not_treated_as_ready_in_sandbox_mode(): void
+    {
+        config(['billing.squad.secret_key' => 'live_sk_example', 'billing.squad.environment' => 'sandbox']);
+        $this->assertFalse(app(SquadPayments::class)->configured());
+        $this->actingAs(User::factory()->create())->post('/billing/checkout', ['interval' => 'monthly'])->assertStatus(503);
+        Http::assertNothingSent();
+    }
+}

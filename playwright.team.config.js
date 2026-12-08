@@ -20,7 +20,7 @@ export default defineConfig({
             APP_ENV: "testing",
             APP_URL: "http://127.0.0.1:8095",
             DB_CONNECTION: "sqlite",
-            DB_DATABASE: "/tmp/stream-assets-team-browser.sqlite",
+            DB_DATABASE: "/tmp/cuepath-team-browser.sqlite",
             SESSION_DRIVER: "file",
             SESSION_SECURE_COOKIE: "false",
             CACHE_STORE: "array",

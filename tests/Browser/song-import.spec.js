@@ -17,7 +17,7 @@ async function signIn(page) {
         .getByLabel("Password", { exact: true })
         .fill("Song-import-password!");
     await page
-        .getByRole("button", { name: /Create studio|Open studio/ })
+        .getByRole("button", { name: /Create studio|Sign in/ })
         .click();
     await expect(
         page.getByRole("navigation", { name: "Content sections" }),
@@ -65,7 +65,7 @@ async function runBookmark(source, bookmark) {
     await source.evaluate((url) => {
         location.href = url;
     }, bookmark);
-    return source.frameLocator("#stream-assets-song-library-import");
+    return source.frameLocator("#cuepath-song-library-import");
 }
 function confirmation(page) {
     return page.getByRole("checkbox", {
@@ -110,13 +110,13 @@ test("signed-in bookmark transfers songs for scoped review, imports selection an
         },
     ];
     const bookmark = await page
-        .getByRole("link", { name: "Send songs to Stream Assets", exact: true })
+        .getByRole("link", { name: "Send songs to CuePath", exact: true })
         .getAttribute("href");
     const source = await sourcePage(context, songs);
     const panel = await runBookmark(source, bookmark);
     const popupPromise = context.waitForEvent("page");
     await panel
-        .getByRole("button", { name: "Review in Stream Assets", exact: true })
+        .getByRole("button", { name: "Review in CuePath", exact: true })
         .click();
     const review = await popupPromise;
     await expect(
@@ -159,7 +159,7 @@ test("signed-in bookmark transfers songs for scoped review, imports selection an
             .filter({ hasText: "2 imported · 0 skipped. Import complete." }),
     ).toBeVisible();
     await review.screenshot({
-        path: "/tmp/stream-assets-song-import-complete.png",
+        path: "/tmp/cuepath-song-import-complete.png",
         fullPage: true,
     });
     await review
@@ -187,7 +187,7 @@ test("signed-in bookmark transfers songs for scoped review, imports selection an
     expect(sourceCount).toBe(4);
     expect(await source.evaluate(() => window.sourceNetworkCalls)).toBe(0);
     await panel
-        .getByRole("button", { name: "Review in Stream Assets", exact: true })
+        .getByRole("button", { name: "Review in CuePath", exact: true })
         .click();
     await expect(
         review.getByText(/4 cached records.*1 new.*2 duplicates/),
@@ -214,7 +214,7 @@ test("signed-in bookmark transfers songs for scoped review, imports selection an
         }),
     ).toBeDisabled();
     await review.screenshot({
-        path: "/tmp/stream-assets-song-import-review.png",
+        path: "/tmp/cuepath-song-import-review.png",
         fullPage: true,
     });
     await review.setViewportSize({ width: 390, height: 844 });
@@ -343,7 +343,7 @@ test("long songs open the lyrics editor immediately and personal bookmarks survi
         await page.evaluate(() => document.documentElement.scrollHeight),
     ).toBeLessThanOrEqual(806);
     await page.screenshot({
-        path: "/tmp/stream-assets-compact-lyrics.png",
+        path: "/tmp/cuepath-compact-lyrics.png",
         fullPage: true,
     });
     await page.getByLabel("Profile menu", { exact: true }).click();
@@ -387,7 +387,7 @@ test("long songs open the lyrics editor immediately and personal bookmarks survi
         .evaluate((el) => el.getBoundingClientRect().width);
     expect(editorWidth).toBeGreaterThan(450);
     await page.screenshot({
-        path: "/tmp/stream-assets-song-bookmarks.png",
+        path: "/tmp/cuepath-song-bookmarks.png",
         fullPage: true,
     });
     await page
@@ -435,7 +435,7 @@ test("one Save song action persists a new song title, lyrics, artist and design"
         page.locator(".notification-region .banner.success"),
     ).toHaveCount(0);
     await page.screenshot({
-        path: "/tmp/stream-assets-inline-saved.png",
+        path: "/tmp/cuepath-inline-saved.png",
         fullPage: true,
     });
     await expect(
@@ -640,11 +640,11 @@ test("song slides use smaller margins and fit long lyrics into the larger text a
         )
         .toEqual([0, 0, 1920, 1080]);
     await output.screenshot({
-        path: "/tmp/stream-assets-song-padding-review/native-1920-song.png",
+        path: "/tmp/cuepath-song-padding-review/native-1920-song.png",
     });
     await page.setViewportSize({ width: 1218, height: 806 });
     await page.screenshot({
-        path: "/tmp/stream-assets-song-padding-review/full-song.png",
+        path: "/tmp/cuepath-song-padding-review/full-song.png",
         fullPage: true,
     });
     for (const layout of ["left", "right", "quarter"]) {
@@ -899,5 +899,5 @@ test("appearance autosaves and dark mode persists without changing the graphic",
     await page.reload();
     await expect(page.locator(".studio-app")).toHaveClass(/dark-mode/);
     await expect(page.getByLabel("Screen format", { exact: true })).toHaveValue("right");
-    await page.screenshot({ path: "/tmp/stream-assets-dark-mode.png", fullPage: true });
+    await page.screenshot({ path: "/tmp/cuepath-dark-mode.png", fullPage: true });
 });

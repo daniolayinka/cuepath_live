@@ -6,7 +6,9 @@ use App\Events\LiveStateChanged;
 use App\Models\MediaAsset;
 use App\Models\MediaGroup;
 use App\Models\StudioState;
+use App\Models\User;
 use App\R2MediaStorage;
+use App\WorkspaceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +22,7 @@ class MediaController extends Controller
 {
     public function index(Request $request, R2MediaStorage $storage): JsonResponse
     {
-        return response()->json(['assets' => MediaAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'groups' => MediaGroup::where('user_id', $request->user()->workspaceId())->orderBy('name')->get(), 'cloud_ready' => $storage->configured(), 'max_upload_bytes' => config('media.max_upload_bytes'), 'library_limit_bytes' => config('media.library_limit_bytes')]);
+        return response()->json(['assets' => MediaAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'groups' => MediaGroup::where('user_id', $request->user()->workspaceId())->orderBy('name')->get(), 'cloud_ready' => $storage->configured(), 'max_upload_bytes' => config('media.max_upload_bytes'), 'library_limit_bytes' => app(WorkspaceAccess::class)->storageLimit()]);
     }
 
     public function createGroup(Request $request): JsonResponse
@@ -62,7 +64,7 @@ class MediaController extends Controller
             return;
         }
         $kinds = match ($assetKind) {
-            'pdf', 'slides' => ['file'],
+            'pdf', 'slides', 'docx' => ['file'],
             'image' => ['image', 'slideshow'],
             default => [$assetKind],
         };
@@ -173,10 +175,11 @@ class MediaController extends Controller
         $kind = str_starts_with($data['content_type'], 'video/') ? 'video' : (str_starts_with($data['content_type'], 'image/') ? 'image' : 'pdf');
         $this->validateGroup($request, $data['group_id'] ?? null, $kind);
         $asset = DB::transaction(function () use ($data, $kind, $request): MediaAsset {
-            StudioState::lockForUpdate()->orderBy('id')->firstOrFail();
-            abort_if(MediaAsset::where('source', 'r2')->sum('size') + $data['size'] > config('media.library_limit_bytes'), 422, 'The app’s cloud library allowance has been reached. Remove unused assets before uploading.');
+            User::lockForUpdate()->findOrFail($request->user()->workspaceId());
+            $access = app(WorkspaceAccess::class);
+            abort_if($access->usedStorage($request->user()) + $data['size'] > $access->storageLimit(), 422, 'Your workspace media storage allowance has been reached. Remove unused assets before uploading.');
             $asset = MediaAsset::create([...$data, 'kind' => $kind, 'source' => 'r2', 'status' => 'uploading', 'user_id' => $request->user()->workspaceId()]);
-            $asset->update(['path' => 'stream-assets/'.$request->user()->workspaceId().'/'.$asset->id]);
+            $asset->update(['path' => 'workspaces/'.$request->user()->workspaceId().'/media/'.$asset->id]);
 
             return $asset;
         });
@@ -196,6 +199,7 @@ class MediaController extends Controller
     {
         $this->authorizeAsset($request, $mediaAsset);
         abort_unless($mediaAsset->source === 'r2', 422);
+        abort_if($mediaAsset->kind === 'docx' || isset($mediaAsset->metadata['original_format']), 422, 'Converted documents cannot be completed through the media upload endpoint.');
         $metadata = $request->validate(['duration' => ['nullable', 'numeric', 'min:0', 'max:864000'], 'pages' => ['nullable', 'integer', 'between:1,2000']]);
         abort_unless($storage->verify($mediaAsset), 422, 'The upload is incomplete or its size/type differs. Retry the upload.');
         $mediaAsset->update(['status' => 'ready', 'metadata' => $metadata]);
@@ -206,6 +210,9 @@ class MediaController extends Controller
     public function metadata(Request $request, MediaAsset $mediaAsset): JsonResponse
     {
         $this->authorizeAsset($request, $mediaAsset);
+        if ($mediaAsset->kind === 'docx' || isset($mediaAsset->metadata['original_format'])) {
+            return response()->json($mediaAsset);
+        }
         $data = $request->validate(['duration' => ['sometimes', 'numeric', 'min:0', 'max:864000'], 'pages' => ['sometimes', 'integer', 'between:1,2000']]);
         $mediaAsset->update(['metadata' => [...($mediaAsset->metadata ?? []), ...$data]]);
 
@@ -223,6 +230,9 @@ class MediaController extends Controller
     public function output(string $token, MediaAsset $mediaAsset, R2MediaStorage $storage): RedirectResponse
     {
         $state = StudioState::where('output_token', $token)->firstOrFail();
+        $viewer = User::findOrFail($state->user_id);
+        app(WorkspaceAccess::class)->requireFeature($viewer, 'video');
+        abort_unless($mediaAsset->user_id === $viewer->workspaceId(), 404);
         $permitted = false;
         foreach ([$state->background, $state->prepared_media] as $media) {
             if (($media['id'] ?? null) === $mediaAsset->id || in_array($mediaAsset->id, array_column($media['metadata']['slides'] ?? [], 'id'), true)) {
@@ -240,7 +250,7 @@ class MediaController extends Controller
         $asset = MediaAsset::findOrFail($data['asset_id']);
         $this->authorizeAsset($request, $asset);
         abort_unless($asset->status === 'ready', 422, 'Finish uploading before sending this asset to Live.');
-        if ($asset->kind === 'pdf' && isset($asset->metadata['pages'])) {
+        if (in_array($asset->kind, ['pdf', 'docx'], true) && isset($asset->metadata['pages'])) {
             abort_if(($data['page'] ?? 1) > $asset->metadata['pages'], 422, 'Choose an available PDF page.');
         }
         $background = $this->background($asset);
@@ -290,7 +300,7 @@ class MediaController extends Controller
                 $background['playing'] = $data['action'] === 'play';
             }
             if ($data['action'] === 'page') {
-                abort_unless(in_array($asset->kind, ['pdf', 'slides', 'slideshow']), 422);
+                abort_unless(in_array($asset->kind, ['pdf', 'docx', 'slides', 'slideshow']), 422);
                 abort_if($data['page'] > ($asset->kind === 'slideshow' ? count($background['metadata']['slides']) : ($asset->metadata['pages'] ?? 2000)), 422);
                 if ($asset->kind === 'slideshow') {
                     $background['position'] = ($data['page'] - 1) * $background['metadata']['interval'];

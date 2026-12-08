@@ -89,7 +89,7 @@ async function signIn(page) {
         .getByLabel("Password", { exact: true })
         .fill("Test-password-123");
     await page
-        .getByRole("button", { name: /Create studio|Open studio/ })
+        .getByRole("button", { name: /Create studio|Sign in/ })
         .click();
     await page
         .getByRole("navigation", { name: "Content sections" })
@@ -175,7 +175,7 @@ test("capture survives all sections, saves final results once, resumes and relea
     await expect(railTranscribe.locator(".capture-badge")).toBeVisible();
     await expect(page.locator(".top-navigation .capture-badge")).toBeVisible();
     await page.screenshot({
-        path: "/tmp/stream-assets-transcribe-review/background-session.png",
+        path: "/tmp/cuepath-transcribe-review/background-session.png",
         fullPage: true,
     });
     expect(await page.evaluate(() => speechTest.starts)).toBe(1);
@@ -285,7 +285,7 @@ test("capture survives all sections, saves final results once, resumes and relea
             .getByRole("button", { name: "Save appearance", exact: true }),
     ).toBeVisible();
     await page.screenshot({
-        path: "/tmp/stream-assets-transcribe-review/design-standard.png",
+        path: "/tmp/cuepath-transcribe-review/design-standard.png",
         fullPage: true,
     });
     const type = page.getByRole("group", {
@@ -319,7 +319,7 @@ test("capture survives all sections, saves final results once, resumes and relea
         /layout-quarter/,
     );
     await page.screenshot({
-        path: "/tmp/stream-assets-transcribe-review/desktop.png",
+        path: "/tmp/cuepath-transcribe-review/desktop.png",
         fullPage: true,
     });
 });
@@ -374,7 +374,7 @@ test("missing local model prevents capture and offers explicit setup", async ({
     ).toBeVisible();
     expect(await page.evaluate(() => speechTest.starts)).toBe(0);
     await page.screenshot({
-        path: "/tmp/stream-assets-transcribe-review/audio-setup.png",
+        path: "/tmp/cuepath-transcribe-review/audio-setup.png",
         fullPage: true,
     });
 });
@@ -444,7 +444,7 @@ test("mobile workspace has no horizontal overflow", async ({ page }) => {
         page.getByRole("button", { name: "Start capture", exact: true }),
     ).toBeVisible();
     await page.screenshot({
-        path: "/tmp/stream-assets-transcribe-review/mobile.png",
+        path: "/tmp/cuepath-transcribe-review/mobile.png",
         fullPage: true,
     });
 });

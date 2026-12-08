@@ -8,6 +8,7 @@ import {
     nextTick,
 } from "vue";
 import PdfPage from "./PdfPage.vue";
+import DocumentPage from "./DocumentPage.vue";
 import SlideshowLayer from "./SlideshowLayer.vue";
 import { loadYouTube, mediaPosition, shouldPlay } from "../lib/media";
 const props = defineProps({
@@ -245,6 +246,12 @@ onBeforeUnmount(() => {
             alt=""
             @load="emit('ready')"
             @error="fail('The background image could not load.')"
+        />
+        <DocumentPage
+            v-else-if="background.kind === 'docx'"
+            :metadata="background.metadata"
+            :page="background.page || 1"
+            @ready="emit('ready')"
         />
         <PdfPage
             :key="background.id + retryKey"

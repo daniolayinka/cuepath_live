@@ -34,6 +34,7 @@ import { inspectPdf } from "../lib/pdf";
 import { mediaPosition, slideshowIndex } from "../lib/media";
 import { optimiseImage } from "../lib/image-upload";
 import PdfPage from "./PdfPage.vue";
+import DocumentPage from "./DocumentPage.vue";
 const props = defineProps({
     kind: String,
     active: Boolean,
@@ -239,7 +240,7 @@ const all = computed(() => assets.value);
 const sectionAssets = computed(() =>
     all.value.filter((a) =>
         props.kind === "file"
-            ? ["pdf", "slides"].includes(a.kind)
+            ? ["pdf", "slides", "docx"].includes(a.kind)
             : ["video", "image", "slideshow"].includes(a.kind),
     ),
 );
@@ -267,7 +268,7 @@ const groupKey = computed(
 );
 function matchesKind(asset, type) {
     return type === "file"
-        ? ["pdf", "slides"].includes(asset.kind)
+        ? ["pdf", "slides", "docx"].includes(asset.kind)
         : asset.kind === type;
 }
 const groupChoices = computed(() => [
@@ -276,7 +277,9 @@ const groupChoices = computed(() => [
             sectionAssets.value
                 .filter((a) => !a.group_id)
                 .map((a) =>
-                    ["pdf", "slides"].includes(a.kind) ? "file" : a.kind,
+                    ["pdf", "slides", "docx"].includes(a.kind)
+                        ? "file"
+                        : a.kind,
                 ),
         ),
     ].map((type) => ({
@@ -731,6 +734,27 @@ async function chooseUpload(event) {
     event.target.value = "";
     if (file) await prepareUpload(file);
 }
+async function resizeDocument(event) {
+    if (!selected.value || working.value) return;
+    working.value = true;
+    error.value = "";
+    try {
+        const asset = await api(
+            `/studio/documents/${selected.value.id}/size`,
+            "PATCH",
+            { font_size: Number(event.target.value) },
+        );
+        assets.value = assets.value.map((a) => (a.id === asset.id ? asset : a));
+        pages.value = asset.metadata.pages;
+        page.value = 1;
+        await prepareSelected();
+        flash("Pages updated. Send to Live to apply the new text size.");
+    } catch (e) {
+        error.value = e.message;
+    } finally {
+        working.value = false;
+    }
+}
 async function upload(localFile) {
     const file = localFile instanceof File ? localFile : uploadFile.value;
     if (!file) return;
@@ -758,6 +782,18 @@ async function upload(localFile) {
             throw Error(
                 `Choose a file smaller than ${Math.round(maxUpload.value / 1048576)} MB.`,
             );
+        if (props.kind === "file" && /\.(docx|pptx)$/i.test(file.name)) {
+            const body = new FormData();
+            body.append("document", file);
+            if (groupId.value) body.append("group_id", groupId.value);
+            const asset = await api("/studio/documents", "POST", body);
+            assets.value.unshift(asset);
+            selectedId.value = asset.id;
+            addingItem.value = false;
+            uploadFile.value = null;
+            flash("Document prepared. Select a page and send it to Live.");
+            return asset;
+        }
         const meta = await metadata(file);
         const type = mime(file);
         const signed = uploadAsset.value
@@ -1064,7 +1100,7 @@ defineExpose({ publish, rememberMetadata });
                 class="media-file-input"
                 :accept="
                     kind === 'file'
-                        ? '.pdf'
+                        ? '.pdf,.pptx,.docx'
                         : groupKind === 'image'
                           ? '.jpg,.jpeg,.png,.webp'
                           : '.mp4,.webm'
@@ -1671,9 +1707,9 @@ defineExpose({ publish, rememberMetadata });
                             sent live</label
                         ></template
                     >
-                    <template v-if="selected.kind === 'pdf'"
+                    <template v-if="['pdf', 'docx'].includes(selected.kind)"
                         ><div class="field-row">
-                            <h3>PDF pages</h3>
+                            <h3>Document pages</h3>
                             <span>{{ page }} / {{ pages }}</span>
                         </div>
                         <label
@@ -1691,7 +1727,13 @@ defineExpose({ publish, rememberMetadata });
                                 :aria-label="`Preview page ${number}`"
                                 @click="page = number"
                             >
+                                <DocumentPage
+                                    v-if="selected.kind === 'docx'"
+                                    :metadata="selected.metadata"
+                                    :page="number"
+                                />
                                 <PdfPage
+                                    v-else
                                     :url="sourceUrl"
                                     :page="number"
                                     thumbnail
@@ -1717,6 +1759,28 @@ defineExpose({ publish, rememberMetadata });
                             </button>
                         </div></template
                     >
+                    <template v-if="selected.kind === 'docx'">
+                        <label
+                            >Presentation text size<select
+                                :value="selected.metadata.font_size"
+                                :disabled="working"
+                                @change="resizeDocument"
+                            >
+                                <option
+                                    v-for="size in [32, 40, 52, 64, 76, 88]"
+                                    :value="size"
+                                    :key="size"
+                                >
+                                    {{ size }} px
+                                </option>
+                            </select></label
+                        >
+                        <p class="field-help">
+                            Landscape text pages. Larger text creates more
+                            pages. Images and original Word formatting are not
+                            included. Live changes only when you send it again.
+                        </p>
+                    </template>
                     <label class="media-overlay-option"
                         ><input type="checkbox" v-model="keepGraphics" />Keep
                         live text over this media</label
@@ -1867,7 +1931,10 @@ defineExpose({ publish, rememberMetadata });
                                 Next slide<SkipForward :size="14" />
                             </button>
                         </div>
-                        <div v-if="selected.kind === 'pdf'" class="field-row">
+                        <div
+                            v-if="['pdf', 'docx'].includes(selected.kind)"
+                            class="field-row"
+                        >
                             <button
                                 class="secondary"
                                 :disabled="liveBackground.page <= 1 || working"
@@ -2139,7 +2206,8 @@ defineExpose({ publish, rememberMetadata });
     border-color: #8d9f78;
     background: #edf1e6;
 }
-.media-pages .pdf-page {
+.media-pages .pdf-page,
+.media-pages .document-page {
     height: 90px;
     pointer-events: none;
 }

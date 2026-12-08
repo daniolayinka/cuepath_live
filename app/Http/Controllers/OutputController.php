@@ -20,9 +20,11 @@ class OutputController extends Controller
     public function state(string $token, Request $request): JsonResponse
     {
         $state = StudioState::where('output_token', $token)->firstOrFail();
-        $payload = $request->has('revision') && (string) $request->query('revision') === (string) $state->revision
+        $visible = $state->livePayload();
+        $sameAccess = ! config('billing.enforce') || $request->query('entitlement') === ($visible['entitlement'] ?? null);
+        $payload = $sameAccess && $request->has('revision') && (string) $request->query('revision') === (string) $state->revision
             ? ['unchanged' => true, 'revision' => $state->revision]
-            : $state->livePayload();
+            : $visible;
 
         return response()->json([...$payload, 'server_time' => (int) round(microtime(true) * 1000)])->header('Cache-Control', 'no-store, private');
     }

@@ -22,7 +22,7 @@ export default defineConfig({
             APP_ENV: "testing",
             APP_URL: "http://127.0.0.1:8098",
             DB_CONNECTION: "sqlite",
-            DB_DATABASE: "/tmp/stream-assets-ticker-browser.sqlite",
+            DB_DATABASE: "/tmp/cuepath-ticker-browser.sqlite",
             SESSION_DRIVER: "file",
             SESSION_SECURE_COOKIE: "false",
             CACHE_STORE: "array",
