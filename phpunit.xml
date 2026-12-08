@@ -18,6 +18,9 @@
         </include>
     </source>
     <php>
+        <env name="PUBLIC_SITE_URL" value="https://cuepathlive.com" force="true"/>
+        <env name="CUSTOMER_APP_URL" value="https://app.cuepathlive.com" force="true"/>
+        <env name="CUSTOMER_SEPARATE_HOSTS" value="false" force="true"/>
         <env name="BILLING_ENFORCEMENT_ENABLED" value="false"/>
         <env name="BIBLE_ENABLED" value="true"/>
         <env name="APP_ENV" value="testing"/>

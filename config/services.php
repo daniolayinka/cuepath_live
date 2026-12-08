@@ -9,8 +9,7 @@ return [
     ],
 
     'bible' => [
-        'base_url' => env('API_BIBLE_REST', 'https://rest.api.bible'),
-        'key' => env('API_BIBLE_KEY'),
+        'base_url' => env('AO_BIBLE_REST', 'https://bible.helloao.org/api'),
     ],
 
     /*

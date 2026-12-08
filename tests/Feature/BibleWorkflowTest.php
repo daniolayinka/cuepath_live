@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\BibleApi;
 use App\Events\LiveStateChanged;
 use App\Models\StudioState;
 use App\Models\User;
@@ -16,7 +17,7 @@ class BibleWorkflowTest extends TestCase
     {
         parent::setUp();
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
-        config(['services.bible.key' => 'test-private-key', 'services.bible.base_url' => 'https://rest.api.bible']);
+        config(['services.bible.base_url' => 'https://bible.helloao.org/api']);
         Http::preventStrayRequests();
         Event::fake([LiveStateChanged::class]);
     }
@@ -30,73 +31,73 @@ class BibleWorkflowTest extends TestCase
 
     private function selection(): array
     {
-        return ['translation' => 'NIV', 'book' => 'JHN', 'chapter' => 'JHN.3', 'verses' => [2, 1], 'config' => ['layout' => 'full', 'background' => '#172239', 'foreground' => '#FFFFFF', 'accent' => '#B89A5A', 'logo_id' => null, 'font_size' => 86]];
+        return ['translation' => 'BSB', 'book' => 'JHN', 'chapter' => 'JHN.3', 'verses' => [2, 1], 'config' => ['layout' => 'full', 'background' => '#172239', 'foreground' => '#FFFFFF', 'accent' => '#B89A5A', 'logo_id' => null, 'font_size' => 86]];
     }
 
     private function fakeSource(bool $failChapter = false, bool $attribution = true): void
     {
-        Http::fake(function ($request) use ($failChapter, $attribution) {
+        $versions = [];
+        foreach (BibleApi::VERSIONS as $code => $id) {
+            $versions[] = ['id' => $id, 'name' => $code === 'BSB' ? 'Berean Standard Bible' : $code, 'license' => ['publicDomain' => $attribution, 'commercialUse' => $attribution ? 'allowed' : 'not-allowed']];
+        }
+        Http::fake(function ($request) use ($failChapter, $versions) {
             $path = parse_url($request->url(), PHP_URL_PATH);
-            if ($path === '/v1/bibles') {
-                return Http::response(['data' => [['id' => '78a9f6124f344018-01', 'name' => 'New International Version'], ['id' => '63097d2a0a2f7db3-01', 'name' => 'New King James Version'], ['id' => 'd6e14a625393b4da-01', 'name' => 'New Living Translation'], ['id' => 'unrequested', 'name' => 'Another translation']]]);
+            if ($path === '/api/available_translations.json') {
+                return Http::response(['translations' => [...$versions, ['id' => 'unrequested', 'name' => 'Another translation']]]);
             }
-            if (str_ends_with($path, '/books')) {
-                return Http::response(['data' => [['id' => 'JHN', 'name' => 'John', 'chapters' => [['id' => 'JHN.intro', 'number' => 'intro'], ['id' => 'JHN.3', 'number' => '3']]]]]);
+            $translation = collect($versions)->firstWhere('id', explode('/', $path)[2]);
+            if (str_ends_with($path, '/books.json')) {
+                return Http::response(['translation' => $translation, 'books' => [['id' => 'JHN', 'name' => 'John', 'numberOfChapters' => 3]]]);
             }
             if ($failChapter) {
                 return Http::response(['message' => 'Private upstream error'], 403);
             }
-            // Invented fixture text, not licensed scripture.
-            $content = [];
+            $content = [['type' => 'heading', 'text' => 'Omit heading']];
             for ($number = 1; $number <= 8; $number++) {
-                $content[] = ['type' => 'tag', 'name' => 'para', 'items' => [['type' => 'tag', 'name' => 'verse-span', 'attrs' => ['verseId' => 'JHN.3.'.$number], 'items' => [['type' => 'text', 'text' => 'Fixture verse '.$number.'. '], ['type' => 'tag', 'name' => 'char', 'items' => [['type' => 'text', 'text' => 'Read-only source words.']]], ['type' => 'tag', 'name' => 'note', 'items' => [['type' => 'text', 'text' => 'Omit footnote.']]]]]]];
+                $content[] = ['type' => 'verse', 'number' => $number, 'text' => 'Fixture verse '.$number.'. Read-only source words.'.($number === 8 ? ' Second paragraph.' : ''), 'footnotes' => [['text' => 'Omit footnote']]];
             }
 
-            $content[] = ['type' => 'tag', 'name' => 'para', 'items' => [['type' => 'text', 'attrs' => ['verseId' => 'JHN.3.8'], 'text' => 'Second paragraph.']]];
-
-            return Http::response(['data' => ['reference' => 'John 3', 'copyright' => $attribution ? '© Test translation. Fixture only.' : '', 'content' => $content], 'meta' => ['fumsToken' => $attribution ? 'fixture-view-token' : null]]);
+            return Http::response(['translation' => $translation, 'book' => ['id' => 'JHN'], 'chapter' => ['number' => 3, 'content' => $content]]);
         });
     }
 
     public function test_bible_endpoints_require_authentication(): void
     {
         $this->getJson('/studio/bible/translations')->assertUnauthorized();
-        $this->getJson('/studio/bible/books?translation=NIV')->assertUnauthorized();
+        $this->getJson('/studio/bible/books?translation=BSB')->assertUnauthorized();
         $this->getJson('/studio/bible/chapter')->assertUnauthorized();
         $this->postJson('/studio/bible/preview', $this->selection())->assertUnauthorized();
         $this->postJson('/studio/bible/live', $this->selection())->assertUnauthorized();
         Http::assertNothingSent();
     }
 
-    public function test_catalogue_only_exposes_requested_versions_and_caches_using_private_credentials(): void
+    public function test_catalogue_only_exposes_approved_public_domain_versions_without_credentials(): void
     {
         $this->owner();
         $this->fakeSource();
-        $this->getJson('/studio/bible/translations')->assertOk()->assertJsonCount(3)->assertJsonPath('0.code', 'NIV')->assertJsonPath('2.code', 'NLT')->assertDontSee('test-private-key');
+        $this->getJson('/studio/bible/translations')->assertOk()->assertJsonCount(5)->assertJsonPath('0.code', 'KJV')->assertJsonPath('1.code', 'BSB');
         $this->getJson('/studio/bible/translations')->assertOk();
         Http::assertSentCount(1);
-        Http::assertSent(fn ($request) => $request->hasHeader('api-key', 'test-private-key') && ! str_contains($request->url(), 'test-private-key'));
-        config(['services.bible.key' => 'different-test-private-key']);
-        $this->getJson('/studio/bible/translations')->assertOk();
-        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => ! $request->hasHeader('api-key'));
+        $this->getJson('/studio/bible/books?translation=NIV')->assertUnprocessable();
         $this->getJson('/studio/bible/books?translation=OTHER')->assertUnprocessable();
     }
 
-    public function test_chapters_are_served_from_cache_for_fourteen_days_then_refetched(): void
+    public function test_chapters_are_served_from_cache_for_six_months_then_refetched(): void
     {
         $this->owner();
         $this->fakeSource();
-        $url = '/studio/bible/chapter?translation=NIV&book=JHN&chapter=JHN.3';
+        $url = '/studio/bible/chapter?translation=BSB&book=JHN&chapter=JHN.3';
 
         $this->getJson($url)->assertOk()->assertJsonCount(8, 'verses');
         Http::assertSentCount(2);
 
-        $this->travel(13)->days();
-        $this->getJson($url)->assertOk()->assertJsonPath('fums_token', 'fixture-view-token');
+        $this->travel(5)->months();
+        $this->getJson($url)->assertOk()->assertJsonPath('provider', 'ao-lab');
         $this->postJson('/studio/bible/preview', $this->selection())->assertOk();
         Http::assertSentCount(2);
 
-        $this->travel(1)->days();
+        $this->travel(2)->months();
         $this->travel(1)->seconds();
         $this->getJson($url)->assertOk()->assertJsonCount(8, 'verses');
         Http::assertSentCount(4);
@@ -107,9 +108,9 @@ class BibleWorkflowTest extends TestCase
         $state = $this->owner();
         $before = $state->snapshot;
         $this->fakeSource();
-        $this->getJson('/studio/bible/books?translation=NIV')->assertOk()->assertJsonCount(1, '0.chapters')->assertJsonPath('0.chapters.0.number', 3);
-        $this->getJson('/studio/bible/chapter?translation=NIV&book=JHN&chapter=JHN.3')->assertOk()->assertJsonCount(8, 'verses')->assertJsonPath('verses.0.text', 'Fixture verse 1. Read-only source words.')->assertJsonPath('verses.7.text', 'Fixture verse 8. Read-only source words. Second paragraph.')->assertDontSee('Omit footnote');
-        $this->postJson('/studio/bible/preview', $this->selection())->assertOk()->assertJsonCount(1, 'slides')->assertJsonPath('slides.0.body', "1 Fixture verse 1. Read-only source words.\n2 Fixture verse 2. Read-only source words.")->assertJsonPath('slides.0.reference', 'John 3:1–2 · NIV')->assertJsonPath('slides.0.copyright', '© Test translation. Fixture only.')->assertJsonPath('slides.0.fums_token', 'fixture-view-token');
+        $this->getJson('/studio/bible/books?translation=BSB')->assertOk()->assertJsonCount(3, '0.chapters')->assertJsonPath('0.chapters.2.number', 3);
+        $this->getJson('/studio/bible/chapter?translation=BSB&book=JHN&chapter=JHN.3')->assertOk()->assertJsonCount(8, 'verses')->assertJsonPath('verses.0.text', 'Fixture verse 1. Read-only source words.')->assertJsonPath('verses.7.text', 'Fixture verse 8. Read-only source words. Second paragraph.')->assertDontSee('Omit footnote');
+        $this->postJson('/studio/bible/preview', $this->selection())->assertOk()->assertJsonCount(1, 'slides')->assertJsonPath('slides.0.body', "1 Fixture verse 1. Read-only source words.\n2 Fixture verse 2. Read-only source words.")->assertJsonPath('slides.0.reference', 'John 3:1–2 · BSB')->assertJsonPath('slides.0.copyright', 'Berean Standard Bible · Public domain · Source: AO Lab Free Use Bible API')->assertJsonMissingPath('slides.0.fums_token');
         $this->assertSame($before, $state->fresh()->snapshot);
         $this->assertDatabaseCount('graphic_items', 0);
         Event::assertNotDispatched(LiveStateChanged::class);
@@ -121,7 +122,7 @@ class BibleWorkflowTest extends TestCase
         $state = $this->owner();
         $this->fakeSource();
         $body = $this->selection();
-        $this->postJson('/studio/bible/live', $body)->assertOk()->assertJsonPath('snapshot.kind', 'bible')->assertJsonPath('snapshot.reference', 'John 3:1–2 · NIV');
+        $this->postJson('/studio/bible/live', $body)->assertOk()->assertJsonPath('snapshot.kind', 'bible')->assertJsonPath('snapshot.reference', 'John 3:1–2 · BSB');
         $published = $state->fresh()->snapshot;
         foreach ([['body' => 'Injected scripture'], ['verses' => [199]], ['verses' => [1, 1]], ['verses' => []], ['slide_index' => 100], ['book' => 'XXX'], ['chapter' => 'JHN.999'], ['config' => [...$body['config'], 'body' => 'Injected scripture']]] as $invalid) {
             $this->postJson('/studio/bible/live', [...$body, ...$invalid])->assertUnprocessable();
@@ -148,10 +149,10 @@ class BibleWorkflowTest extends TestCase
         $last = count($slides) - 1;
         $this->postJson('/studio/bible/live', [...$body, 'slide_index' => $last])->assertOk()->assertJsonPath('snapshot.body', $slides[$last]['body']);
         $body['config']['layout'] = 'full';
-        $this->postJson('/studio/bible/preview', [...$body, 'verses' => [4, 1, 2]])->assertOk()->assertJsonPath('slides.0.reference', 'John 3:1–2, 4 · NIV');
+        $this->postJson('/studio/bible/preview', [...$body, 'verses' => [4, 1, 2]])->assertOk()->assertJsonPath('slides.0.reference', 'John 3:1–2, 4 · BSB');
     }
 
-    public function test_missing_attribution_prevents_display_and_keeps_live_unchanged(): void
+    public function test_unapproved_license_prevents_display_and_keeps_live_unchanged(): void
     {
         $state = $this->owner();
         $before = $state->snapshot;
@@ -170,9 +171,7 @@ class BibleWorkflowTest extends TestCase
         $this->postJson('/studio/bible/live', $this->selection())->assertStatus(503)->assertDontSee('test-private-key')->assertDontSee('Private upstream error');
         $this->assertSame($before, $state->fresh()->snapshot);
         Cache::flush();
-        config(['services.bible.key' => null]);
-        $this->getJson('/studio/bible/translations')->assertStatus(503)->assertJsonPath('message', 'Bible access has not been configured.');
-        config(['services.bible.key' => 'test-private-key', 'services.bible.base_url' => 'https://example.com']);
+        config(['services.bible.base_url' => 'https://example.com']);
         $this->getJson('/studio/bible/translations')->assertStatus(503);
         Event::assertNotDispatched(LiveStateChanged::class);
     }

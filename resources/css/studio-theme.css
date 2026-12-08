@@ -311,6 +311,7 @@
 .studio-app.studio-app .song-library-filters {
     margin-left: 14px;
     margin-right: 14px;
+    margin-bottom: 12px;
 }
 .studio-app.studio-app
     :is(

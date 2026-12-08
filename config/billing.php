@@ -6,7 +6,11 @@ return [
     'prices' => ['monthly' => 500000, 'annual' => 5000000],
     'additional_members' => 2,
     'storage_bytes' => 2000000000,
-    'bible_enabled' => (bool) env('BIBLE_ENABLED', false),
+    'bible_enabled' => (bool) env('BIBLE_ENABLED', true),
+    'test_checkout' => [
+        'enabled' => (bool) env('SQUAD_TEST_CHECKOUT_ENABLED', false),
+        'emails' => array_values(array_filter(array_map('trim', explode(',', env('SQUAD_TEST_CHECKOUT_EMAILS', ''))))),
+    ],
     'squad' => [
         'environment' => env('SQUAD_ENVIRONMENT', 'sandbox'),
         'secret_key' => env('SQUAD_SECRET_KEY'),

@@ -10,9 +10,11 @@ const props = defineProps({
     payments: Array,
     checkoutReady: Boolean,
     status: String,
+    testCheckout: Object,
     authenticated: { type: Boolean, default: true },
 });
 const form = useForm({ interval: "monthly" });
+const testForm = useForm({ interval: "test" });
 const darkMode = readBrowserValue("cuepath-theme", "-theme") === "dark";
 const money = (amount) =>
     new Intl.NumberFormat("en-NG", {
@@ -151,7 +153,7 @@ function checkout() {
                             </li>
                             <li>
                                 <Check :size="17" />Documents and mobile
-                                companion as released
+                                companion
                             </li>
                             <li>
                                 <Check :size="17" />2 GB shared media storage
@@ -161,7 +163,7 @@ function checkout() {
                             </li>
                         </ul>
                         <p class="billing-note">
-                            Bible access is not included yet.
+                            Public-domain Bible translations included.
                         </p>
                         <p v-if="plan.paid_until" class="billing-note">
                             {{
@@ -214,6 +216,43 @@ function checkout() {
                 </article>
             </div>
             <section
+                v-if="authenticated && testCheckout"
+                class="billing-card billing-usage"
+                aria-labelledby="test-checkout-title"
+            >
+                <h2 id="test-checkout-title">Private payment test</h2>
+                <p>
+                    {{ money(testCheckout.amount) }} ·
+                    {{ testCheckout.days }} day of Paid access · One-time
+                    payment
+                </p>
+                <p class="billing-note">
+                    Only your designated test account can use this checkout.
+                    This is a real charge through Squad and uses the normal
+                    payment verification and webhook flow.
+                </p>
+                <form @submit.prevent="testForm.post('/billing/checkout')">
+                    <p
+                        v-for="(error, key) in testForm.errors"
+                        :key="key"
+                        class="billing-error"
+                        role="alert"
+                    >
+                        {{ error }}
+                    </p>
+                    <button
+                        class="billing-pay"
+                        :disabled="!checkoutReady || testForm.processing"
+                    >
+                        <CreditCard :size="18" />{{
+                            testForm.processing
+                                ? "Opening checkout…"
+                                : "Open ₦500 test checkout"
+                        }}
+                    </button>
+                </form>
+            </section>
+            <section
                 v-if="plan.plan === 'paid'"
                 class="billing-usage"
                 aria-label="Workspace usage"
@@ -263,9 +302,11 @@ function checkout() {
                                 </td>
                                 <td>
                                     {{
-                                        payment.interval === "annual"
-                                            ? "Annual"
-                                            : "Monthly"
+                                        payment.interval === "test"
+                                            ? "Test · 1 day"
+                                            : payment.interval === "annual"
+                                              ? "Annual"
+                                              : "Monthly"
                                     }}
                                 </td>
                                 <td>{{ money(payment.amount) }}</td>

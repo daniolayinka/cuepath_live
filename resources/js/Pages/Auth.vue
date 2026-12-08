@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref } from "vue";
 import BrandLogo from "../Components/BrandLogo.vue";
+import AuthProductStory from "../Components/AuthProductStory.vue";
 import { useForm, Head, Link, router } from "@inertiajs/vue3";
 import { ArrowRight, Eye, EyeOff, Mail, CheckCircle2 } from "lucide-vue-next";
 const props = defineProps({
+    publicSiteUrl: { type: String, default: "/" },
     mode: { type: String, default: "login" },
     errors: { type: Object, default: () => ({}) },
     googleEnabled: Boolean,
@@ -72,23 +74,20 @@ const labels = {
 };
 </script>
 <template>
-    <main class="auth-layout">
-        <Head :title="`${heading[0]} · CuePath`" />
-        <section class="auth-story" aria-label="About CuePath">
-            <div class="auth-brand"><BrandLogo /><span>CuePath</span></div>
-            <div>
-                <p class="eyebrow">FROM CUE TO SCREEN.</p>
-                <h1>Your message.<br />Your colours.<br /><em>Live.</em></h1>
-                <p>
-                    Prepare with care. Preview with confidence.<br />Bring every
-                    word to the screen.
-                </p>
-            </div>
-            <footer>CuePath by Borderline Tech</footer>
-        </section>
+    <main class="auth-layout customer-auth">
+        <Head :title="`${heading[0]} · CuePath`"
+            ><link rel="stylesheet" href="/marketing/fonts.css"
+        /></Head>
+        <AuthProductStory />
         <section class="auth-panel" aria-labelledby="auth-heading">
             <form @submit.prevent="submit">
-                <p class="eyebrow">YOUR BROADCAST STARTS HERE</p>
+                <a
+                    class="customer-auth-brand"
+                    :href="publicSiteUrl"
+                    aria-label="CuePath"
+                    ><BrandLogo /><span>CuePath</span></a
+                >
+                <p class="customer-auth-tagline">From cue to screen.</p>
                 <h2 id="auth-heading">{{ heading[0] }}</h2>
                 <p class="muted">{{ heading[1] }}</p>
                 <p v-if="status" role="status" class="auth-status">
@@ -258,3 +257,210 @@ const labels = {
         </section>
     </main>
 </template>
+<style scoped>
+.customer-auth {
+    grid-template-columns: 58% 42%;
+    background: #f8f9ff;
+    font-family: Inter, Arial, sans-serif;
+    min-height: 100dvh;
+    color: #10204d;
+}
+.customer-auth .auth-panel {
+    padding: 56px clamp(26px, 4vw, 72px);
+    background: #f8f9ff;
+    min-width: 0;
+    min-height: 100dvh;
+    align-items: center;
+}
+.customer-auth .auth-panel form {
+    max-width: 440px;
+    width: 100%;
+}
+.customer-auth-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font:
+        700 29px/1.3 "Plus Jakarta Sans",
+        sans-serif;
+    color: #0f2b6a;
+    text-decoration: none;
+}
+.customer-auth-brand :deep(.brand-logo) {
+    --brand-logo-size: 41px;
+}
+.customer-auth-tagline {
+    font-size: 16px;
+    color: #566078;
+    margin: 12px 0 44px;
+}
+.customer-auth .auth-panel h2 {
+    font:
+        700 clamp(29px, 2.8vw, 43px)/1.2 "Plus Jakarta Sans",
+        sans-serif;
+    letter-spacing: -0.045em;
+    margin: 0 0 15px;
+}
+.customer-auth .auth-panel .muted {
+    font-size: 15px;
+    line-height: 1.7;
+    color: #566078;
+    margin: 0 0 30px;
+}
+.customer-auth .auth-panel label {
+    font-size: 13px;
+    font-weight: 500;
+    color: #293b60;
+    margin-bottom: 20px;
+}
+.customer-auth .auth-panel input {
+    min-height: 49px;
+    margin-top: 9px;
+    padding: 12px 14px;
+    font-size: 15px;
+    line-height: 1.5;
+    border: 1px solid #c3c9d9;
+    border-radius: 8px;
+    background: #fff;
+    color: #10204d;
+}
+.customer-auth .auth-panel input[aria-invalid="true"] {
+    border-color: #ad2439;
+}
+.customer-auth .auth-panel .auth-google {
+    font-size: 14px;
+    min-height: 49px;
+    border: 1px solid #c3c9d9;
+    border-radius: 8px;
+    margin: 0 0 22px;
+    background: #fff;
+    color: #132651;
+    font-weight: 600;
+    box-shadow: 0 2px 4px #0f2b6a04;
+}
+.customer-auth .auth-panel .auth-google:hover {
+    background: #edf0f9;
+}
+.customer-auth .auth-divider {
+    font-size: 12px;
+    color: #66718a;
+    margin-bottom: 25px;
+    gap: 15px;
+}
+.customer-auth .auth-divider::before,
+.customer-auth .auth-divider::after {
+    background: #d4d9e6;
+}
+.customer-auth .auth-panel .primary {
+    min-height: 49px;
+    border-radius: 8px;
+    background: #0f2b6a;
+    font:
+        600 15px Inter,
+        sans-serif;
+    margin-top: 12px;
+    justify-content: center;
+    gap: 13px;
+    color: #fff;
+    border: 1px solid transparent;
+}
+.customer-auth .auth-panel .primary:hover:not(:disabled) {
+    background: #193d86;
+}
+.customer-auth .auth-panel .primary:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+.customer-auth .auth-panel .auth-recovery {
+    margin: -8px 0 20px;
+    font-size: 12px;
+    text-align: right;
+}
+.customer-auth .auth-panel .auth-switch {
+    font-size: 13px;
+    color: #566078;
+    margin-top: 25px;
+    line-height: 1.8;
+    text-align: center;
+}
+.customer-auth .auth-panel .auth-switch a {
+    color: #0f2b6a;
+    font-weight: 600;
+    text-decoration: none;
+}
+.customer-auth .auth-panel .auth-switch a:hover {
+    text-decoration: underline;
+}
+.customer-auth .auth-panel .auth-password-toggle {
+    color: #566078;
+    right: 8px;
+}
+.customer-auth .auth-panel .auth-password-field input {
+    padding-right: 44px;
+}
+.customer-auth .auth-panel small {
+    font-size: 11px;
+    line-height: 1.6;
+}
+.customer-auth .auth-panel .error {
+    font-size: 13px;
+    line-height: 1.6;
+}
+.customer-auth .auth-panel .auth-status {
+    font-size: 13px;
+    line-height: 1.6;
+    background: #eef3dd;
+    border-color: #c2ce87;
+    color: #344415;
+}
+.customer-auth .auth-panel :is(a, button, input):focus-visible {
+    outline: 3px solid #8791c7;
+    outline-offset: 3px;
+}
+@media (max-width: 1100px) {
+    .customer-auth {
+        grid-template-columns: 55% 45%;
+    }
+    .customer-auth .auth-panel {
+        padding: 42px 30px;
+    }
+    .customer-auth .auth-panel h2 {
+        font-size: 32px;
+    }
+    .customer-auth-tagline {
+        margin-bottom: 32px;
+    }
+}
+@media (max-width: 850px) {
+    .customer-auth {
+        display: block;
+    }
+    .customer-auth .auth-panel {
+        padding: 42px 26px;
+        min-height: 100dvh;
+    }
+    .customer-auth .auth-panel form {
+        max-width: 440px;
+    }
+    .customer-auth-brand {
+        font-size: 27px;
+    }
+    .customer-auth-tagline {
+        margin-bottom: 38px;
+    }
+    .customer-auth .auth-panel h2 {
+        font-size: 34px;
+    }
+}
+@media (max-width: 390px) {
+    .customer-auth .auth-panel {
+        padding: 30px 22px;
+    }
+    .customer-auth .auth-panel h2 {
+        font-size: 31px;
+    }
+    .customer-auth .auth-panel .muted {
+        font-size: 14px;
+    }
+}
+</style>

@@ -39,4 +39,20 @@ class CustomerSurfaceTest extends TestCase
         $this->get('https://cuepathlive.com/pricing')->assertInertia(fn (Page $page) => $page->component('Billing')->where('authenticated', false)->etc());
         $this->get('https://app.cuepathlive.com/')->assertInertia(fn (Page $page) => $page->component('Studio')->etc());
     }
+
+    public function test_local_google_callback_origin_can_complete_sign_in_without_a_redirect_loop(): void
+    {
+        config(['app.env' => 'local', 'services.google.client_id' => 'test-id', 'services.google.client_secret' => 'test-secret', 'services.google.redirect' => 'http://localhost:8097/auth/google/callback']);
+        $this->get('https://app.cuepathlive.com/auth/google')->assertRedirect('http://localhost:8097/auth/google');
+        $response = $this->get('http://localhost:8097/auth/google')->assertRedirect();
+        $this->assertSame('accounts.google.com', parse_url($response->headers->get('Location'), PHP_URL_HOST));
+        $this->assertNotEmpty(session('google_oauth.state'));
+        $this->get('http://localhost:8098/auth/google')->assertNotFound();
+    }
+
+    public function test_production_does_not_accept_the_local_google_bridge_origin(): void
+    {
+        config(['app.env' => 'production', 'services.google.redirect' => 'http://localhost:8097/auth/google/callback']);
+        $this->get('http://localhost:8097/login')->assertNotFound();
+    }
 }

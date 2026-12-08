@@ -23,6 +23,17 @@ class SquadPayments
         return $environment === 'sandbox' ? str_starts_with($key, 'sandbox_sk_') : ! str_starts_with($key, 'sandbox_');
     }
 
+    public function testCheckoutAvailable(User $user): bool
+    {
+        return config('billing.test_checkout.enabled') && $user->isOwner()
+            && in_array(Str::lower($user->email), array_map(fn ($email) => Str::lower($email), config('billing.test_checkout.emails', [])), true);
+    }
+
+    public function testCheckoutDetails(User $user): ?array
+    {
+        return $this->testCheckoutAvailable($user) ? ['amount' => 50000, 'days' => 1] : null;
+    }
+
     private function endpoint(): string
     {
         return config('billing.squad.environment') === 'live' ? 'https://api-d.squadco.com' : 'https://sandbox-api-d.squadco.com';
@@ -31,7 +42,11 @@ class SquadPayments
     public function initiate(User $user, string $interval): string
     {
         abort_unless($this->configured(), 503, 'Payments are not available yet. Please try again later.');
-        $amount = config('billing.prices.'.$interval);
+        abort_unless(in_array($interval, ['monthly', 'annual', 'test'], true), 422);
+        if ($interval === 'test') {
+            abort_unless($this->testCheckoutAvailable($user), 403, 'This checkout is restricted to the payment test account.');
+        }
+        $amount = $interval === 'test' ? 50000 : config('billing.prices.'.$interval);
         abort_unless(is_int($amount) && $amount > 0, 422);
         $reference = 'CuePath'.str_replace('-', '', (string) Str::uuid());
         $id = (string) Str::uuid();
@@ -92,7 +107,11 @@ class SquadPayments
             }
             abort_if(DB::table('billing_payments')->where('gateway_reference', $data['gateway_transaction_ref'])->where('id', '!=', $locked->id)->exists(), 422, 'This provider transaction has already been applied.');
             $base = $owner->paid_until?->isFuture() ? $owner->paid_until->copy() : now();
-            $until = $locked->interval === 'annual' ? $base->addYearNoOverflow() : $base->addMonthNoOverflow();
+            $until = match ($locked->interval) {
+                'test' => $base->addDay(),
+                'annual' => $base->addYearNoOverflow(),
+                default => $base->addMonthNoOverflow(),
+            };
             $owner->paid_until = $until;
             $owner->billing_interval = $locked->interval;
             $owner->save();

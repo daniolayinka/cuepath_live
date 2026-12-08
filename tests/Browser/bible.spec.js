@@ -20,7 +20,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         const url = new URL(route.request().url());
         let data;
         if (url.pathname.endsWith("/translations"))
-            data = ["NIV", "NKJV", "NLT"].map((code) => ({
+            data = ["BSB", "KJV", "WEB"].map((code) => ({
                 code,
                 name: `Fixture ${code}`,
             }));
@@ -93,80 +93,28 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
     await page
         .getByLabel("Password", { exact: true })
         .fill("Browser-test-password!");
-    await page
-        .getByRole("button", { name: "Sign in", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page
         .getByRole("navigation", { name: "Content sections" })
         .getByRole("button", { name: "Bible", exact: true })
         .click();
-    await page.getByLabel("Bible translation").selectOption("NIV");
-    const bookPicker = page.getByRole("combobox", {
-        name: "Bible book",
+    await page.getByLabel("Bible translation").selectOption("BSB");
+    const passagePicker = page.getByRole("combobox", {
+        name: "Bible passage",
         exact: true,
     });
-    await expect(page.getByLabel("Find Bible book")).toHaveCount(0);
-    await bookPicker.fill("peter");
     await expect(
-        page.getByRole("listbox", { name: "Bible books" }).getByRole("option"),
-    ).toHaveCount(2);
-    await expect(
-        page.getByRole("option", { name: "1 Peter", exact: true }),
-    ).toBeVisible();
-    expect(
-        await page
-            .getByRole("listbox", { name: "Bible books" })
-            .evaluate((el) => el.getBoundingClientRect().height),
-    ).toBe(220);
-    await bookPicker.press("ArrowDown");
-    await bookPicker.press("Enter");
-    await expect(bookPicker).toHaveValue("2 Peter");
-    await expect(
-        page.getByRole("listbox", { name: "Bible books" }),
+        page.getByRole("button", { name: "Recent", exact: true }),
     ).toHaveCount(0);
-    await bookPicker.fill("no matching book");
+    await passagePicker.fill("no matching book");
     await expect(page.getByText("No matching results.")).toBeVisible();
-    await bookPicker.press("Escape");
-    await expect(bookPicker).toHaveValue("2 Peter");
-    await bookPicker.fill("John");
-    await expect(bookPicker).toHaveValue("John");
-    await page.getByRole("option", { name: "John", exact: true }).click();
-    const chapterPicker = page.getByRole("combobox", {
-        name: "Bible chapter",
-        exact: true,
-    });
-    await chapterPicker.click();
-    const chapterList = page.getByRole("listbox", { name: "Bible chapters" });
-    await expect(chapterList).toBeVisible();
-    // The lower part of the list must receive pointer events beyond the fieldset edge.
-    expect(
-        await chapterList.evaluate((el) => {
-            const bounds = el.getBoundingClientRect();
-            return el.contains(
-                document.elementFromPoint(
-                    bounds.x + bounds.width / 2,
-                    bounds.bottom - 12,
-                ),
-            );
-        }),
-    ).toBe(true);
-    await page.screenshot({
-        path: "/tmp/cuepath-dropdown-unclipped.png",
-    });
-    await page.setViewportSize({ width: 1456, height: 600 });
-    await chapterPicker.click();
-    await expect(chapterList).toBeVisible();
-    const inputBounds = await chapterPicker.boundingBox();
-    const menuBounds = await chapterList.boundingBox();
-    expect(menuBounds.y).toBeGreaterThanOrEqual(0);
-    expect(menuBounds.y + menuBounds.height).toBeLessThanOrEqual(inputBounds.y);
-    await chapterPicker.press("Escape");
-    await page.setViewportSize({ width: 1456, height: 806 });
-    await chapterPicker.fill("3");
+    await passagePicker.press("Escape");
+    await passagePicker.fill("John 3");
     await page
-        .getByRole("listbox", { name: "Bible chapters" })
-        .getByRole("option", { name: "3", exact: true })
+        .getByRole("listbox", { name: "Bible passage suggestions" })
+        .getByRole("option", { name: "John 3", exact: true })
         .click();
+    await expect(passagePicker).toHaveValue("John 3");
     const send = page.getByRole("button", {
         name: "Send to Live",
         exact: true,
@@ -239,7 +187,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         page.locator(".monitor:not(.live-monitor) .graphic").last(),
     ).toHaveClass(/layout-quarter/);
     await page
-        .getByRole("button", { name: "2 · John 3:2 · NIV", exact: true })
+        .getByRole("button", { name: "2 · John 3:2 · BSB", exact: true })
         .click();
     await expect(
         page.locator(".monitor:not(.live-monitor) .card-body").last(),
@@ -251,25 +199,15 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         path: "/tmp/cuepath-bible-browser.png",
         fullPage: true,
     });
-    await page.getByLabel("Bible translation").selectOption("NLT");
+    await page.getByLabel("Bible translation").selectOption("WEB");
+    await expect(passagePicker).toHaveValue("John 3");
     await expect(
-        page.getByRole("button", { name: "Verse 1", exact: true }),
-    ).toBeDisabled();
-    await expect(send).toBeDisabled();
-    await bookPicker.fill("John");
-    await expect(bookPicker).toHaveValue("John");
-    await page.getByRole("option", { name: "John", exact: true }).click();
-    await page
-        .getByRole("combobox", { name: "Bible chapter", exact: true })
-        .fill("3");
-    await page
-        .getByRole("listbox", { name: "Bible chapters" })
-        .getByRole("option", { name: "3", exact: true })
-        .click();
+        page.getByRole("button", { name: "Verse 5", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Verse 8", exact: true }).click();
     await expect(
         page.locator(".monitor:not(.live-monitor) .card-reference").last(),
-    ).toContainText("NLT");
+    ).toContainText("WEB");
     await page
         .getByRole("navigation", { name: "Content sections" })
         .getByRole("button", { name: "Songs", exact: true })

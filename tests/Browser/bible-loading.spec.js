@@ -13,12 +13,12 @@ test("Bible Preview paginates source text without changing Unicode, numbering or
         ],
     };
     const config = { layout: "left", font_size: 86, logo_id: 7 };
-    const slides = bibleSlides(passage, [4, 2, 1], config, "NIV", [
+    const slides = bibleSlides(passage, [4, 2, 1], config, "BSB", [
         { id: 7, url: "/fixture.png" },
     ]);
     expect(slides.map((slide) => slide.reference)).toEqual([
-        "John 3:1–2 · NIV",
-        "John 3:4 · NIV",
+        "John 3:1–2 · BSB",
+        "John 3:4 · BSB",
     ]);
     expect(slides[0].body).toBe(
         `1 ${passage.verses[0].text}\n2 ${passage.verses[1].text}`,
@@ -34,9 +34,9 @@ test("Bible Preview paginates source text without changing Unicode, numbering or
             passage,
             [1, 2, 4],
             { ...config, layout: "quarter" },
-            "NIV",
+            "BSB",
         ).map((slide) => slide.reference),
-    ).toEqual(["John 3:1 · NIV", "John 3:2, 4 · NIV"]);
+    ).toEqual(["John 3:1 · BSB", "John 3:2, 4 · BSB"]);
 });
 
 test("Bible retains the current passage on a slow request, times out with Retry, and previews locally", async ({
@@ -67,7 +67,7 @@ test("Bible retains the current passage on a slow request, times out with Retry,
         const url = new URL(route.request().url());
         let data;
         if (url.pathname.endsWith("/translations"))
-            data = [{ code: "NIV", name: "Fixture NIV" }];
+            data = [{ code: "BSB", name: "Fixture BSB" }];
         else if (url.pathname.endsWith("/books"))
             data = [
                 {
@@ -115,24 +115,18 @@ test("Bible retains the current passage on a slow request, times out with Retry,
     await page
         .getByLabel("Password", { exact: true })
         .fill("Browser-test-password!");
-    await page
-        .getByRole("button", { name: "Sign in", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page
         .getByRole("navigation", { name: "Content sections" })
         .getByRole("button", { name: "Bible", exact: true })
         .click();
-    await page
-        .getByRole("combobox", { name: "Bible book", exact: true })
-        .fill("John");
-    await page.getByRole("option", { name: "John", exact: true }).click();
     async function chooseChapter(number) {
         await page
-            .getByRole("combobox", { name: "Bible chapter", exact: true })
-            .fill(String(number));
+            .getByRole("combobox", { name: "Bible passage", exact: true })
+            .fill(`John ${number}`);
         await page
-            .getByRole("listbox", { name: "Bible chapters" })
-            .getByRole("option", { name: String(number), exact: true })
+            .getByRole("listbox", { name: "Bible passage suggestions" })
+            .getByRole("option", { name: `John ${number}`, exact: true })
             .click();
     }
     await chooseChapter(3);

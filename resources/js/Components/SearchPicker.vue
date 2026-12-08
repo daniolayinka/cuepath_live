@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronDown } from "lucide-vue-next";
 const props = defineProps({
     options: Array,
+    editable: Boolean,
+    filterOptions: { type: Boolean, default: true },
     search: { type: String, default: "" },
     id: String,
     label: String,
@@ -25,9 +27,13 @@ const selectedTitle = computed(
         props.options.find((book) => book.id === props.modelValue)?.name || "",
 );
 const filtered = computed(() =>
-    props.options.filter((book) =>
-        book.name.toLowerCase().includes(query.value.trim().toLowerCase()),
-    ),
+    !props.filterOptions
+        ? props.options
+        : props.options.filter((book) =>
+              book.name
+                  .toLowerCase()
+                  .includes(query.value.trim().toLowerCase()),
+          ),
 );
 watch(
     () => props.search,
@@ -39,6 +45,7 @@ watch(query, () => {
     emit("update:search", query.value);
     active.value = 0;
     if (results.value) results.value.scrollTop = 0;
+    if (open.value) nextTick(placeResults);
 });
 watch(
     () => props.options,
@@ -63,7 +70,13 @@ function placeResults() {
     const below = window.innerHeight - bounds.bottom - 8;
     const above = bounds.top - 8;
     const openAbove = below < 220 && above > below;
-    const height = Math.min(220, Math.max(40, openAbove ? above : below));
+    const desiredHeight = props.filterOptions
+        ? 220
+        : Math.max(46, filtered.value.length * 42 + 12);
+    const height = Math.min(
+        desiredHeight,
+        Math.max(40, openAbove ? above : below),
+    );
     const width = Math.min(bounds.width, window.innerWidth - 16);
     position.value = {
         left: `${Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8))}px`,
@@ -85,7 +98,7 @@ async function expand() {
     open.value = true;
     placeResults();
     await nextTick();
-    searchInput.value?.select();
+    if (!props.editable) searchInput.value?.select();
 }
 function select(book) {
     if (props.disabled) return;
@@ -156,7 +169,7 @@ onUnmounted(() => {
                         ? `${id}-${filtered[active].id}`
                         : undefined
                 "
-                :value="open ? query : selectedTitle"
+                :value="editable ? query : open ? query : selectedTitle"
                 :placeholder="selectedTitle || placeholder"
                 :disabled="disabled"
                 autocomplete="off"

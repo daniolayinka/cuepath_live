@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -34,13 +35,14 @@ class BillingController extends Controller
             'plan' => $access->summary($request->user()), 'checkoutReady' => $squad->configured(), 'authenticated' => true,
             'payments' => $request->user()->isOwner() ? DB::table('billing_payments')->where('user_id', $request->user()->id)->latest()->limit(20)->get(['reference', 'interval', 'amount', 'currency', 'status', 'paid_at', 'access_until', 'created_at']) : [],
             'status' => $request->session()->get('status'),
+            'testCheckout' => $squad->testCheckoutDetails($request->user()),
         ]);
     }
 
     public function checkout(Request $request, SquadPayments $squad): HttpResponse
     {
         abort_unless($request->user()->isOwner(), 403, 'Only the workspace owner can manage billing.');
-        $data = $request->validate(['interval' => ['required', Rule::in(['monthly', 'annual'])], 'amount' => ['prohibited'], 'currency' => ['prohibited'], 'user_id' => ['prohibited']]);
+        $data = $request->validate(['interval' => ['required', Rule::in($squad->testCheckoutAvailable($request->user()) ? ['monthly', 'annual', 'test'] : ['monthly', 'annual'])], 'amount' => ['prohibited'], 'currency' => ['prohibited'], 'user_id' => ['prohibited']]);
 
         return Inertia::location($squad->initiate($request->user(), $data['interval']));
     }
@@ -50,6 +52,7 @@ class BillingController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         abort_unless(DB::table('billing_payments')->where('reference', $reference)->where('user_id', $request->user()->id)->exists(), 404);
         $paid = $squad->confirm($reference);
+        Log::info('Squad checkout callback processed', ['reference' => $reference, 'confirmed' => $paid]);
 
         return redirect()->route('billing')->with('status', $paid ? 'Payment verified. Your Paid plan is active.' : 'Payment has not been confirmed yet. You can check it again below.');
     }
@@ -67,6 +70,7 @@ class BillingController extends Controller
                 abort_unless($request->input('Body.transaction_ref') === $payment->reference, 422);
                 $confirmed = $squad->confirm($payment->reference);
                 abort_unless($confirmed, 503, 'Awaiting payment verification.');
+                Log::info('Squad webhook confirmed', ['reference' => $payment->reference]);
             }
         }
 

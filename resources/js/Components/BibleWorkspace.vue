@@ -1,15 +1,9 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
-import {
-    Bookmark,
-    Clock,
-    BookOpen,
-    RefreshCw,
-    Send,
-    CornerDownLeft,
-} from "lucide-vue-next";
+import { Bookmark, BookOpen, RefreshCw, Send } from "lucide-vue-next";
 import SearchPicker from "./SearchPicker.vue";
 import DisplayControls from "./DisplayControls.vue";
+import { referenceSuggestions } from "../lib/bibleReference";
 import { api } from "../lib/api";
 import { bibleSlides } from "../lib/bibleSlides";
 import { trackBibleView } from "../lib/bibleTracking";
@@ -23,9 +17,11 @@ const props = defineProps({
 });
 const emit = defineEmits(["preview", "ready", "send"]);
 props.memory.bookmarks ||= [];
-props.memory.recent ||= [];
+delete props.memory.recent;
+if (props.memory.libraryView === "recent") props.memory.libraryView = "browse";
 const libraryView = computed({
-    get: () => props.memory.libraryView || "browse",
+    get: () =>
+        props.memory.libraryView === "bookmarked" ? "bookmarked" : "browse",
     set: (value) => (props.memory.libraryView = value),
 });
 const referenceKey = (entry) =>
@@ -99,15 +95,54 @@ const config = ref({
     font_size: 86,
     ...(props.memory.config || {}),
 });
-const chapters = computed(
-    () => books.value.find((b) => b.id === book.value)?.chapters || [],
+const referenceSearch = ref("");
+function editableReference() {
+    if (!passage.value) return "";
+    const ranges = [];
+    for (const number of [...selected.value].sort((a, b) => a - b)) {
+        const last = ranges.at(-1);
+        if (last && last[1] + 1 === number) last[1] = number;
+        else ranges.push([number, number]);
+    }
+    const verses = ranges
+        .map(([from, to]) => (from === to ? String(from) : `${from}–${to}`))
+        .join(",");
+    return passage.value.reference + (verses ? `:${verses}` : "");
+}
+const referenceOptions = computed(() =>
+    referenceSuggestions(referenceSearch.value, books.value),
 );
-const chapterOptions = computed(() =>
-    chapters.value.map((chapter) => ({
-        id: chapter.id,
-        name: String(chapter.number),
-    })),
-);
+const referenceId = computed(() => {
+    const location = loadedLocation.value;
+    if (!location) return "";
+    return `${location.chapter}:`;
+});
+const referencePickerOptions = computed(() => {
+    if (referenceSearch.value) return referenceOptions.value;
+    return passage.value
+        ? [{ id: referenceId.value, name: passage.value.reference }]
+        : [];
+});
+async function chooseReference(id) {
+    const entry = referenceOptions.value.find((option) => option.id === id);
+    if (!entry) return;
+    book.value = entry.book;
+    chapter.value = entry.chapter;
+    libraryView.value = "browse";
+    await loadChapter({ ...entry, strictSelection: true });
+}
+async function changeTranslation() {
+    const restore = loadedLocation.value
+        ? {
+              ...loadedLocation.value,
+              selected: [...selected.value],
+              anchor: anchor.value,
+              slideIndex: slideIndex.value,
+              scrollTop: versePanel.value?.scrollTop || 0,
+          }
+        : null;
+    await loadBooks(restore);
+}
 const loadedLocation = ref(null),
     retryNavigation = ref(null);
 const passageCurrent = computed(
@@ -123,11 +158,20 @@ const canUsePassage = computed(
 const ready = computed(
     () => canUsePassage.value && !!slides.value[slideIndex.value],
 );
+watch(
+    [selected, canUsePassage],
+    () => {
+        if (canUsePassage.value) referenceSearch.value = editableReference();
+    },
+    { deep: true },
+);
 let navigationGeneration = 0,
     navigationController,
     restoringSlide = null;
+const responseCache = new Map();
 async function requestBible(url) {
     navigationController?.abort();
+    if (responseCache.has(url)) return responseCache.get(url);
     const controller = new AbortController();
     navigationController = controller;
     let timedOut = false;
@@ -136,7 +180,11 @@ async function requestBible(url) {
         controller.abort();
     }, 20000);
     try {
-        return await api(url, "GET", undefined, { signal: controller.signal });
+        const result = await api(url, "GET", undefined, {
+            signal: controller.signal,
+        });
+        responseCache.set(url, result);
+        return result;
     } catch (error) {
         if (timedOut)
             throw new Error(
@@ -158,12 +206,6 @@ function invalidatePreview() {
     slideIndex.value = 0;
     emit("preview", null);
 }
-function resetPassage() {
-    invalidatePreview();
-    passage.value = null;
-    selected.value = [];
-    anchor.value = null;
-}
 async function loadTranslations() {
     const remembered = JSON.parse(JSON.stringify(props.memory));
     const generation = ++navigationGeneration;
@@ -176,7 +218,7 @@ async function loadTranslations() {
         versions.value = result;
         if (!result.length)
             throw new Error(
-                "No requested translations are enabled for this API account.",
+                "The supported Bible translations are temporarily unavailable. Please retry.",
             );
         translation.value = result.some(
             (v) => v.code === remembered.translation,
@@ -198,9 +240,6 @@ async function loadTranslations() {
 async function loadBooks(restore = null) {
     const value = translation.value;
     const generation = ++navigationGeneration;
-    books.value = [];
-    book.value = "";
-    chapter.value = "";
     if (!value) return;
     loading.value = true;
     error.value = "";
@@ -211,6 +250,10 @@ async function loadBooks(restore = null) {
         );
         if (generation !== navigationGeneration) return;
         books.value = result;
+        if (!restore?.book) {
+            book.value = "";
+            chapter.value = "";
+        }
         if (restore?.book && result.some((item) => item.id === restore.book)) {
             book.value = restore.book;
             if (
@@ -230,23 +273,6 @@ async function loadBooks(restore = null) {
     } finally {
         if (generation === navigationGeneration) loading.value = false;
     }
-}
-function chooseBook(value) {
-    verseInput.value = "";
-    props.memory.chapterSearch = "";
-    book.value = value;
-    chapter.value = "";
-    navigationGeneration++;
-    navigationController?.abort();
-    retryNavigation.value = null;
-    error.value = "";
-    loading.value = false;
-}
-function chooseChapter(value) {
-    verseInput.value = "";
-    chapter.value = value;
-    if (canUsePassage.value) return;
-    loadChapter();
 }
 async function loadChapter(restore = null) {
     const value = chapter.value;
@@ -277,7 +303,20 @@ async function loadChapter(restore = null) {
                 "The selected chapter could not be loaded. Please retry.",
             );
         }
-        resetPassage();
+        const requested = restore?.selected || [];
+        if (
+            restore?.strictSelection &&
+            requested.some(
+                (number) =>
+                    !result.verses.some((verse) => verse.number === number),
+            )
+        ) {
+            throw new Error(
+                `${result.reference} has verses ${result.verses[0].number}–${result.verses.at(-1).number}. Enter a verse within that range.`,
+            );
+        }
+        selected.value = [];
+        anchor.value = null;
         loadedLocation.value = location;
         passage.value = result;
         if (props.active) trackBibleView(result.fums_token);
@@ -288,9 +327,17 @@ async function loadChapter(restore = null) {
             );
             anchor.value = restore.anchor ?? selected.value[0] ?? null;
             verseInput.value = restore.verseInput || "";
+
             await nextTick();
-            if (versePanel.value)
-                versePanel.value.scrollTop = restore.scrollTop || 0;
+            if (versePanel.value) {
+                if (restore.strictSelection && selected.value.length) {
+                    versePanel.value
+                        .querySelector(`[data-verse="${selected.value[0]}"]`)
+                        ?.scrollIntoView({ block: "nearest" });
+                } else {
+                    versePanel.value.scrollTop = restore.scrollTop || 0;
+                }
+            }
         }
     } catch (e) {
         if (generation === navigationGeneration) {
@@ -301,19 +348,6 @@ async function loadChapter(restore = null) {
         if (generation === navigationGeneration) loading.value = false;
     }
 }
-watch(
-    currentReference,
-    (entry) => {
-        if (!entry) return;
-        props.memory.recent = [
-            JSON.parse(JSON.stringify(entry)),
-            ...props.memory.recent.filter(
-                (saved) => referenceKey(saved) !== referenceKey(entry),
-            ),
-        ].slice(0, 50);
-    },
-    { deep: true },
-);
 function selectVerse(number, event) {
     if (props.busy || !canUsePassage.value) return;
     if (event.shiftKey && anchor.value !== null) {
@@ -384,39 +418,6 @@ async function publish(override) {
         ...payload(),
         ...(override || {}),
     });
-}
-async function jumpToVerse() {
-    if (props.busy || !canUsePassage.value) return;
-    const numbers = [];
-    for (const part of verseInput.value.trim().split(/\s*,\s*/)) {
-        const match = part.match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
-        if (!match) {
-            error.value = "Enter a verse number or range, such as 16 or 16–18.";
-            return;
-        }
-        const from = Number(match[1]),
-            to = Number(match[2] || from);
-        if (from > to || to - from > 199) {
-            error.value = "Enter a valid verse range.";
-            return;
-        }
-        for (let number = from; number <= to; number++) {
-            if (
-                !passage.value.verses.some((verse) => verse.number === number)
-            ) {
-                error.value = `Verse ${number} is not available in this chapter.`;
-                return;
-            }
-            numbers.push(number);
-        }
-    }
-    selected.value = [...new Set(numbers)].sort((a, b) => a - b);
-    anchor.value = selected.value[0];
-    error.value = "";
-    await nextTick();
-    versePanel.value
-        ?.querySelector(`[data-verse="${selected.value[0]}"]`)
-        ?.scrollIntoView({ block: "nearest" });
 }
 function sendVerse(number) {
     if (props.busy || !canUsePassage.value) return;
@@ -505,12 +506,6 @@ onUnmounted(() => {
                 >
                     <Bookmark :size="13" />Bookmarked
                 </button>
-                <button
-                    :aria-pressed="libraryView === 'recent'"
-                    @click="libraryView = 'recent'"
-                >
-                    <Clock :size="13" />Recent
-                </button>
             </nav>
             <button
                 class="text-button bible-bookmark-current"
@@ -526,13 +521,11 @@ onUnmounted(() => {
                 }}
             </button>
             <div
-                v-if="libraryView !== 'browse'"
+                v-if="libraryView === 'bookmarked'"
                 class="library-items bible-reference-list"
             >
                 <div
-                    v-for="entry in libraryView === 'bookmarked'
-                        ? memory.bookmarks
-                        : memory.recent"
+                    v-for="entry in memory.bookmarks"
                     :key="referenceKey(entry)"
                     class="library-row"
                 >
@@ -554,21 +547,8 @@ onUnmounted(() => {
                         <Bookmark :size="15" fill="currentColor" />
                     </button>
                 </div>
-                <p
-                    v-if="
-                        !(
-                            libraryView === 'bookmarked'
-                                ? memory.bookmarks
-                                : memory.recent
-                        ).length
-                    "
-                    class="field-help"
-                >
-                    {{
-                        libraryView === "bookmarked"
-                            ? "Bookmark a verse selection in Browse to find it here."
-                            : "Passages you select will appear here."
-                    }}
+                <p v-if="!memory.bookmarks.length" class="field-help">
+                    Bookmark a verse selection in Browse to find it here.
                 </p>
             </div>
             <fieldset
@@ -580,7 +560,7 @@ onUnmounted(() => {
                     >Translation<select
                         v-model="translation"
                         aria-label="Bible translation"
-                        @change="loadBooks"
+                        @change="changeTranslation"
                     >
                         <option value="" disabled>Choose a translation</option>
                         <option
@@ -602,67 +582,32 @@ onUnmounted(() => {
                     </button>
                 </div>
                 <SearchPicker
-                    id="bible-book"
-                    label="Book"
-                    aria-label="Bible book"
-                    results-label="Bible books"
-                    placeholder="Search books…"
-                    v-model:search="memory.bookSearch"
-                    :options="books"
-                    :model-value="book"
+                    id="bible-reference"
+                    editable
+                    label="Passage"
+                    aria-label="Bible passage"
+                    results-label="Bible passage suggestions"
+                    placeholder="e.g. Gen 2:5 or John 3 16–18"
+                    v-model:search="referenceSearch"
+                    :options="referencePickerOptions"
+                    :filter-options="false"
+                    :model-value="referenceId"
                     :disabled="busy || !books.length"
-                    @update:model-value="chooseBook"
+                    @update:model-value="chooseReference"
                 />
-                <SearchPicker
-                    id="bible-chapter"
-                    label="Chapter"
-                    aria-label="Bible chapter"
-                    results-label="Bible chapters"
-                    placeholder="Search chapters…"
-                    v-model:search="memory.chapterSearch"
-                    :options="chapterOptions"
-                    :model-value="chapter"
-                    :disabled="busy || !chapters.length"
-                    @update:model-value="chooseChapter"
-                />
-                <div class="verse-jump">
-                    <label for="verse-jump-input">Verse</label>
-                    <div class="verse-jump-controls">
-                        <input
-                            id="verse-jump-input"
-                            v-model="verseInput"
-                            aria-label="Jump to verse"
-                            placeholder="e.g. 16 or 16–18"
-                            :disabled="!canUsePassage"
-                            @keydown.enter.prevent="jumpToVerse"
-                        /><button
-                            class="icon-button"
-                            aria-label="Select verses"
-                            title="Select verses"
-                            :disabled="!canUsePassage"
-                            @click="jumpToVerse"
-                        >
-                            <CornerDownLeft :size="16" /></button
-                        ><button
-                            class="icon-button send-row"
-                            aria-label="Send selected verses to Live"
-                            title="Send selection to Live"
-                            :disabled="!ready"
-                            @click="emit('send')"
-                        >
-                            <Send :size="16" />
-                        </button>
-                    </div>
-                </div>
+                <p class="field-help">
+                    Type a book, chapter and optional verse or range. Press
+                    Enter to open a suggestion.
+                </p>
             </fieldset>
             <p class="bible-attribution">
                 Scripture supplied by
                 <a
-                    href="https://www.api.bible/"
+                    href="https://bible.helloao.org/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    >API.Bible</a
-                >. Translation availability depends on your account.
+                    >AO Lab Free Use Bible API</a
+                >. Public-domain editions.
             </p>
         </aside>
         <section class="editor panel bible-editor">
@@ -782,8 +727,7 @@ onUnmounted(() => {
                         </div>
                     </div>
                     <p v-if="!passage && !loading" class="field-help">
-                        Choose a translation, book and chapter to read the
-                        verses.
+                        Enter a passage above to read the verses.
                     </p>
                     <p v-if="passage?.copyright" class="bible-attribution">
                         {{ passage.copyright }}

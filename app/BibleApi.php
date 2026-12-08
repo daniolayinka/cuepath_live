@@ -11,41 +11,48 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class BibleApi
 {
-    private const VERSIONS = ['NIV' => '78a9f6124f344018-01', 'NKJV' => '63097d2a0a2f7db3-01', 'NLT' => 'd6e14a625393b4da-01'];
+    public const VERSIONS = [
+        'KJV' => 'eng_kjv',
+        'BSB' => 'BSB',
+        'WEB' => 'eng_webpb',
+        'ASV' => 'eng_asv',
+        'BBE' => 'eng_bbe',
+    ];
 
-    private function get(string $path, array $query = []): array
+    private function get(string $path): array
     {
-        $key = config('services.bible.key');
         $base = rtrim(config('services.bible.base_url'), '/');
-        if (! $key) {
-            throw new HttpException(503, 'Bible access has not been configured.');
+        if ($base !== 'https://bible.helloao.org/api') {
+            throw new HttpException(503, 'The Bible API URL must be https://bible.helloao.org/api.');
         }
-        if ($base !== 'https://rest.api.bible') {
-            throw new HttpException(503, 'The Bible API URL must be https://rest.api.bible.');
-        }
-        $cacheKey = 'bible:'.hash('sha256', $key).':'.hash('sha256', $path.json_encode($query));
 
-        return Cache::remember($cacheKey, now()->addDays(14), function () use ($base, $key, $path, $query) {
+        return Cache::remember('bible:ao:v1:'.hash('sha256', $path), now()->addMonths(6), function () use ($base, $path) {
             try {
-                $response = Http::withHeaders(['api-key' => $key])->acceptJson()->connectTimeout(4)->timeout(15)->withoutRedirecting()->get($base.'/v1/'.$path, $query);
+                $response = Http::acceptJson()->connectTimeout(4)->timeout(20)->withoutRedirecting()->get($base.'/'.$path);
             } catch (ConnectionException) {
                 throw new HttpException(503, 'The Bible service could not be reached. Try again shortly.');
             }
-            if (! $response->successful() || ! is_array($response->json('data'))) {
-                throw new HttpException(503, 'The Bible service could not load this passage. Check translation access and try again.');
+            if (! $response->successful() || ! is_array($response->json())) {
+                throw new HttpException(503, 'The Bible service could not load this passage. Try again shortly.');
             }
 
             return $response->json();
         });
     }
 
+    private function licensed(array $translation): bool
+    {
+        return ($translation['license']['publicDomain'] ?? false) === true
+            && ($translation['license']['commercialUse'] ?? null) === 'allowed';
+    }
+
     public function translations(): array
     {
-        $available = $this->get('bibles', ['language' => 'eng'])['data'];
+        $available = $this->get('available_translations.json')['translations'] ?? [];
         $result = [];
         foreach (self::VERSIONS as $code => $id) {
             $bible = collect($available)->firstWhere('id', $id);
-            if ($bible) {
+            if ($bible && $this->licensed($bible)) {
                 $result[] = ['code' => $code, 'name' => $bible['name']];
             }
         }
@@ -56,15 +63,28 @@ class BibleApi
     private function id(string $translation): string
     {
         if (! isset(self::VERSIONS[$translation])) {
-            throw ValidationException::withMessages(['translation' => 'Choose NIV, NKJV or NLT.']);
+            throw ValidationException::withMessages(['translation' => 'Choose an available Bible translation.']);
         }
 
         return self::VERSIONS[$translation];
     }
 
+    private function assertTranslation(array $data, string $translation): array
+    {
+        $bible = $data['translation'] ?? [];
+        if (($bible['id'] ?? null) !== $this->id($translation) || ! $this->licensed($bible) || empty($bible['name'])) {
+            throw new HttpException(503, 'This translation is not available for commercial display.');
+        }
+
+        return $bible;
+    }
+
     public function books(string $translation): array
     {
-        return array_map(fn ($book) => ['id' => $book['id'], 'name' => $book['name'], 'chapters' => array_values(array_map(fn ($chapter) => ['id' => $chapter['id'], 'number' => (int) $chapter['number']], array_filter($book['chapters'] ?? [], fn ($chapter) => ctype_digit((string) $chapter['number']) && (int) $chapter['number'] > 0)))], $this->get('bibles/'.$this->id($translation).'/books', ['include-chapters' => 'true'])['data']);
+        $data = $this->get($this->id($translation).'/books.json');
+        $this->assertTranslation($data, $translation);
+
+        return array_map(fn ($book) => ['id' => $book['id'], 'name' => $book['name'], 'chapters' => array_map(fn ($number) => ['id' => $book['id'].'.'.$number, 'number' => $number], range(1, $book['numberOfChapters']))], array_values(array_filter($data['books'] ?? [], fn ($book) => is_string($book['id'] ?? null) && preg_match('/^[A-Z0-9]{3}$/', $book['id']) && is_string($book['name'] ?? null) && ($book['numberOfChapters'] ?? 0) > 0 && $book['numberOfChapters'] <= 150)));
     }
 
     public function chapter(string $translation, string $book, string $chapter): array
@@ -73,50 +93,23 @@ class BibleApi
         if (! $bookData || ! collect($bookData['chapters'])->contains('id', $chapter)) {
             throw ValidationException::withMessages(['chapter' => 'Choose a valid book and chapter.']);
         }
-        $response = $this->get('bibles/'.$this->id($translation).'/chapters/'.$chapter, ['content-type' => 'json', 'include-notes' => 'false', 'include-titles' => 'false', 'include-chapter-numbers' => 'false', 'include-verse-numbers' => 'false', 'include-verse-spans' => 'true']);
-        $data = $response['data'];
-        if (! is_array($data['content'] ?? null)) {
-            throw new HttpException(503, 'The Bible service returned an unsupported chapter format.');
+        $number = (int) substr($chapter, strlen($book) + 1);
+        $data = $this->get($this->id($translation).'/'.$book.'/'.$number.'.simple.json');
+        $bible = $this->assertTranslation($data, $translation);
+        if (($data['book']['id'] ?? null) !== $book || ($data['chapter']['number'] ?? null) !== $number) {
+            throw new HttpException(503, 'The Bible service returned a different chapter. Try again shortly.');
         }
         $verses = [];
-        $walk = function (array $nodes, ?string $verseId = null) use (&$walk, &$verses, $chapter) {
-            foreach ($nodes as $node) {
-                if (in_array($node['name'] ?? '', ['note', 'verse', 'chapter'], true)) {
-                    continue;
-                }
-                $id = $node['attrs']['verseId'] ?? $verseId;
-                if (($node['type'] ?? '') === 'text' && $id && preg_match('/^'.preg_quote($chapter, '/').'\.(\d+)$/', $id, $match)) {
-                    $number = (int) $match[1];
-                    $verses[$number] = ($verses[$number] ?? '').($node['text'] ?? '');
-                }
-                if (isset($node['items'])) {
-                    $walk($node['items'], $id);
-                    if (($node['name'] ?? '') === 'para' && $verses) {
-                        $verses[array_key_last($verses)] .= ' ';
-                    }
-                }
-            }
-        };
-        $walk($data['content']);
-        ksort($verses);
-        $result = [];
-        foreach ($verses as $number => $text) {
-            $text = trim(preg_replace('/\s+/u', ' ', html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-            if ($text !== '') {
-                $result[] = ['number' => $number, 'text' => $text];
+        foreach ($data['chapter']['content'] ?? [] as $verse) {
+            if (($verse['type'] ?? null) === 'verse' && is_int($verse['number'] ?? null) && $verse['number'] > 0 && is_string($verse['text'] ?? null) && trim($verse['text']) !== '') {
+                $verses[] = ['number' => $verse['number'], 'text' => $verse['text']];
             }
         }
-        if (! $result) {
+        if (! $verses) {
             throw new HttpException(503, 'No verses were returned for this chapter.');
         }
 
-        $copyright = trim(html_entity_decode(strip_tags($data['copyright'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        $viewToken = $response['meta']['fumsToken'] ?? null;
-        if ($copyright === '' || ! is_string($viewToken) || $viewToken === '') {
-            throw new HttpException(503, 'The Bible service did not provide the required translation attribution. Try again shortly.');
-        }
-
-        return ['reference' => $data['reference'], 'verses' => $result, 'copyright' => $copyright, 'fums_token' => $viewToken];
+        return ['reference' => $bookData['name'].' '.$number, 'verses' => $verses, 'copyright' => $bible['name'].' · Public domain · Source: AO Lab Free Use Bible API', 'provider' => 'ao-lab'];
     }
 
     public function slides(array $selection): array
@@ -163,7 +156,7 @@ class BibleApi
             }
             $reference = $chapter['reference'].':'.implode(', ', array_map(fn ($r) => $r[0] === $r[1] ? $r[0] : $r[0].'–'.$r[1], $ranges)).' · '.$selection['translation'];
 
-            return ['kind' => 'bible', ...$config, 'logo_url' => $logoUrl, 'body' => implode("\n", array_map(fn ($v) => $v['number'].' '.$v['text'], $page)), 'reference' => $reference, 'copyright' => $chapter['copyright'], 'fums_token' => $chapter['fums_token']];
+            return ['kind' => 'bible', ...$config, 'logo_url' => $logoUrl, 'body' => implode("\n", array_map(fn ($v) => $v['number'].' '.$v['text'], $page)), 'reference' => $reference, 'copyright' => $chapter['copyright'], 'provider' => 'ao-lab'];
         }, $pages);
     }
 }

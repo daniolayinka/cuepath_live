@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\BibleApi;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,7 +16,7 @@ class BibleSelectionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'translation' => ['required', Rule::in(['NIV', 'NKJV', 'NLT'])],
+            'translation' => ['required', Rule::in(array_keys(BibleApi::VERSIONS))],
             'book' => ['required', 'regex:/^[A-Z0-9]{3}$/'],
             'chapter' => ['required', 'regex:/^[A-Z0-9]{3}\.\d{1,3}$/'],
             'verses' => ['required', 'array', 'min:1', 'max:200'],

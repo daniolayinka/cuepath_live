@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\SquadPayments;
+use App\WorkspaceAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -178,6 +179,51 @@ class BillingWorkflowTest extends TestCase
         config(['billing.squad.secret_key' => 'live_sk_example', 'billing.squad.environment' => 'sandbox']);
         $this->assertFalse(app(SquadPayments::class)->configured());
         $this->actingAs(User::factory()->create())->post('/billing/checkout', ['interval' => 'monthly'])->assertStatus(503);
+        Http::assertNothingSent();
+    }
+
+    public function test_private_checkout_is_hidden_and_rejected_for_ordinary_customers(): void
+    {
+        $user = User::factory()->create();
+        config(['billing.test_checkout.enabled' => true, 'billing.test_checkout.emails' => ['designated@example.test']]);
+        $this->actingAs($user)->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout', null)->where('plan.prices.monthly', 500000)->where('plan.prices.annual', 5000000)->etc());
+        $this->postJson('/billing/checkout', ['interval' => 'test'])->assertUnprocessable();
+        Http::assertNothingSent();
+        $this->assertDatabaseMissing('billing_payments', ['user_id' => $user->id, 'interval' => 'test']);
+    }
+
+    public function test_private_500_naira_payment_uses_normal_verification_and_webhooks_and_grants_one_day_once(): void
+    {
+        $this->freezeTime();
+        $user = User::factory()->create();
+        config(['billing.test_checkout.enabled' => true, 'billing.test_checkout.emails' => [$user->email]]);
+        Http::fake(['*/transaction/initiate' => Http::response(['data' => ['checkout_url' => 'https://sandbox-pay.squadco.com/test-checkout']])]);
+        $this->actingAs($user)->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout.amount', 50000)->where('testCheckout.days', 1)->etc());
+        $this->post('/billing/checkout', ['interval' => 'test'])->assertRedirect('https://sandbox-pay.squadco.com/test-checkout');
+        $payment = DB::table('billing_payments')->where('user_id', $user->id)->sole();
+        $this->assertSame(50000, (int) $payment->amount);
+        $this->assertSame('test', $payment->interval);
+        Http::assertSent(fn ($request) => $request['amount'] === 50000 && $request['is_recurring'] === false && $request['pass_charge'] === false);
+        $this->assertNull($user->fresh()->paid_until);
+        Http::fake(['*/transaction/verify/'.$payment->reference => Http::response($this->verified($user, $payment->reference))]);
+        $this->get('/billing/return/'.$payment->reference)->assertRedirect('/billing');
+        $until = now()->addDay()->toDateTimeString();
+        $this->assertSame($until, $user->fresh()->paid_until->toDateTimeString());
+        $this->assertTrue(app(WorkspaceAccess::class)->paid($user->fresh()));
+        $this->webhook($payment->reference)->assertOk();
+        $this->webhook($payment->reference)->assertOk();
+        $this->assertSame($until, $user->fresh()->paid_until->toDateTimeString());
+        $this->assertDatabaseHas('billing_payments', ['reference' => $payment->reference, 'status' => 'paid', 'access_until' => $until]);
+        $this->travel(25)->hours();
+        $this->assertFalse(app(WorkspaceAccess::class)->paid($user->fresh()));
+    }
+
+    public function test_private_checkout_switch_must_be_enabled_even_for_an_allowlisted_owner(): void
+    {
+        $user = User::factory()->create();
+        config(['billing.test_checkout.enabled' => false, 'billing.test_checkout.emails' => [$user->email]]);
+        $this->actingAs($user)->postJson('/billing/checkout', ['interval' => 'test'])->assertUnprocessable();
+        $this->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout', null)->etc());
         Http::assertNothingSent();
     }
 }
