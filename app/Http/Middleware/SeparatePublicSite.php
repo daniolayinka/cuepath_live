@@ -26,13 +26,19 @@ class SeparatePublicSite
                 && $request->getSchemeAndHttpHost() === $localCallback['scheme'].'://'.$localCallback['host'].(isset($localCallback['port']) ? ':'.$localCallback['port'] : '');
             $appRequest = $request->getHost() === $appHost || $localBridge;
             abort_unless($appRequest || in_array($request->getHost(), [$publicHost, 'www.'.$publicHost], true), 404);
-            $publicPage = $request->is('/', 'features', 'pricing');
+            $publicPage = $request->is('/', 'features', 'pricing', 'blog', 'blog/*', 'content-media/*', 'mail/*', 'start/*', 'sitemap.xml', 'robots.txt');
+            if (! $appRequest && $publicPage && ($request->isMethod('GET') || $request->isMethod('HEAD'))) {
+                $path = $request->getPathInfo();
+                if ($request->getHost() === 'www.'.$publicHost || ($path !== '/' && str_ends_with($path, '/'))) {
+                    return redirect()->away(rtrim(config('customer.public_url'), '/').(rtrim($path, '/') ?: '/').($request->getQueryString() ? '?'.$request->getQueryString() : ''), 301);
+                }
+            }
             if (! $appRequest && ! $publicPage) {
                 abort_unless($request->isMethod('GET') || $request->isMethod('HEAD'), 404);
 
                 return redirect()->away(rtrim(config('customer.app_url'), '/').$request->getRequestUri());
             }
-            if ($appRequest && $request->is('features', 'pricing')) {
+            if ($appRequest && $request->is('features', 'pricing', 'blog', 'blog/*', 'content-media/*', 'mail/*', 'start/*', 'sitemap.xml')) {
                 return redirect()->away(rtrim(config('customer.public_url'), '/').$request->getRequestUri());
             }
         }

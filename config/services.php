@@ -24,6 +24,14 @@ return [
     |
     */
 
+    'elastic_email' => [
+        'api_key' => env('ELASTIC_EMAIL_API_KEY'),
+        'track_opens' => true,
+        'track_clicks' => true,
+        'webhook_secret' => env('ELASTIC_EMAIL_WEBHOOK_SECRET'),
+        'webhook_id' => env('ELASTIC_EMAIL_WEBHOOK_ID'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

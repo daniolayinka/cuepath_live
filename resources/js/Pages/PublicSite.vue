@@ -21,7 +21,17 @@ import {
 import BrandLogo from "../Components/BrandLogo.vue";
 import MarketingOutput from "../Components/MarketingOutput.vue";
 import MarketingStudioDemo from "../Components/MarketingStudioDemo.vue";
-const props = defineProps({ page: String, appUrl: String, prices: Object });
+import PublicSeo from "../Components/PublicSeo.vue";
+const props = defineProps({
+    page: String,
+    appUrl: String,
+    prices: Object,
+    defaultPaidPlan: Object,
+    content: Object,
+    seo: Object,
+    faqs: { type: Array, default: () => [] },
+    preview: Boolean,
+});
 const menuOpen = ref(false),
     annual = ref(false),
     mediaTab = ref("Images"),
@@ -118,48 +128,24 @@ const features = [
         note: "DOCX imports text; original images and formatting are not preserved.",
     },
 ];
-const faqs = [
-    [
-        "Does editing a slide change what the audience sees?",
-        "Preparation and live output are separate. Check your next cue in Preview and explicitly send it to Live when you are ready.",
-    ],
-    [
-        "Can I control CuePath from my phone?",
-        "Yes. Sign in to the browser companion to open content, upload a file, navigate pages and send announcements. You can also pair with a workspace operator.",
-    ],
-    [
-        "What is included in the Free plan?",
-        "You can add, edit and present Songs for free. Other sections are visible as inactive previews. Paid unlocks the remaining studio features, except the deferred Bible integration.",
-    ],
-    [
-        "Which documents can I present?",
-        "PDF and PPTX files become presentation pages. DOCX text becomes readable landscape pages with adjustable text size. PowerPoint animations are rendered as static pages.",
-    ],
-    [
-        "How do projector and OBS outputs work?",
-        "Open your projector output on the presentation display, or add your private output link as an OBS browser source. Your studio controls what appears there.",
-    ],
-    [
-        "Does Paid renew automatically?",
-        "No. You purchase a month or a year of access and renew manually. CuePath does not automatically debit your card.",
-    ],
-];
 </script>
 
 <template>
     <div class="public-site">
-        <Head
-            :title="
-                page === 'features'
-                    ? 'Features · CuePath'
-                    : 'CuePath · From cue to screen'
+        <PublicSeo :seo="seo" />
+        <div
+            v-if="preview"
+            role="status"
+            style="
+                padding: 14px;
+                text-align: center;
+                background: #d4ef55;
+                color: #171d35;
             "
-            ><meta
-                name="description"
-                content="Prepare songs, documents, media and announcements. Preview every cue, then send it live to your projector or OBS—from your computer or phone." /><link
-                rel="stylesheet"
-                href="/marketing/fonts.css"
-        /></Head>
+        >
+            Private preview · saved draft
+        </div>
+        <Head><link rel="stylesheet" href="/marketing/fonts.css" /></Head>
         <a class="public-skip" href="#main-content">Skip to content</a>
         <header class="public-header">
             <div class="public-container nav-inner">
@@ -169,13 +155,11 @@ const faqs = [
                 <nav class="desktop-navigation" aria-label="Public navigation">
                     <a href="#features">Features</a
                     ><a href="#how-it-works">How it works</a
-                    ><a href="#pricing">Pricing</a>
+                    ><a href="#pricing">Pricing</a><a href="/blog">Blog</a>
                 </nav>
                 <div class="nav-actions">
-                    <a :href="appUrl + '/login'">Sign in</a
-                    ><a
-                        :href="appUrl + '/register'"
-                        class="public-button compact"
+                    <a :href="'/start/login'">Sign in</a
+                    ><a :href="'/start/register'" class="public-button compact"
                         >Start free</a
                     ><button
                         class="mobile-menu-toggle"
@@ -201,6 +185,7 @@ const faqs = [
                         ['Features', '#features'],
                         ['How it works', '#how-it-works'],
                         ['Pricing', '#pricing'],
+                        ['Blog', '/blog'],
                     ]"
                     :key="target"
                     :href="target"
@@ -216,16 +201,17 @@ const faqs = [
                         <p class="hero-pill">
                             <span></span> Browser-based live presentation studio
                         </p>
-                        <h1>From cue to screen.<br />Stay in control.</h1>
+                        <h1 style="white-space: pre-line">
+                            {{
+                                content?.hero_title ||
+                                "From cue to screen.\nStay in control."
+                            }}
+                        </h1>
                         <p class="hero-copy">
-                            Prepare songs, slides and media. Preview every
-                            moment, then send it live—from your computer or
-                            phone.
+                            {{ content?.hero_description }}
                         </p>
                         <div class="hero-actions">
-                            <a
-                                class="public-button"
-                                :href="appUrl + '/register'"
+                            <a class="public-button" :href="'/start/register'"
                                 >Start free <ArrowRight :size="17" /></a
                             ><a
                                 class="public-button outline-light"
@@ -495,7 +481,25 @@ const faqs = [
                                 :aria-pressed="annual"
                                 @click="annual = true"
                             >
-                                Yearly <small>Save ₦10,000</small>
+                                Yearly
+                                <small
+                                    v-if="
+                                        (prices?.monthly || 0) * 12 >
+                                        (prices?.annual || 0)
+                                    "
+                                    >Save
+                                    {{
+                                        new Intl.NumberFormat("en-NG", {
+                                            style: "currency",
+                                            currency: "NGN",
+                                            maximumFractionDigits: 0,
+                                        }).format(
+                                            ((prices?.monthly || 0) * 12 -
+                                                (prices?.annual || 0)) /
+                                                100,
+                                        )
+                                    }}</small
+                                >
                             </button>
                         </div>
                     </div>
@@ -521,15 +525,17 @@ const faqs = [
                                 </li>
                             </ul>
                             <a
-                                :href="appUrl + '/register'"
+                                :href="'/start/register'"
                                 class="public-button secondary-button"
                                 >Start free</a
                             >
                         </article>
                         <article class="public-plan paid-plan">
                             <div class="paid-plan-heading">
-                                <h3>Paid Studio</h3>
-                                <span>Full studio</span>
+                                <h3>
+                                    {{ defaultPaidPlan?.name || "Paid Studio" }}
+                                </h3>
+                                <span>Paid access</span>
                             </div>
                             <p class="plan-price">
                                 {{ price
@@ -542,22 +548,36 @@ const faqs = [
                             </p>
                             <ul>
                                 <li>
-                                    <Check :size="18" />All seven presentation
-                                    features
+                                    <Check :size="18" />Tools included in
+                                    {{ defaultPaidPlan?.name || "Paid" }}
+                                </li>
+                                <li
+                                    v-if="
+                                        defaultPaidPlan?.features.includes(
+                                            'companion',
+                                        ) || !defaultPaidPlan
+                                    "
+                                >
+                                    <Check :size="18" />Phone companion
                                 </li>
                                 <li>
-                                    <Check :size="18" />Phone companion and
-                                    shared workspace
+                                    <Check :size="18" />{{
+                                        (
+                                            (defaultPaidPlan?.storage_bytes ||
+                                                2000000000) / 1e9
+                                        ).toFixed(0)
+                                    }}
+                                    GB of media storage
                                 </li>
                                 <li>
-                                    <Check :size="18" />2 GB of media storage
-                                </li>
-                                <li>
-                                    <Check :size="18" />Owner plus two
+                                    <Check :size="18" />Owner plus
+                                    {{
+                                        defaultPaidPlan?.additional_members ?? 2
+                                    }}
                                     additional teammates
                                 </li>
                             </ul>
-                            <a :href="appUrl + '/billing'" class="public-button"
+                            <a :href="'/start/billing'" class="public-button"
                                 >Get Paid Studio <ArrowRight :size="17" /></a
                             ><small class="renewal-note"
                                 >Renew manually. No automatic card
@@ -571,16 +591,17 @@ const faqs = [
                 </div>
             </section>
             <section
+                v-if="faqs.length"
                 id="faq"
                 class="faq-section public-container section-space"
             >
                 <h2>Frequently asked questions</h2>
                 <div class="faq-list">
-                    <details v-for="[question, answer] in faqs" :key="question">
+                    <details v-for="faq in faqs" :key="faq.id">
                         <summary>
-                            {{ question }}<ChevronDown :size="19" />
+                            {{ faq.title }}<ChevronDown :size="19" />
                         </summary>
-                        <p>{{ answer }}</p>
+                        <p style="white-space: pre-wrap">{{ faq.answer }}</p>
                     </details>
                 </div>
             </section>
@@ -592,7 +613,7 @@ const faqs = [
                         Your content, your timing, your moment. Open CuePath and
                         prepare with confidence.
                     </p>
-                    <a class="public-button" :href="appUrl + '/register'"
+                    <a class="public-button" :href="'/start/register'"
                         >Start free <ArrowRight :size="18"
                     /></a>
                 </div>
@@ -613,7 +634,7 @@ const faqs = [
             <nav aria-label="Help links">
                 <strong>Help</strong
                 ><a href="#faq">Frequently asked questions</a
-                ><a :href="appUrl + '/login'">Sign in</a
+                ><a :href="'/start/login'">Sign in</a
                 ><a :href="appUrl + '/forgot-password'">Account recovery</a>
             </nav>
             <p class="footer-bottom">
@@ -780,7 +801,9 @@ const faqs = [
 .public-skip:focus {
     top: 10px;
 }
-.public-hero h1 { color: #fff; }
+.public-hero h1 {
+    color: #fff;
+}
 .public-hero {
     padding: 68px 0 76px;
     background: var(--navy);

@@ -22,7 +22,7 @@ class User extends Authenticatable implements MustVerifyEmail
      *
      * @return array<string, string>
      */
-    protected $attributes = ['is_active' => true];
+    protected $attributes = ['is_active' => true, 'staff_access_version' => 0];
 
     public function workspaceId(): int
     {
@@ -43,6 +43,13 @@ class User extends Authenticatable implements MustVerifyEmail
             'paid_until' => 'datetime',
             'account_owner_id' => 'integer',
             'password' => 'hashed',
+            'staff_access_version' => 'integer',
+            'session_version' => 'integer',
+            'management_version' => 'integer',
+            'complimentary_until' => 'datetime',
+            'marketing_opt_in' => 'boolean',
+            'marketing_opt_in_at' => 'datetime',
+            'customer_tags' => 'array',
         ];
     }
 }

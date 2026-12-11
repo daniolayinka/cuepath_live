@@ -3,17 +3,43 @@ import { computed } from "vue";
 import { Head, Link, useForm } from "@inertiajs/vue3";
 import { Check, ArrowLeft, CreditCard } from "lucide-vue-next";
 import BrandLogo from "../Components/BrandLogo.vue";
+import PublicSeo from "../Components/PublicSeo.vue";
+import ManagedFaqs from "../Components/ManagedFaqs.vue";
 import { readBrowserValue } from "../lib/browser-storage";
 const props = defineProps({
     appUrl: { type: String, default: "" },
+    seo: Object,
+    faqs: { type: Array, default: () => [] },
     plan: Object,
+    planCatalog: { type: Array, default: () => [] },
     payments: Array,
     checkoutReady: Boolean,
     status: String,
     testCheckout: Object,
     authenticated: { type: Boolean, default: true },
 });
-const form = useForm({ interval: "monthly" });
+const form = useForm({
+    interval: "monthly",
+    plan_slug: props.plan.plan_slug || "paid",
+});
+const featureNames = {
+    song: "Songs and slide controls",
+    branding: "Workspace branding",
+    lower_third: "Speaker names and lower thirds",
+    excerpt: "Quotes and excerpts",
+    ticker: "Scrolling announcements",
+    video: "Videos and images",
+    file: "Document presentation",
+    transcribe: "Live transcription",
+    bible: "Public-domain Bible editions when enabled",
+    team: "Shared workspace and team",
+    companion: "Mobile companion",
+};
+const selectedPlan = computed(
+    () =>
+        props.planCatalog.find((plan) => plan.slug === form.plan_slug) ||
+        props.planCatalog[0],
+);
 const testForm = useForm({ interval: "test" });
 const theme = readBrowserValue("cuepath-theme", "-theme");
 const money = (amount) =>
@@ -31,7 +57,12 @@ const date = (value) =>
               day: "numeric",
           })
         : "—";
-const selectedPrice = computed(() => props.plan.prices[form.interval]);
+const selectedPrice = computed(
+    () =>
+        selectedPlan.value?.[
+            form.interval === "annual" ? "annual_amount" : "monthly_amount"
+        ] ?? props.plan.prices[form.interval],
+);
 function checkout() {
     form.post("/billing/checkout");
 }
@@ -44,7 +75,10 @@ function checkout() {
             'aurora-mode': theme === 'aurora',
         }"
     >
-        <Head title="Plan and billing · CuePath" />
+        <PublicSeo v-if="seo" :seo="seo" /><Head
+            v-else
+            title="Plan and billing · CuePath"
+        />
         <header class="billing-header">
             <a href="/" class="billing-brand"
                 ><BrandLogo /><strong>CuePath</strong></a
@@ -113,7 +147,7 @@ function checkout() {
                 </article>
                 <article class="billing-card billing-paid">
                     <div class="billing-card-heading">
-                        <h2>CuePath Paid</h2>
+                        <h2>{{ selectedPlan?.name || "CuePath Paid" }}</h2>
                         <span
                             v-if="plan.plan === 'paid'"
                             class="billing-current"
@@ -121,6 +155,31 @@ function checkout() {
                         >
                     </div>
                     <form @submit.prevent="checkout">
+                        <label
+                            v-if="planCatalog.length > 1"
+                            class="billing-note"
+                            >Choose a plan<select
+                                v-model="form.plan_slug"
+                                style="
+                                    display: block;
+                                    width: 100%;
+                                    padding: 10px;
+                                    margin: 12px 0;
+                                    border: 1px solid #8990aa;
+                                    background: transparent;
+                                    color: inherit;
+                                    border-radius: 8px;
+                                "
+                            >
+                                <option
+                                    v-for="item in planCatalog"
+                                    :key="item.slug"
+                                    :value="item.slug"
+                                >
+                                    {{ item.name }}
+                                </option>
+                            </select></label
+                        >
                         <fieldset
                             class="billing-interval"
                             :disabled="form.processing"
@@ -137,7 +196,7 @@ function checkout() {
                                     v-model="form.interval"
                                     type="radio"
                                     value="annual"
-                                />Annual · save ₦10,000</label
+                                />Annual</label
                             >
                         </fieldset>
                         <p class="billing-price">
@@ -152,24 +211,28 @@ function checkout() {
                             >
                         </p>
                         <ul>
-                            <li><Check :size="17" />Everything in Free</li>
-                            <li>
-                                <Check :size="17" />Graphics, tickers, media and
-                                transcription
+                            <li
+                                v-for="feature in selectedPlan?.features || []"
+                                :key="feature"
+                            >
+                                <Check :size="17" />{{ featureNames[feature] }}
                             </li>
                             <li>
-                                <Check :size="17" />Documents and mobile
-                                companion
+                                <Check :size="17" />{{
+                                    gb(selectedPlan?.storage_bytes || 0)
+                                }}
+                                GB shared media storage
                             </li>
-                            <li>
-                                <Check :size="17" />2 GB shared media storage
-                            </li>
-                            <li>
-                                <Check :size="17" />Owner plus two team members
+                            <li v-if="selectedPlan?.features.includes('team')">
+                                <Check :size="17" />Owner plus
+                                {{ selectedPlan.additional_members }} team
+                                members
                             </li>
                         </ul>
-                        <p class="billing-note">
-                            Public-domain Bible translations included.
+                        <p v-if="plan.complimentary_until" class="billing-note">
+                            Complimentary access through
+                            {{ date(plan.complimentary_until) }}. This is
+                            separate from payment receipts.
                         </p>
                         <p v-if="plan.paid_until" class="billing-note">
                             {{
@@ -201,7 +264,11 @@ function checkout() {
                         <button
                             v-if="authenticated && plan.is_owner"
                             class="billing-pay"
-                            :disabled="!checkoutReady || form.processing"
+                            :disabled="
+                                !checkoutReady ||
+                                form.processing ||
+                                !planCatalog.length
+                            "
                         >
                             <CreditCard :size="18" />{{
                                 form.processing
@@ -342,6 +409,10 @@ function checkout() {
                 </div>
             </section>
         </section>
+        <p v-if="authenticated" style="text-align: center; padding: 25px">
+            <Link href="/email-settings">Email preferences</Link>
+        </p>
+        <ManagedFaqs v-if="!authenticated" :faqs="faqs" />
     </main>
 </template>
 <style scoped>

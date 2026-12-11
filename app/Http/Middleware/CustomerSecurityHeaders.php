@@ -25,7 +25,10 @@ class CustomerSecurityHeaders
         if (! $response->headers->has('Referrer-Policy')) {
             $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         }
-        if ($request->user() || $request->is('login', 'register', 'forgot-password', 'reset-password/*', 'verify-email*', 'auth/*', 'billing*', 'companion', 'studio/*')) {
+        if ($request->routeIs('public.*')) {
+            $response->headers->set('Cache-Control', 'no-store');
+        }
+        if ($request->user() || $request->is('email-preferences/*', 'admin', 'admin/*', 'login', 'register', 'forgot-password', 'reset-password/*', 'verify-email*', 'auth/*', 'billing*', 'companion', 'studio/*')) {
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
         }

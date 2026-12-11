@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\CustomerJourney;
 use App\Models\User;
+use App\StaffAccess;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -95,13 +97,20 @@ class GoogleAuthController extends Controller
         }
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put('auth_version', (int) $request->user()->session_version);
+        if ($user->wasRecentlyCreated) {
+            app(CustomerJourney::class)->record('registered', $user, request: $request);
+            if ($user->hasVerifiedEmail()) {
+                app(CustomerJourney::class)->record('email_verified', $user, request: $request);
+            }
+        }
         if ($user->onboarding_required && ! $user->hasVerifiedEmail()) {
             $user->sendEmailVerificationNotification();
 
             return redirect()->route('verification.notice');
         }
 
-        return redirect()->route($user->onboarding_required ? 'onboarding' : 'studio');
+        return redirect()->route(StaffAccess::allows($user, 'admin.access') ? 'admin.index' : ($user->onboarding_required ? 'onboarding' : 'studio'));
     }
 
     private function failed(string $message): RedirectResponse

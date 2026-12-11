@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\StaffAccess;
 use App\WorkspaceAccess;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -12,6 +13,6 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
-        return [...parent::share($request), 'publicSiteUrl' => config('customer.public_url'), 'plan' => fn () => $request->user() && ! $request->user()->onboarding_required ? app(WorkspaceAccess::class)->summary($request->user()) : null, 'user' => fn () => $request->user() ? [...$request->user()->only('id', 'name', 'email'), 'is_owner' => $request->user()->isOwner(), 'workspace_id' => $request->user()->workspaceId()] : null];
+        return [...parent::share($request), 'publicSiteUrl' => config('customer.public_url'), 'adminUrl' => fn () => $request->user() && StaffAccess::allows($request->user(), 'admin.access') ? route('admin.index') : null, 'plan' => fn () => $request->user() && ! $request->user()->onboarding_required ? app(WorkspaceAccess::class)->summary($request->user()) : null, 'user' => fn () => $request->user() ? [...$request->user()->only('id', 'name', 'email'), 'is_owner' => $request->user()->isOwner(), 'workspace_id' => $request->user()->workspaceId()] : null];
     }
 }

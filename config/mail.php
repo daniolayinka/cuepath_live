@@ -37,6 +37,22 @@ return [
 
     'mailers' => [
 
+        'elastic_email' => [
+            'transport' => 'elastic_email_api',
+            'timeout' => (int) env('MAIL_TIMEOUT', 20),
+        ],
+
+        'elastic_email_smtp' => [
+            'transport' => 'smtp',
+            'scheme' => env('ELASTIC_EMAIL_SMTP_SCHEME', 'smtp'),
+            'host' => env('ELASTIC_EMAIL_SMTP_HOST', 'smtp.elasticemail.com'),
+            'port' => (int) env('ELASTIC_EMAIL_SMTP_PORT', 2525),
+            'username' => env('ELASTIC_EMAIL_SMTP_USERNAME'),
+            'password' => env('ELASTIC_EMAIL_SMTP_PASSWORD'),
+            'timeout' => (int) env('MAIL_TIMEOUT', 20),
+            'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+        ],
+
         'smtp' => [
             'transport' => 'smtp',
             'scheme' => env('MAIL_SCHEME'),
@@ -45,7 +61,7 @@ return [
             'port' => env('MAIL_PORT', 2525),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => null,
+            'timeout' => (int) env('MAIL_TIMEOUT', 20),
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 

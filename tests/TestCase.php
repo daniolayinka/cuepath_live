@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use Database\Seeders\PublicContentSeeder;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
@@ -22,6 +23,9 @@ abstract class TestCase extends BaseTestCase
                 }
             }
         });
+        if ($schema->hasTable('content_entries')) {
+            $this->seed(PublicContentSeeder::class);
+        }
     }
 
     public function createApplication(): Application

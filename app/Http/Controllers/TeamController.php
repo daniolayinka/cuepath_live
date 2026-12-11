@@ -116,6 +116,7 @@ class TeamController extends Controller
         });
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put('auth_version', (int) $request->user()->session_version);
 
         return redirect()->route('studio');
     }

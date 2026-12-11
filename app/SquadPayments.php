@@ -39,23 +39,35 @@ class SquadPayments
         return config('billing.squad.environment') === 'live' ? 'https://api-d.squadco.com' : 'https://sandbox-api-d.squadco.com';
     }
 
-    public function initiate(User $user, string $interval): string
+    public function initiate(User $user, string $interval, string $planSlug = 'paid'): string
     {
         abort_unless($this->configured(), 503, 'Payments are not available yet. Please try again later.');
         abort_unless(in_array($interval, ['monthly', 'annual', 'test'], true), 422);
         if ($interval === 'test') {
             abort_unless($this->testCheckoutAvailable($user), 403, 'This checkout is restricted to the payment test account.');
         }
-        $amount = $interval === 'test' ? 50000 : config('billing.prices.'.$interval);
+        $plan = app(PlanCatalog::class)->find($planSlug);
+        abort_unless($plan['active'] && ($plan['public'] || $interval === 'test'), 422, 'This plan is not open for checkout.');
+        abort_if($interval !== 'test' && $user->paid_until?->isFuture() && ($user->billing_plan_slug ?: 'paid') !== $planSlug, 422, 'You can switch plans after your current paid period ends. Renew your existing plan to extend it.');
+        $amount = $interval === 'test' ? 50000 : $plan[$interval === 'annual' ? 'annual_amount' : 'monthly_amount'];
         abort_unless(is_int($amount) && $amount > 0, 422);
         $reference = 'CuePath'.str_replace('-', '', (string) Str::uuid());
         $id = (string) Str::uuid();
+        $attribution = request()->hasSession() ? request()->session()->get('campaign_attribution', []) : [];
+        $recipientId = null;
+        if (($attribution['expires_at'] ?? 0) > now()->timestamp) {
+            $recipientId = DB::table('campaign_recipients')->where('id', $attribution['recipient_id'])->where('user_id', $user->id)
+                ->where('last_clicked_at', '>=', now()->subDays(config('campaigns.attribution_days')))->value('id');
+        }
         DB::table('billing_payments')->insert([
             'id' => $id, 'user_id' => $user->id, 'reference' => $reference,
             'interval' => $interval, 'amount' => $amount, 'currency' => config('billing.currency'),
             'email' => $user->email, 'environment' => config('billing.squad.environment'),
             'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            'plan_slug' => $plan['slug'], 'plan_snapshot' => json_encode($plan, JSON_THROW_ON_ERROR),
+            'campaign_recipient_id' => $recipientId,
         ]);
+        app(CustomerJourney::class)->record('checkout_started', $user, ['interval' => $interval, 'plan_slug' => $plan['slug']]);
         try {
             $response = Http::withToken(config('billing.squad.secret_key'))->acceptJson()->connectTimeout(5)->timeout(20)->post($this->endpoint().'/transaction/initiate', [
                 'amount' => $amount, 'email' => $user->email, 'customer_name' => $user->name,
@@ -72,6 +84,7 @@ class SquadPayments
             }
         } catch (Throwable) {
             DB::table('billing_payments')->where('id', $id)->update(['status' => 'initiation_failed', 'updated_at' => now()]);
+            app(CustomerJourney::class)->record('checkout_failed', $user, ['interval' => $interval, 'plan_slug' => $plan['slug']]);
             throw ValidationException::withMessages(['payment' => 'Checkout could not be opened. Please try again shortly.']);
         }
         DB::table('billing_payments')->where('id', $id)->update(['checkout_url' => $url, 'updated_at' => now()]);
@@ -113,12 +126,20 @@ class SquadPayments
                 default => $base->addMonthNoOverflow(),
             };
             $owner->paid_until = $until;
+            $owner->billing_plan_slug = $locked->plan_slug ?: 'paid';
             $owner->billing_interval = $locked->interval;
             $owner->save();
             DB::table('billing_payments')->where('id', $locked->id)->update([
                 'status' => 'paid', 'paid_at' => now(), 'access_until' => $until,
                 'gateway_reference' => $data['gateway_transaction_ref'], 'updated_at' => now(),
             ]);
+            if ($locked->interval !== 'test' && $locked->environment === 'live') {
+                app(CustomerJourney::class)->record('payment_confirmed', $owner, ['interval' => $locked->interval, 'plan_slug' => $owner->billing_plan_slug]);
+                if ($locked->campaign_recipient_id) {
+                    DB::table('campaign_recipients')->where('id', $locked->campaign_recipient_id)->where('user_id', $owner->id)->whereNull('converted_at')
+                        ->update(['converted_at' => now(), 'conversion_payment_id' => $locked->id]);
+                }
+            }
 
             return true;
         });

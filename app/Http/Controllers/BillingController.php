@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\PlanCatalog;
+use App\PublicContent;
 use App\SquadPayments;
 use App\WorkspaceAccess;
 use Illuminate\Http\JsonResponse;
@@ -16,23 +18,28 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class BillingController extends Controller
 {
-    public function pricing(Request $request): Response|RedirectResponse
+    public function pricing(Request $request, PublicContent $content): Response|RedirectResponse
     {
         if ($request->user() && ! config('customer.separate_hosts')) {
             return redirect()->route('billing');
         }
 
-        return Inertia::render('Billing', [
-            'plan' => ['plan' => 'free', 'is_owner' => false, 'prices' => config('billing.prices')],
+        $page = $content->page('pricing');
+
+        return $content->render('Billing', [
+            'faqs' => $content->faqs('pricing'),
+            'plan' => ['plan' => 'free', 'is_owner' => false, 'prices' => app(PlanCatalog::class)->prices()],
+            'planCatalog' => app(PlanCatalog::class)->all(true),
             'payments' => [], 'checkoutReady' => false, 'authenticated' => false,
             'appUrl' => config('customer.separate_hosts') ? rtrim(config('customer.app_url'), '/') : '',
-        ]);
+        ], $content->seo($page, '/pricing'));
     }
 
     public function show(Request $request, WorkspaceAccess $access, SquadPayments $squad): Response
     {
         return Inertia::render('Billing', [
             'plan' => $access->summary($request->user()), 'checkoutReady' => $squad->configured(), 'authenticated' => true,
+            'planCatalog' => app(PlanCatalog::class)->all(true),
             'payments' => $request->user()->isOwner() ? DB::table('billing_payments')->where('user_id', $request->user()->id)->latest()->limit(20)->get(['reference', 'interval', 'amount', 'currency', 'status', 'paid_at', 'access_until', 'created_at']) : [],
             'status' => $request->session()->get('status'),
             'testCheckout' => $squad->testCheckoutDetails($request->user()),
@@ -42,9 +49,9 @@ class BillingController extends Controller
     public function checkout(Request $request, SquadPayments $squad): HttpResponse
     {
         abort_unless($request->user()->isOwner(), 403, 'Only the workspace owner can manage billing.');
-        $data = $request->validate(['interval' => ['required', Rule::in($squad->testCheckoutAvailable($request->user()) ? ['monthly', 'annual', 'test'] : ['monthly', 'annual'])], 'amount' => ['prohibited'], 'currency' => ['prohibited'], 'user_id' => ['prohibited']]);
+        $data = $request->validate(['interval' => ['required', Rule::in($squad->testCheckoutAvailable($request->user()) ? ['monthly', 'annual', 'test'] : ['monthly', 'annual'])], 'plan_slug' => ['nullable', 'string', 'max:40'], 'campaign_recipient_id' => ['prohibited'], 'amount' => ['prohibited'], 'currency' => ['prohibited'], 'user_id' => ['prohibited']]);
 
-        return Inertia::location($squad->initiate($request->user(), $data['interval']));
+        return Inertia::location($squad->initiate($request->user(), $data['interval'], $data['plan_slug'] ?? 'paid'));
     }
 
     public function returned(Request $request, string $reference, SquadPayments $squad): RedirectResponse

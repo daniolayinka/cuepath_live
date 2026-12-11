@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\CustomerJourney;
 use App\Models\StudioState;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
@@ -9,6 +10,7 @@ use Illuminate\Auth\Events\Registered;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
@@ -33,13 +35,18 @@ class CustomerAuthController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', PasswordRule::min(12)],
+            'marketing_opt_in' => ['nullable', 'boolean'],
         ]);
-        $user = new User($data);
+        $user = new User(Arr::only($data, ['name', 'email', 'password']));
         $user->onboarding_required = true;
+        $user->marketing_opt_in = (bool) ($data['marketing_opt_in'] ?? false);
+        $user->marketing_opt_in_at = $user->marketing_opt_in ? now() : null;
         $user->save();
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put('auth_version', (int) $request->user()->session_version);
         event(new Registered($user));
+        app(CustomerJourney::class)->record('registered', $user, request: $request);
 
         return redirect()->route('verification.notice');
     }
@@ -56,6 +63,7 @@ class CustomerAuthController extends Controller
     public function verify(EmailVerificationRequest $request): RedirectResponse
     {
         $request->fulfill();
+        app(CustomerJourney::class)->record('email_verified', $request->user(), request: $request);
 
         return redirect()->route('onboarding');
     }
@@ -103,6 +111,7 @@ class CustomerAuthController extends Controller
         $status = Password::reset([...$data, 'is_active' => true], function (User $user, string $password): void {
             $user->password = $password;
             $user->setRememberToken(Str::random(60));
+            $user->session_version++;
             $user->save();
             DB::table('sessions')->where('user_id', $user->id)->delete();
             event(new PasswordReset($user));
@@ -142,6 +151,7 @@ class CustomerAuthController extends Controller
         });
 
         $request->user()->refresh();
+        app(CustomerJourney::class)->record('onboarding_completed', $request->user(), request: $request);
 
         return redirect()->route('studio');
     }

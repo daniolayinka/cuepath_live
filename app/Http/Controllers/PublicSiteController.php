@@ -2,18 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\PlanCatalog;
+use App\PublicContent;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Inertia\Response;
 
 class PublicSiteController extends Controller
 {
-    public function show(Request $request): Response
+    public function show(Request $request, PublicContent $content): Response
     {
-        return Inertia::render('PublicSite', [
-            'page' => $request->is('features') ? 'features' : 'home',
+        $page = $request->is('features') ? 'features' : 'home';
+        $data = $content->page($page);
+
+        return $content->render('PublicSite', [
+            'page' => $page, 'content' => $data, 'faqs' => $content->faqs($page),
             'appUrl' => config('customer.separate_hosts') ? rtrim(config('customer.app_url'), '/') : '',
-            'prices' => config('billing.prices'),
-        ]);
+            'prices' => app(PlanCatalog::class)->prices(),
+            'defaultPaidPlan' => app(PlanCatalog::class)->find(),
+        ], $content->seo($data, $page === 'home' ? '/' : '/features'));
     }
 }

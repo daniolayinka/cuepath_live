@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\StudioState;
 use App\Models\User;
+use App\StaffAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,7 +21,7 @@ class AuthController extends Controller
     public function show(Request $request): Response|RedirectResponse
     {
         if ($request->user()) {
-            return redirect()->route($request->user()->onboarding_required ? ($request->user()->hasVerifiedEmail() ? 'onboarding' : 'verification.notice') : 'studio');
+            return redirect()->route(StaffAccess::allows($request->user(), 'admin.access') ? 'admin.index' : ($request->user()->onboarding_required ? ($request->user()->hasVerifiedEmail() ? 'onboarding' : 'verification.notice') : 'studio'));
         }
 
         return Inertia::render('Auth', ['setup' => ! User::exists(), 'mode' => 'login', 'googleEnabled' => GoogleAuthController::enabled(), 'status' => $request->session()->get('status')]);
@@ -41,6 +42,7 @@ class AuthController extends Controller
         });
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put('auth_version', (int) $request->user()->session_version);
 
         return redirect()->route('studio');
     }
@@ -55,12 +57,17 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
         }
         $request->session()->regenerate();
+        $request->session()->put('auth_version', (int) $request->user()->session_version);
+
+        if (StaffAccess::allows($request->user(), 'admin.access')) {
+            return redirect()->intended(route('admin.index'));
+        }
 
         if ($request->user()->onboarding_required) {
             return redirect()->route($request->user()->hasVerifiedEmail() ? 'onboarding' : 'verification.notice');
         }
 
-        return redirect()->intended(route('studio'));
+        return redirect()->intended(route(StaffAccess::allows($request->user(), 'admin.access') ? 'admin.index' : 'studio'));
     }
 
     public function logout(Request $request): RedirectResponse

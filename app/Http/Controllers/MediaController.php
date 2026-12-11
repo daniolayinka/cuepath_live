@@ -23,7 +23,7 @@ class MediaController extends Controller
 {
     public function index(Request $request, R2MediaStorage $storage): JsonResponse
     {
-        return response()->json(['assets' => MediaAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'groups' => MediaGroup::where('user_id', $request->user()->workspaceId())->orderBy('name')->get(), 'cloud_ready' => $storage->configured(), 'max_upload_bytes' => config('media.max_upload_bytes'), 'library_limit_bytes' => app(WorkspaceAccess::class)->storageLimit()]);
+        return response()->json(['assets' => MediaAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'groups' => MediaGroup::where('user_id', $request->user()->workspaceId())->orderBy('name')->get(), 'cloud_ready' => $storage->configured(), 'max_upload_bytes' => config('media.max_upload_bytes'), 'library_limit_bytes' => app(WorkspaceAccess::class)->storageLimit($request->user())]);
     }
 
     public function createGroup(Request $request): JsonResponse
@@ -186,7 +186,7 @@ class MediaController extends Controller
         $asset = DB::transaction(function () use ($data, $kind, $request): MediaAsset {
             User::lockForUpdate()->findOrFail($request->user()->workspaceId());
             $access = app(WorkspaceAccess::class);
-            abort_if($access->usedStorage($request->user()) + $data['size'] > $access->storageLimit(), 422, 'Your workspace media storage allowance has been reached. Remove unused assets before uploading.');
+            abort_if($access->usedStorage($request->user()) + $data['size'] > $access->storageLimit($request->user()), 422, 'Your workspace media storage allowance has been reached. Remove unused assets before uploading.');
             $asset = MediaAsset::create([...$data, 'kind' => $kind, 'source' => 'r2', 'status' => 'uploading', 'user_id' => $request->user()->workspaceId()]);
             $asset->update(['path' => 'workspaces/'.$request->user()->workspaceId().'/media/'.$asset->id]);
 

@@ -94,7 +94,7 @@ class DocumentController extends Controller
             $asset = DB::transaction(function () use ($request, $data, $kind, $mime, $metadata, $size, $file): MediaAsset {
                 User::whereKey($request->user()->workspaceId())->lockForUpdate()->firstOrFail();
                 $access = app(WorkspaceAccess::class);
-                abort_if($access->usedStorage($request->user()) + $size > $access->storageLimit(), 422, 'Your workspace storage allowance has been reached.');
+                abort_if($access->usedStorage($request->user()) + $size > $access->storageLimit($request->user()), 422, 'Your workspace storage allowance has been reached.');
                 $asset = MediaAsset::create(['user_id' => $request->user()->workspaceId(), 'group_id' => $data['group_id'] ?? null, 'title' => Str::limit($file->getClientOriginalName(), 160, ''), 'kind' => $kind, 'source' => 'r2', 'status' => 'uploading', 'size' => $size, 'content_type' => $mime, 'metadata' => $metadata]);
                 $asset->update(['path' => 'workspaces/'.$request->user()->workspaceId().'/documents/'.$asset->id.($kind === 'pdf' ? '.pdf' : '.docx')]);
 

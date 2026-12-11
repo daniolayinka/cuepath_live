@@ -1,24 +1,115 @@
 <?php
 
+use App\Http\Controllers\AdminAutomationController;
+use App\Http\Controllers\AdminCampaignController;
+use App\Http\Controllers\AdminContentController;
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminManagementController;
+use App\Http\Controllers\AdminVerificationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BibleController;
 use App\Http\Controllers\BillingController;
+use App\Http\Controllers\CampaignTrackingController;
 use App\Http\Controllers\CompanionController;
 use App\Http\Controllers\CustomerAuthController;
+use App\Http\Controllers\CustomerPreferencesController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\EditorialMediaController;
+use App\Http\Controllers\ElasticEmailWebhookController;
 use App\Http\Controllers\GoogleAuthController;
+use App\Http\Controllers\JourneyHandoffController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\OutputController;
 use App\Http\Controllers\ProjectorController;
+use App\Http\Controllers\PublicBlogController;
 use App\Http\Controllers\PublicSiteController;
 use App\Http\Controllers\SongImportController;
 use App\Http\Controllers\StudioController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TickerController;
 use App\Http\Controllers\TranscriptController;
+use App\Http\Middleware\EnsureAdminSession;
 use App\Http\Middleware\EnsureCustomerOnboarding;
 use App\Http\Middleware\EnsurePlanAccess;
+use App\Http\Middleware\EnsureStaffAccess;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureStaffAccess::class])->group(function (): void {
+    Route::get('/verify', [AdminVerificationController::class, 'show'])->name('verify');
+    Route::post('/verify/send', [AdminVerificationController::class, 'send'])->middleware('throttle:admin-code-send')->name('verify.send');
+    Route::post('/verify', [AdminVerificationController::class, 'confirm'])->middleware('throttle:admin-code-confirm')->name('verify.confirm');
+    Route::middleware(EnsureAdminSession::class)->group(function (): void {
+        Route::middleware('can:admin.campaigns')->group(function (): void {
+            Route::get('/campaigns', [AdminCampaignController::class, 'index'])->name('campaigns');
+            Route::get('/campaigns/new', [AdminCampaignController::class, 'create'])->name('campaigns.create');
+            Route::post('/campaigns', [AdminCampaignController::class, 'store'])->name('campaigns.store');
+            Route::get('/campaigns/segments', [AdminCampaignController::class, 'segments'])->middleware('can:admin.send_campaigns')->name('campaigns.segments');
+            Route::post('/campaigns/segments', [AdminCampaignController::class, 'saveSegment'])->middleware('can:admin.send_campaigns')->name('campaigns.segments.store');
+            Route::put('/campaigns/segments/{segment}', [AdminCampaignController::class, 'saveSegment'])->whereNumber('segment')->middleware('can:admin.send_campaigns')->name('campaigns.segments.update');
+            Route::get('/campaigns/{campaign}', [AdminCampaignController::class, 'edit'])->whereNumber('campaign')->name('campaigns.edit');
+            Route::put('/campaigns/{campaign}', [AdminCampaignController::class, 'update'])->whereNumber('campaign')->name('campaigns.update');
+            Route::get('/campaigns/{campaign}/preview', [AdminCampaignController::class, 'preview'])->whereNumber('campaign')->name('campaigns.preview');
+            Route::post('/campaigns/{campaign}/action', [AdminCampaignController::class, 'action'])->whereNumber('campaign')->middleware('can:admin.send_campaigns')->name('campaigns.action');
+            Route::post('/campaigns/{campaign}/test', [AdminCampaignController::class, 'testEmail'])->whereNumber('campaign')->middleware(['can:admin.send_campaigns', 'throttle:3,1'])->name('campaigns.test');
+        });
+        Route::get('/plans', [AdminManagementController::class, 'plans'])->middleware('can:admin.plans')->name('plans');
+        Route::post('/plans', [AdminManagementController::class, 'savePlan'])->middleware('can:admin.plans')->name('plans.store');
+        Route::put('/plans/{plan}', [AdminManagementController::class, 'savePlan'])->middleware('can:admin.plans')->name('plans.update');
+        Route::get('/accounts/{user}', [AdminManagementController::class, 'account'])->whereNumber('user')->middleware('can:admin.accounts')->name('accounts.show');
+        Route::post('/accounts/{user}/action', [AdminManagementController::class, 'accountAction'])->whereNumber('user')->middleware('can:admin.support')->name('accounts.action');
+        Route::post('/accounts/{user}/recovery', [AdminManagementController::class, 'recovery'])->whereNumber('user')->middleware(['can:admin.support', 'throttle:6,1'])->name('accounts.recovery');
+        Route::get('/operations', [AdminManagementController::class, 'operations'])->middleware('can:admin.operations')->name('operations');
+        Route::post('/payments/{reference}/verify', [AdminManagementController::class, 'verifyPayment'])->where('reference', '[a-zA-Z0-9]{24,80}')->middleware(['can:admin.payments', 'throttle:6,1'])->name('payments.verify');
+        Route::middleware('can:admin.marketing')->group(function (): void {
+            Route::get('/automations', [AdminAutomationController::class, 'index'])->name('automations');
+            Route::post('/automations', [AdminAutomationController::class, 'save'])->middleware('can:admin.send_campaigns')->name('automations.store');
+            Route::put('/automations/{rule}', [AdminAutomationController::class, 'save'])->whereNumber('rule')->middleware('can:admin.send_campaigns')->name('automations.update');
+            Route::post('/automations/{rule}/action', [AdminAutomationController::class, 'action'])->whereNumber('rule')->middleware('can:admin.send_campaigns')->name('automations.action');
+            Route::get('/automations/{rule}/preview', [AdminAutomationController::class, 'preview'])->whereNumber('rule')->name('automations.preview');
+
+            Route::get('/marketing', [AdminManagementController::class, 'marketing'])->name('marketing');
+            Route::post('/marketing/followups', [AdminManagementController::class, 'draftFollowup'])->name('marketing.draft');
+            Route::post('/marketing/followups/{message}', [AdminManagementController::class, 'followupAction'])->whereNumber('message')->middleware('throttle:10,1')->name('marketing.action');
+        });
+        Route::middleware('can:admin.content')->group(function (): void {
+            Route::get('/content/pages', [AdminContentController::class, 'index'])->defaults('kind', 'page')->name('content.pages');
+            Route::get('/content/faqs', [AdminContentController::class, 'index'])->defaults('kind', 'faq')->name('content.faqs');
+            Route::get('/content/posts', [AdminContentController::class, 'index'])->defaults('kind', 'post')->name('content.posts');
+            Route::get('/content/new/{kind}', [AdminContentController::class, 'create'])->whereIn('kind', ['post', 'faq'])->name('content.create');
+            Route::post('/content', [AdminContentController::class, 'store'])->name('content.store');
+            Route::post('/content/media', [EditorialMediaController::class, 'store'])->middleware('throttle:20,1')->name('content.media.store');
+            Route::get('/content/media/{asset}', [EditorialMediaController::class, 'show'])->whereUuid('asset')->name('content.media.show');
+            Route::get('/content/{entry}/edit', [AdminContentController::class, 'edit'])->whereNumber('entry')->name('content.edit');
+            Route::put('/content/{entry}', [AdminContentController::class, 'update'])->whereNumber('entry')->name('content.update');
+            Route::get('/content/{entry}/preview', [AdminContentController::class, 'preview'])->whereNumber('entry')->name('content.preview');
+            Route::post('/content/{entry}/publication', [AdminContentController::class, 'publication'])->whereNumber('entry')->middleware('can:admin.publish')->name('content.publication');
+            Route::post('/content/{entry}/revisions/{revision}/restore', [AdminContentController::class, 'restore'])->whereNumber(['entry', 'revision'])->name('content.restore');
+        });
+        Route::get('/', [AdminController::class, 'index'])->name('index');
+        Route::get('/accounts', [AdminController::class, 'accounts'])->middleware('can:admin.accounts')->name('accounts');
+        Route::get('/payments', [AdminController::class, 'payments'])->middleware('can:admin.payments')->name('payments');
+        Route::get('/audit', [AdminController::class, 'audit'])->middleware('can:admin.audit')->name('audit');
+    });
+});
+
+Route::get('/start/{destination}', [JourneyHandoffController::class, 'start'])->whereIn('destination', ['register', 'login', 'billing'])->middleware('throttle:60,1')->name('journey.start');
+Route::get('/journey/accept/{destination}', [JourneyHandoffController::class, 'accept'])->whereIn('destination', ['register', 'login', 'billing'])->middleware(['signed:relative', 'throttle:60,1'])->name('journey.accept');
+
+Route::get('/blog', [PublicBlogController::class, 'index'])->name('public.blog');
+Route::get('/blog/{slug}', [PublicBlogController::class, 'show'])->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')->name('public.blog.show');
+Route::get('/content-media/{asset}', [EditorialMediaController::class, 'show'])->whereUuid('asset')->name('public.media');
+Route::get('/sitemap.xml', [PublicBlogController::class, 'sitemap'])->name('public.sitemap');
+Route::get('/robots.txt', [PublicBlogController::class, 'robots'])->name('public.robots');
+Route::get('/mail/open/{token}', [CampaignTrackingController::class, 'open'])->where('token', '[a-zA-Z0-9]{64}')->middleware('throttle:campaign-tracking')->name('mail.open');
+Route::get('/mail/click/{token}/{link}', [CampaignTrackingController::class, 'click'])->where('token', '[a-zA-Z0-9]{64}')->whereNumber('link')->middleware('throttle:campaign-tracking')->name('mail.click');
+Route::get('/campaign-entry/{token}/{link}', [CampaignTrackingController::class, 'arrival'])->where('token', '[a-zA-Z0-9]{64}')->whereNumber('link')->name('mail.arrival');
+Route::get('/mail/media/{token}/{asset}', [CampaignTrackingController::class, 'media'])->where('token', '[a-zA-Z0-9]{64}')->whereUuid('asset')->name('mail.media');
+Route::get('/mail/test-media/{asset}', [CampaignTrackingController::class, 'testMedia'])->whereUuid('asset')->middleware('signed:relative')->name('mail.test_media');
+Route::match(['GET', 'POST'], '/mail/unsubscribe/{token}', [CampaignTrackingController::class, 'unsubscribe'])->where('token', '[a-zA-Z0-9]{64}')->name('mail.unsubscribe');
+Route::post('/webhooks/campaign-events', [CampaignTrackingController::class, 'webhook'])->middleware('throttle:120,1')->name('mail.webhook');
+Route::get('/email-preferences/{user}', [CustomerPreferencesController::class, 'show'])->whereNumber('user')->middleware('signed:relative')->name('preferences.show');
+Route::get('/email-settings', [CustomerPreferencesController::class, 'account'])->middleware('auth')->name('preferences.account');
+Route::post('/email-preferences/{user}', [CustomerPreferencesController::class, 'update'])->whereNumber('user')->middleware(['signed:relative', 'throttle:6,1'])->name('preferences.update');
 
 Route::get('/features', [PublicSiteController::class, 'show'])->name('public.features');
 Route::domain(parse_url(config('customer.public_url'), PHP_URL_HOST))->get('/', [PublicSiteController::class, 'show'])->name('public.home');
@@ -145,3 +236,5 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
 });
 
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+Route::post('/webhooks/elastic-email', ElasticEmailWebhookController::class)->middleware('throttle:600,1')->name('webhooks.elastic-email');

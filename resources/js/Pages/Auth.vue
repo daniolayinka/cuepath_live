@@ -21,6 +21,7 @@ const form = useForm({
     password_confirmation: "",
     token: props.token,
     workspace_name: "",
+    marketing_opt_in: false,
 });
 const headings = {
     login: ["Welcome back", "Sign in to prepare your next moment."],
@@ -192,6 +193,22 @@ const labels = {
                         autocomplete="new-password"
                         :aria-invalid="!!errors.password_confirmation"
                 /></label>
+                <label
+                    v-if="mode === 'register'"
+                    class="registration-preference"
+                    style="
+                        display: flex;
+                        align-items: start;
+                        gap: 10px;
+                        font-weight: 400;
+                    "
+                    ><input
+                        v-model="form.marketing_opt_in"
+                        type="checkbox"
+                        style="width: 16px; min-height: 16px; margin: 4px 0 0"
+                    />Send me subscription follow-ups and product emails. I can
+                    opt out at any time.</label
+                >
                 <p v-if="mode === 'login'" class="auth-recovery">
                     <Link href="/forgot-password">Forgot password?</Link>
                 </p>

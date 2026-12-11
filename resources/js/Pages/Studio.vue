@@ -1494,6 +1494,12 @@ onUnmounted(() => {
                         <button @click="router.visit('/companion')">
                             Phone companion
                         </button>
+                        <button
+                            v-if="$page.props.adminUrl"
+                            @click="router.visit($page.props.adminUrl)"
+                        >
+                            <Users :size="16" />Platform administration
+                        </button>
                         <button @click="router.visit('/billing')">
                             <CreditCard :size="16" />Plan and billing
                         </button>
@@ -1602,6 +1608,12 @@ onUnmounted(() => {
                         </button>
                         <button @click="router.visit('/companion')">
                             Phone companion
+                        </button>
+                        <button
+                            v-if="$page.props.adminUrl"
+                            @click="router.visit($page.props.adminUrl)"
+                        >
+                            <Users :size="16" />Platform administration
                         </button>
                         <button @click="router.visit('/billing')">
                             <CreditCard :size="16" />Plan and billing
