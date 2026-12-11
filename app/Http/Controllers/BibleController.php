@@ -6,6 +6,7 @@ use App\BibleApi;
 use App\Events\LiveStateChanged;
 use App\Http\Requests\BibleSelectionRequest;
 use App\Models\StudioState;
+use App\PreviewComposition;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,9 +46,10 @@ class BibleController extends Controller
         if (! $snapshot) {
             throw ValidationException::withMessages(['slide_index' => 'Select an available Bible slide.']);
         }
-        $state = DB::transaction(function () use ($snapshot) {
+        $state = DB::transaction(function () use ($snapshot, $request) {
             $state = StudioState::forUser(lock: true);
             $state->snapshot = $snapshot;
+            app(PreviewComposition::class)->apply($request, $state);
             $state->revision++;
             $state->save();
 

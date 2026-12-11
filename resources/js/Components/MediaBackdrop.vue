@@ -7,6 +7,7 @@ const props = defineProps({
     prepared: Object,
     quiet: Boolean,
     clockOffset: Number,
+    cacheImages: Boolean,
 });
 const emit = defineEmits(["metadata"]);
 const players = new Map();
@@ -15,6 +16,15 @@ const failure = ref("");
 const layers = ref([]),
     active = ref("");
 const desired = computed(() => mediaKey(props.background));
+function cachedImages() {
+    return props.cacheImages
+        ? layers.value
+              .filter(
+                  (layer) => layer.ready && layer.background.kind === "image",
+              )
+              .slice(-3)
+        : [];
+}
 function reconcile() {
     if (!props.background) {
         active.value = "";
@@ -24,7 +34,8 @@ function reconcile() {
         props.background,
         ...(mediaKey(props.prepared) !== desired.value ? [props.prepared] : []),
     ].filter(Boolean);
-    const keep = new Set([active.value, ...incoming.map(mediaKey)]);
+    const cached = cachedImages().map((layer) => layer.key);
+    const keep = new Set([active.value, ...cached, ...incoming.map(mediaKey)]);
     layers.value = layers.value.filter((layer) => keep.has(layer.key));
     for (const background of incoming) {
         const key = mediaKey(background);
@@ -42,12 +53,19 @@ function reconcile() {
     layers.value = layers.value.filter(
         (layer) =>
             layer.key === active.value ||
+            cached.includes(layer.key) ||
             incoming.some((bg) => mediaKey(bg) === layer.key),
     );
 }
 function loaded(layer) {
     layer.ready = true;
     layer.error = "";
+    if (props.cacheImages && layer.background.kind === "image") {
+        layers.value = [
+            ...layers.value.filter((item) => item.key !== layer.key),
+            layer,
+        ];
+    }
     if (layer.key === desired.value) {
         active.value = layer.key;
         failure.value = "";

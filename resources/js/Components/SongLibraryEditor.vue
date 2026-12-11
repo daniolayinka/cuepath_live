@@ -166,9 +166,6 @@ defineExpose({ open, dirty });
                             placeholder="First line&#10;Second line&#10;&#10;Next slide"
                         />
                     </label>
-                    <p class="field-help">
-                        Enter: new line · Blank line: new slide.
-                    </p>
                 </fieldset>
                 <footer class="song-library-editor-footer">
                     <button
@@ -186,7 +183,7 @@ defineExpose({ open, dirty });
                         :disabled="working"
                         @click="cancel"
                     >
-                        Cancel
+                        {{ dirty ? "Cancel" : "Close" }}
                     </button>
                     <span v-if="notice" class="inline-status" role="status">{{
                         notice

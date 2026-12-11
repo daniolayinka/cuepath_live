@@ -10,10 +10,69 @@ use App\Models\User;
 use App\R2MediaStorage;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class MediaWorkflowTest extends TestCase
 {
+    public function test_new_image_and_youtube_links_are_ready_to_preview_in_the_create_response(): void
+    {
+        $state = $this->owner();
+        foreach ([
+            ['kind' => 'image', 'url' => 'https://media.example.test/poster.png', 'source' => 'url'],
+            ['kind' => 'video', 'url' => 'https://youtu.be/JW5s9Md4U2U', 'source' => 'youtube'],
+        ] as $link) {
+            $group = $this->postJson('/studio/media/groups', ['name' => 'Event media', 'kind' => $link['kind']])->assertCreated()->json('id');
+            $asset = $this->postJson('/studio/media/assets', [
+                'group_id' => $group, 'title' => 'Event media', 'kind' => $link['kind'], 'url' => $link['url'],
+            ])->assertCreated()->assertJsonPath('status', 'ready')->assertJsonPath('source', $link['source'])->json();
+
+            $this->postJson('/studio/media/prepare', ['asset_id' => $asset['id']])->assertOk()->assertJsonPath('prepared_media.id', $asset['id']);
+            $this->getJson('/studio/media')->assertOk()->assertJsonFragment(['id' => $asset['id'], 'status' => 'ready']);
+        }
+        $this->assertNull($state->fresh()->background);
+    }
+
+    public function test_image_library_and_slideshow_choices_are_scoped_to_the_current_workspace(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $this->actingAs($owner);
+        $own = $this->postJson('/studio/media/assets', [...$this->link('image'), 'title' => 'Workspace image'])->assertCreated()->json('id');
+        $this->actingAs($other);
+        $foreign = $this->postJson('/studio/media/assets', [...$this->link('image'), 'title' => 'Other workspace image'])->assertCreated()->json('id');
+        $this->actingAs(User::factory()->create(['account_owner_id' => $owner->id]));
+        $this->getJson('/studio/media')->assertOk()->assertJsonCount(1, 'assets')->assertJsonPath('assets.0.id', $own)->assertJsonMissing(['id' => $foreign]);
+        $data = ['title' => 'Team slides', 'images' => [$own], 'interval' => 5, 'automatic' => false, 'loop' => true, 'transition' => 'cut'];
+        $this->postJson('/studio/media/slideshows', $data)->assertCreated();
+        $this->postJson('/studio/media/slideshows', [...$data, 'images' => [$foreign]])->assertUnprocessable();
+    }
+
+    public function test_media_names_can_be_edited_only_by_their_workspace_and_do_not_change_live(): void
+    {
+        $this->owner();
+        $asset = $this->postJson('/studio/media/assets', $this->link())->assertCreated()->json('id');
+        $published = $this->postJson('/studio/media/live', ['asset_id' => $asset])->assertOk()->json();
+        $this->patchJson("/studio/media/assets/$asset", ['title' => 'Opening video'])->assertOk()->assertJsonPath('title', 'Opening video');
+        $this->assertDatabaseHas('media_assets', ['id' => $asset, 'title' => 'Opening video']);
+        $this->assertEquals($published['background'], StudioState::first()->background);
+        $this->patchJson("/studio/media/assets/$asset", ['title' => ''])->assertUnprocessable();
+        $this->actingAs(User::factory()->create());
+        $this->patchJson("/studio/media/assets/$asset", ['title' => 'Other owner'])->assertNotFound();
+    }
+
+    public function test_a_background_can_be_hidden_and_restored_without_stopping_playback_or_clearing_text(): void
+    {
+        $state = $this->owner();
+        $state->update(['snapshot' => ['kind' => 'excerpt', 'body' => 'Keep this text']]);
+        $asset = $this->postJson('/studio/media/assets', $this->link())->assertCreated()->json('id');
+        $published = $this->postJson('/studio/media/live', ['asset_id' => $asset, 'playing' => true, 'keep_graphics' => true])->assertOk()->json();
+        $control = ['asset_id' => $asset, 'playback_id' => $published['background']['playback_id'], 'action' => 'settings'];
+        $this->patchJson('/studio/media/live', [...$control, 'hidden' => true])->assertOk()->assertJsonPath('background.hidden', true)->assertJsonPath('background.playing', true)->assertJsonPath('snapshot.body', 'Keep this text');
+        $this->patchJson('/studio/media/live', [...$control, 'hidden' => false])->assertOk()->assertJsonPath('background.hidden', false)->assertJsonPath('background.playback_id', $control['playback_id']);
+        $this->patchJson('/studio/media/live', [...$control, 'playback_id' => (string) Str::uuid(), 'hidden' => true])->assertConflict();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

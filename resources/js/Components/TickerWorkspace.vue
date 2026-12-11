@@ -24,7 +24,7 @@ const props = defineProps({
     clockOffset: Number,
     memory: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(["preview", "ready", "live"]);
+const emit = defineEmits(["preview", "ready", "live", "select"]);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const blank = () => ({
     id: null,
@@ -175,6 +175,7 @@ function choose(group) {
     )
         return;
     setDraft(group);
+    emit("select");
 }
 function addMessage() {
     if (draft.value.messages.length < 50)
@@ -229,12 +230,13 @@ async function save() {
         working.value = false;
     }
 }
-async function publish() {
+async function publish(composition) {
     if (!ready.value)
         throw Error(
             "Save a ticker group with at least one message before sending it live.",
         );
     const result = await api("/studio/ticker/live", "POST", {
+        composition,
         group_id: draft.value.id,
         revision: draft.value.revision,
         text_width: measureTicker(draft.value),

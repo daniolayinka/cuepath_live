@@ -7,6 +7,7 @@ use App\Models\LogoAsset;
 use App\Models\StudioState;
 use App\Models\TranscriptEntry;
 use App\Models\TranscriptGroup;
+use App\PreviewComposition;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -145,10 +146,11 @@ class TranscriptController extends Controller
         $data = $request->validate($this->designRules(true));
         abort_if(trim($transcriptEntry->body) === '', 422, 'Add paragraph text before sending to Live.');
         $config = $data['config'];
-        $state = DB::transaction(function () use ($group, $config, $transcriptEntry): StudioState {
+        $state = DB::transaction(function () use ($group, $config, $transcriptEntry, $request): StudioState {
             $group->update(['config' => $config]);
             $state = StudioState::forUser(lock: true);
             $state->snapshot = ['kind' => 'transcribe', ...$config, 'body' => $transcriptEntry->body, 'reference' => '', 'entry_id' => $transcriptEntry->id, 'logo_url' => empty($config['logo_id']) ? null : LogoAsset::findOrFail($config['logo_id'])->url];
+            app(PreviewComposition::class)->apply($request, $state);
             $state->revision++;
             $state->save();
 

@@ -49,7 +49,7 @@ test("publishing keeps controls still, holds the previous graphic during a fade,
         .getByRole("button", { name: "Preview The first message", exact: true })
         .click();
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(page.locator(".live-monitor .graphic")).toHaveCount(1);
     await expect(page.locator(".live-monitor .graphic").last()).toHaveCSS(
@@ -97,7 +97,7 @@ test("publishing keeps controls still, holds the previous graphic during a fade,
         sample();
     });
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".graphic")).toHaveCount(1);
     await expect(output.locator(".card-body").last()).toHaveText(
@@ -123,7 +123,7 @@ test("publishing keeps controls still, holds the previous graphic during a fade,
         });
     });
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(
         page.locator(".notification-region .banner.success"),

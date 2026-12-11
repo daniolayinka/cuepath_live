@@ -116,7 +116,7 @@ test("Bible selection is read-only, ranges preview separately, and only Send cha
         .click();
     await expect(passagePicker).toHaveValue("John 3");
     const send = page.getByRole("button", {
-        name: "Send to Live",
+        name: "Send Live",
         exact: true,
     });
     await expect(send).toBeDisabled();

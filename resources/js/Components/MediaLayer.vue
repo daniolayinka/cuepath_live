@@ -186,6 +186,13 @@ watch(
     () => sync(),
     { deep: true },
 );
+watch(
+    () => props.quiet,
+    (quiet) => {
+        if (!quiet && !props.background?.muted) enableAudio();
+        else sync();
+    },
+);
 onMounted(() => {
     load();
     timer = setInterval(sync, 750);

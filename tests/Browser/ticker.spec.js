@@ -138,7 +138,7 @@ test("ticker groups, pause and resume, overlay layout and independent output sur
         }),
     ).toBeDisabled();
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(page.getByRole("alert")).toHaveCount(0);
     const link = await outputLink(page),
@@ -257,7 +257,7 @@ test("ticker groups, pause and resume, overlay layout and independent output sur
     await saveContent(page, "Sunday notices");
     await expect(line).not.toContainText("Updated announcement");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(line).toContainText("Updated announcement");
     await page.setViewportSize({ width: 1218, height: 806 });
@@ -309,7 +309,7 @@ test("ticker design supports a top band, draft persistence, ordering and narrow 
         .getByRole("button", { name: "Save settings", exact: true })
         .click();
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(page.locator(".live-monitor .ticker-layer")).toHaveCSS(
         "top",

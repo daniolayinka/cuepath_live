@@ -15,7 +15,7 @@ const props = defineProps({
 });
 const form = useForm({ interval: "monthly" });
 const testForm = useForm({ interval: "test" });
-const darkMode = readBrowserValue("cuepath-theme", "-theme") === "dark";
+const theme = readBrowserValue("cuepath-theme", "-theme");
 const money = (amount) =>
     new Intl.NumberFormat("en-NG", {
         style: "currency",
@@ -37,7 +37,13 @@ function checkout() {
 }
 </script>
 <template>
-    <main class="billing-page" :class="{ 'dark-mode': darkMode }">
+    <main
+        class="billing-page"
+        :class="{
+            'dark-mode': theme === 'dark',
+            'aurora-mode': theme === 'aurora',
+        }"
+    >
         <Head title="Plan and billing · CuePath" />
         <header class="billing-header">
             <a href="/" class="billing-brand"
@@ -360,6 +366,16 @@ function checkout() {
     --action: #9db202;
     --action-ink: #10204d;
     color-scheme: dark;
+}
+.billing-page.aurora-mode {
+    --page: #f3f5f8;
+    --surface: #ffffff;
+    --ink: #0f2b6a;
+    --muted: #465878;
+    --border: #b7bfd8;
+    --action: #0f2b6a;
+    --action-ink: #ffffff;
+    color-scheme: light;
 }
 .billing-header {
     display: flex;

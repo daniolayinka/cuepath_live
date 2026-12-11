@@ -102,7 +102,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     await page.getByRole("button", { name: "Save group", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Saved.");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".tag-name").last()).toHaveText("Ada Nwosu");
     await expect
@@ -120,7 +120,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     await page.waitForTimeout(2100);
     await expect(output.locator(".tag-name").last()).toHaveText("Ada Nwosu");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".tag-name").last()).toHaveText(
         "Changed in Preview",
@@ -146,12 +146,12 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         .getByRole("button", { name: "Without logo", exact: true })
         .click();
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".tag-logo")).toHaveCount(0);
     await page.getByRole("button", { name: "With logo", exact: true }).click();
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".tag-logo img")).toBeVisible();
     const fallback = await context.newPage();
@@ -161,7 +161,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     await fallback.goto(url);
     await editName("Recovered without WebSockets");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(fallback.locator(".tag-name").last()).toHaveText(
         "Recovered without WebSockets",
@@ -170,7 +170,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     await fallback.close();
     await editName("Changed in Preview");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await output.reload();
     await expect(output.locator(".tag-name").last()).toHaveText(
@@ -200,7 +200,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     ]) {
         await page.getByRole("button", { name: label, exact: true }).click();
         await page
-            .getByRole("button", { name: "Send to Live", exact: true })
+            .getByRole("button", { name: "Send Live", exact: true })
             .click();
         await expect(output.locator(`.layout-${layout}`)).toHaveCount(1);
     }
@@ -232,7 +232,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         .getByRole("button", { name: "Preview lyrics 2", exact: true })
         .click();
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".card-body").last()).toContainText(
         "A new song rises",
@@ -244,7 +244,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         "A new song rises",
     );
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".card-body").last()).toContainText(
         "We gather with grateful hearts",
@@ -262,7 +262,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
         .click();
     await expect(page.getByRole("status")).toContainText("Branding saved.");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".card-body").last()).toBeVisible();
     await expect(output.locator(".canvas")).toHaveCSS("--fade", "650ms");
@@ -323,7 +323,7 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     await page.getByRole("button", { name: "Save group", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Saved.");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(page.locator(".live-monitor .tag-name").last()).toHaveText(
         "Signed in again",

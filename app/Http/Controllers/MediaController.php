@@ -7,6 +7,7 @@ use App\Models\MediaAsset;
 use App\Models\MediaGroup;
 use App\Models\StudioState;
 use App\Models\User;
+use App\PreviewComposition;
 use App\R2MediaStorage;
 use App\WorkspaceAccess;
 use Illuminate\Http\JsonResponse;
@@ -58,6 +59,14 @@ class MediaController extends Controller
         return response()->json($mediaAsset);
     }
 
+    public function renameAsset(Request $request, MediaAsset $mediaAsset): JsonResponse
+    {
+        $this->authorizeAsset($request, $mediaAsset);
+        $mediaAsset->update($request->validate(['title' => ['required', 'string', 'max:160']]));
+
+        return response()->json($mediaAsset);
+    }
+
     private function validateGroup(Request $request, ?string $id, string $assetKind): void
     {
         if ($id === null) {
@@ -95,7 +104,7 @@ class MediaController extends Controller
             $data['url'] = 'https://docs.google.com/presentation/d/e/'.$matches[1].'/embed?start=false&loop=false&delayms=60000&rm=minimal';
         }
         $this->validateGroup($request, $data['group_id'] ?? null, $data['kind']);
-        $asset = MediaAsset::create([...$data, 'source' => $source, 'metadata' => $metadata, 'user_id' => $request->user()->workspaceId()]);
+        $asset = MediaAsset::create([...$data, 'source' => $source, 'status' => 'ready', 'metadata' => $metadata, 'user_id' => $request->user()->workspaceId()]);
 
         return response()->json($asset, 201);
     }
@@ -254,7 +263,7 @@ class MediaController extends Controller
             abort_if(($data['page'] ?? 1) > $asset->metadata['pages'], 422, 'Choose an available PDF page.');
         }
         $background = $this->background($asset);
-        $state = DB::transaction(function () use ($asset, $data, $background): StudioState {
+        $state = DB::transaction(function () use ($asset, $data, $background, $request): StudioState {
             $state = StudioState::forUser(lock: true);
             if (array_key_exists('keep_graphics', $data)) {
                 $state->snapshot = $data['keep_graphics'] && $state->snapshot
@@ -262,6 +271,7 @@ class MediaController extends Controller
                     : null;
             }
             $state->background = [...$background, 'playback_id' => (string) Str::uuid(), 'playing' => $data['playing'] ?? false, 'position' => $data['position'] ?? 0, 'anchor_at' => (int) round(microtime(true) * 1000), 'page' => $data['page'] ?? 1, 'loop' => $data['loop'] ?? ($asset->metadata['loop'] ?? false), 'muted' => $data['muted'] ?? false, 'volume' => $data['volume'] ?? 1, 'fit' => $data['fit'] ?? 'contain'];
+            app(PreviewComposition::class)->apply($request, $state);
             $state->revision++;
             $state->save();
 
@@ -273,7 +283,7 @@ class MediaController extends Controller
 
     public function control(Request $request): JsonResponse
     {
-        $data = $request->validate(['asset_id' => ['required', 'uuid'], 'playback_id' => ['required', 'uuid'], 'action' => ['required', Rule::in(['play', 'pause', 'seek', 'settings', 'page'])], 'position' => ['required_if:action,seek', 'numeric', 'between:0,864000'], 'page' => ['required_if:action,page', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
+        $data = $request->validate(['asset_id' => ['required', 'uuid'], 'playback_id' => ['required', 'uuid'], 'action' => ['required', Rule::in(['play', 'pause', 'seek', 'settings', 'page'])], 'position' => ['required_if:action,seek', 'numeric', 'between:0,864000'], 'page' => ['required_if:action,page', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'hidden' => ['sometimes', 'boolean'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
         $asset = MediaAsset::findOrFail($data['asset_id']);
         $this->authorizeAsset($request, $asset);
         $state = DB::transaction(function () use ($data, $asset): StudioState {
@@ -289,7 +299,7 @@ class MediaController extends Controller
                     $position = 0;
                 }
             }
-            foreach (['loop', 'muted', 'volume', 'fit'] as $key) {
+            foreach (['loop', 'muted', 'volume', 'fit', 'hidden'] as $key) {
                 if (array_key_exists($key, $data)) {
                     $background[$key] = $data[$key];
                 }

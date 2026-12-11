@@ -233,19 +233,25 @@ async function saveDesign() {
         mutating.value = false;
     }
 }
-async function publish(entry = paragraph.value) {
+async function publish(entry = paragraph.value, composition) {
     if (!entry || isPending(entry) || editing.value === entry.id)
         throw new Error("Save the paragraph before sending it to Live.");
     selectedParagraphId.value = entry.id;
     const result = await api(
         `/studio/transcribe/entries/${entry.id}/live`,
         "POST",
-        { config: config.value },
+        { config: config.value, composition },
     );
     if (selected.value) selected.value.config = { ...config.value };
     return result;
 }
-defineExpose({ publish });
+function setTransparent(value) {
+    config.value = { ...config.value, transparent: value };
+}
+function setLayout(value) {
+    config.value = { ...config.value, layout: value };
+}
+defineExpose({ publish, setTransparent, setLayout });
 const outbox = createOutbox({
     userId: user.id,
     changed: (update) => Object.assign(saving, update),
@@ -907,6 +913,7 @@ onBeforeUnmount(() => {
                     </button>
                 </nav>
                 <DisplayControls
+                    :layout-controls="false"
                     v-model="config"
                     :branding="props.branding"
                     :logos="props.logos"

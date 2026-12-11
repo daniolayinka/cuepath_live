@@ -19,6 +19,11 @@ const draft = computed({
     get: () => props.memory.draft,
     set: (value) => (props.memory.draft = value),
 });
+const expandedEntries = ref(new Set());
+function toggleEntry(id) {
+    if (expandedEntries.value.has(id)) expandedEntries.value.delete(id);
+    else expandedEntries.value.add(id);
+}
 const ticker = computed(() => props.kind === "ticker");
 const excerpt = computed(() => props.kind === "excerpt");
 const field = computed(() =>
@@ -83,17 +88,22 @@ function open(item = null) {
         });
     }
     props.memory.baseline = content(draft.value);
+    expandedEntries.value = new Set(
+        draft.value[field.value].slice(0, 1).map((entry) => entry.id),
+    );
     props.memory.error = "";
     props.memory.notice = "";
     nextTick(() => editorRoot.value?.querySelector("input")?.focus());
     return true;
 }
 function add() {
+    const id = crypto.randomUUID();
     draft.value[field.value].push({
-        id: crypto.randomUUID(),
+        id,
         [primary.value]: "",
         ...(!ticker.value ? { [secondary.value]: "" } : {}),
     });
+    expandedEntries.value.add(id);
 }
 function move(index, delta) {
     const rows = draft.value[field.value];
@@ -101,7 +111,7 @@ function move(index, delta) {
     rows.splice(index + delta, 0, entry);
 }
 async function save() {
-    if (!valid.value || props.session.saving) return;
+    if (!dirty.value || !valid.value || props.session.saving) return;
     props.session.saving = true;
     props.memory.error = "";
     const memory = props.memory,
@@ -194,7 +204,24 @@ defineExpose({ open, dirty });
                     class="content-entry-editor"
                 >
                     <div class="field-row">
-                        <strong>{{ noun }} {{ index + 1 }}</strong>
+                        <button
+                            type="button"
+                            class="content-entry-toggle"
+                            :aria-label="`${expandedEntries.has(entry.id) ? 'Collapse' : 'Expand'} ${noun} ${index + 1}`"
+                            :aria-expanded="expandedEntries.has(entry.id)"
+                            :aria-controls="`entry-fields-${entry.id}`"
+                            @click="toggleEntry(entry.id)"
+                        >
+                            <component
+                                :is="
+                                    expandedEntries.has(entry.id)
+                                        ? ChevronUp
+                                        : ChevronDown
+                                "
+                                :size="14"
+                            />
+                            <strong>{{ noun }} {{ index + 1 }}</strong>
+                        </button>
                         <div class="content-entry-actions">
                             <button
                                 type="button"
@@ -221,33 +248,45 @@ defineExpose({ open, dirty });
                             </button>
                         </div>
                     </div>
-                    <label v-if="kind === 'lower_third'"
-                        >Speaker name<input
-                            v-model="entry.name"
-                            :aria-label="`Speaker name ${index + 1}`"
-                            required
-                            maxlength="90"
-                    /></label>
-                    <label v-else
-                        >{{ ticker ? "Message" : "Excerpt"
-                        }}<textarea
-                            v-model="entry.body"
-                            :aria-label="`${ticker ? 'Message' : 'Excerpt'} ${index + 1}`"
-                            required
-                            :maxlength="ticker ? 1000 : 1200"
-                            rows="4"
-                        ></textarea>
-                    </label>
-                    <label v-if="!ticker"
-                        >{{
-                            excerpt
-                                ? "Reference or attribution"
-                                : "Title or organisation"
-                        }}<input
-                            v-model="entry[secondary]"
-                            :aria-label="`${excerpt ? 'Reference' : 'Title'} ${index + 1}`"
-                            maxlength="150"
-                    /></label>
+                    <p
+                        v-if="!expandedEntries.has(entry.id)"
+                        class="content-entry-preview"
+                    >
+                        {{ entry[primary] || `Empty ${noun}` }}
+                    </p>
+                    <div
+                        v-show="expandedEntries.has(entry.id)"
+                        :id="`entry-fields-${entry.id}`"
+                        class="content-entry-fields"
+                    >
+                        <label v-if="kind === 'lower_third'"
+                            >Speaker name<input
+                                v-model="entry.name"
+                                :aria-label="`Speaker name ${index + 1}`"
+                                required
+                                maxlength="90"
+                        /></label>
+                        <label v-else
+                            >{{ ticker ? "Message" : "Excerpt"
+                            }}<textarea
+                                v-model="entry.body"
+                                :aria-label="`${ticker ? 'Message' : 'Excerpt'} ${index + 1}`"
+                                required
+                                :maxlength="ticker ? 1000 : 1200"
+                                rows="4"
+                            ></textarea>
+                        </label>
+                        <label v-if="!ticker"
+                            >{{
+                                excerpt
+                                    ? "Reference or attribution"
+                                    : "Title or organisation"
+                            }}<input
+                                v-model="entry[secondary]"
+                                :aria-label="`${excerpt ? 'Reference' : 'Title'} ${index + 1}`"
+                                maxlength="150"
+                        /></label>
+                    </div>
                 </article>
                 <button
                     type="button"
@@ -268,7 +307,11 @@ defineExpose({ open, dirty });
                     :disabled="session.saving || !dirty || !valid"
                 >
                     <Save :size="15" />{{
-                        session.saving ? "Saving…" : "Save group"
+                        session.saving
+                            ? "Saving…"
+                            : draft.id
+                              ? "Save changes"
+                              : "Save group"
                     }}
                 </button>
                 <button
@@ -287,7 +330,7 @@ defineExpose({ open, dirty });
                     :disabled="session.saving"
                     @click="cancel"
                 >
-                    Cancel
+                    {{ dirty ? "Cancel" : "Close" }}
                 </button>
             </footer>
         </form>
@@ -296,3 +339,31 @@ defineExpose({ open, dirty });
         </p>
     </section>
 </template>
+<style scoped>
+.content-entry-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    padding: 4px 0;
+    cursor: pointer;
+}
+.content-entry-toggle:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 3px;
+}
+.content-entry-preview {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--ui-muted);
+}
+.content-entry-fields {
+    display: grid;
+    gap: 10px;
+}
+</style>

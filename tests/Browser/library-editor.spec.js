@@ -93,7 +93,7 @@ for (const [label, kind] of [
         await choose("first");
         await expect(middle).toContainText(firstWords);
         await page
-            .getByRole("button", { name: "Send to Live", exact: true })
+            .getByRole("button", { name: "Send Live", exact: true })
             .click();
         await library
             .getByRole("button", { name: `Edit ${name} second`, exact: true })

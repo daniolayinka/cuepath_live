@@ -63,7 +63,7 @@ test("a lower-third group reuses its design across a saved list of names", async
         page.locator(".monitor:not(.live-monitor) .tag-name").last(),
     ).toHaveText("Brendy Mba");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(page.locator(".live-monitor .tag-name").last()).toHaveText(
         "Brendy Mba",
@@ -90,7 +90,7 @@ test("a lower-third group reuses its design across a saved list of names", async
     await expect(page.getByRole("status")).toContainText("Name list saved.");
     await expect(output.locator(".tag-name").last()).toHaveText("Brendy Mba");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".tag-name").last()).toHaveText("Carol Ndukwe");
     await expect(output.locator(".tag-subtitle").last()).toHaveText(
@@ -150,7 +150,7 @@ test("a lower-third group reuses its design across a saved list of names", async
         .getByRole("button", { name: "Remove Pastor Bukcle", exact: true })
         .click();
     await expect(
-        page.getByRole("button", { name: "Send to Live", exact: true }),
+        page.getByRole("button", { name: "Send Live", exact: true }),
     ).toBeDisabled();
     await expect(
         page.locator(".monitor:not(.live-monitor) .graphic"),

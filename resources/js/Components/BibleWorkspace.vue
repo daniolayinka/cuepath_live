@@ -409,13 +409,14 @@ function selectSlide(index) {
     slideIndex.value = index;
     emit("preview", slides.value[index]);
 }
-async function publish(override) {
+async function publish(override, composition) {
     if (!canUsePassage.value || (!override && !ready.value))
         throw new Error(
             "Select verses and wait for Preview before sending to Live.",
         );
     return api("/studio/bible/live", "POST", {
         ...payload(),
+        composition,
         ...(override || {}),
     });
 }
@@ -475,7 +476,13 @@ watch(
         if (passage.value) trackBibleView(passage.value.fums_token);
     },
 );
-defineExpose({ publish });
+function setTransparent(value) {
+    config.value = { ...config.value, transparent: value };
+}
+function setLayout(value) {
+    config.value = { ...config.value, layout: value };
+}
+defineExpose({ publish, setTransparent, setLayout });
 onMounted(loadTranslations);
 onUnmounted(() => {
     navigationGeneration++;
@@ -624,6 +631,7 @@ onUnmounted(() => {
                 >
             </div>
             <DisplayControls
+                :layout-controls="false"
                 v-model="config"
                 :branding="branding"
                 :logos="logos"

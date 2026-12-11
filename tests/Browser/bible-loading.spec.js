@@ -156,7 +156,7 @@ test("Bible retains the current passage on a slow request, times out with Retry,
         page.getByRole("button", { name: "Verse 1", exact: true }),
     ).toBeDisabled();
     await expect(
-        page.getByRole("button", { name: "Send to Live", exact: true }),
+        page.getByRole("button", { name: "Send Live", exact: true }),
     ).toBeDisabled();
     await page.clock.fastForward(20001);
     await expect(page.getByRole("alert")).toContainText("too long to load");

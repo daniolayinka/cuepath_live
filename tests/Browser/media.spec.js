@@ -14,9 +14,7 @@ async function signIn(page) {
     await page
         .getByLabel("Password", { exact: true })
         .fill("Media-browser-test!");
-    await page
-        .getByRole("button", { name: /Create studio|Sign in/ })
-        .click();
+    await page.getByRole("button", { name: /Create studio|Sign in/ }).click();
     await expect(
         page.getByRole("navigation", { name: "Content sections" }),
     ).toBeVisible();
@@ -39,7 +37,11 @@ async function createGroup(page, name, type = "Video") {
     });
     if (await types.isVisible())
         await types.getByRole("button", { name: type, exact: true }).click();
-    await workspace.getByLabel("Group name", { exact: true }).fill(name);
+    await workspace
+        .getByLabel(type === "Slideshow" ? "Slideshow name" : "Group name", {
+            exact: true,
+        })
+        .fill(name);
     await workspace
         .getByRole("button", { name: "Save group", exact: true })
         .click();
@@ -177,9 +179,6 @@ test("direct cloud upload plays in an independent output page and keeps running 
         .toBeGreaterThan(liveBefore);
     await page.reload();
     await tab(page, "Video").click();
-    await editor(page)
-        .getByRole("button", { name: "Playback", exact: true })
-        .click();
     await editor(page)
         .getByRole("button", { name: "Pause live", exact: true })
         .click();
@@ -429,9 +428,6 @@ test("background library updates preserve the group draft, item form, focus and 
     await signIn(page);
     await uploadVideo(page);
     await editor(page)
-        .getByRole("button", { name: "Playback", exact: true })
-        .click();
-    await editor(page)
         .getByRole("button", { name: "Play preview", exact: true })
         .click();
     const player = page.locator(".monitor:not(.live-monitor) video");
@@ -439,9 +435,6 @@ test("background library updates preserve the group draft, item form, focus and 
         .poll(() => player.evaluate((el) => el.currentTime))
         .toBeGreaterThan(0.1);
     await player.evaluate((el) => (el.dataset.identity = "stable-preview"));
-    await editor(page)
-        .getByRole("button", { name: "Items", exact: true })
-        .click();
     await editor(page)
         .getByRole("button", { name: "Add item", exact: true })
         .click();
@@ -613,6 +606,14 @@ test("optimised multi-image slideshow prepares remotely, preserves live edits an
     const remote = await remoteContext.newPage();
     await remote.goto(link);
     await remote.route("**/output/**/media/**", (route) => route.abort());
+    if (
+        !(await editor(page)
+            .getByLabel("Slideshow name", { exact: true })
+            .isVisible())
+    )
+        await editor(page)
+            .getByRole("button", { name: "Edit group", exact: true })
+            .click();
     await editor(page)
         .getByLabel("Slideshow name", { exact: true })
         .fill("Weekly announcements");
@@ -644,6 +645,7 @@ test("optimised multi-image slideshow prepares remotely, preserves live edits an
     await expect(
         editor(page).locator(".slide-thumbnail").first(),
     ).toContainText("slide-2.png");
+    await editor(page).locator(".slideshow-options summary").click();
     await editor(page)
         .getByLabel("Playback mode", { exact: true })
         .selectOption("false");
@@ -654,7 +656,7 @@ test("optimised multi-image slideshow prepares remotely, preserves live edits an
     await editor(page)
         .getByRole("button", { name: "Save slideshow", exact: true })
         .click();
-    await expect(editor(page).locator(".slideshow-editor")).toHaveCount(0);
+    await expect(editor(page).locator(".slideshow-editor")).toHaveCount(1);
     const library = await page.evaluate(async () =>
         (await fetch("/studio/media")).json(),
     );
@@ -689,9 +691,7 @@ test("optimised multi-image slideshow prepares remotely, preserves live edits an
         remote.locator(".media-buffer.prepared .slide-retry"),
     ).toHaveCount(1);
     await remote.unroute("**/output/**/media/**");
-    await editor(page)
-        .getByRole("button", { name: "Send background to Live", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Send Live", exact: true }).click();
     await expect(
         output.locator(".media-buffer:not(.prepared) .slideshow-layer img"),
     ).toHaveAttribute("data-preloaded", "yes");
@@ -704,9 +704,6 @@ test("optimised multi-image slideshow prepares remotely, preserves live edits an
     await expect(
         remote.locator(".media-buffer:not(.prepared) .slideshow-layer img"),
     ).toHaveAttribute("alt", "slide-2.png");
-    await editor(page)
-        .getByRole("button", { name: "Playback", exact: true })
-        .click();
     const visibleSlide = output.locator(
         ".media-buffer:not(.prepared) .slideshow-layer img:last-of-type",
     );
@@ -716,18 +713,12 @@ test("optimised multi-image slideshow prepares remotely, preserves live edits an
         .click();
     await expect(visibleSlide).toHaveAttribute("alt", "slide-1.png");
     await editor(page)
-        .getByRole("button", { name: "Edit slideshow", exact: true })
-        .click();
-    await editor(page)
         .getByLabel("Move slide 2 earlier", { exact: true })
         .click();
     await editor(page)
         .getByRole("button", { name: "Save slideshow", exact: true })
         .click();
     await expect(visibleSlide).toHaveAttribute("alt", "slide-1.png");
-    await editor(page)
-        .getByRole("button", { name: "Playback", exact: true })
-        .click();
     await editor(page)
         .getByRole("button", { name: "Previous slide", exact: true })
         .click();
@@ -807,9 +798,6 @@ test("Create group offers three media types and image groups have image-only ite
         path: "/tmp/cuepath-media-review/image-group.png",
         fullPage: true,
     });
-    await editor(page)
-        .getByRole("button", { name: "Playback", exact: true })
-        .click();
     await expect(
         editor(page).getByRole("button", {
             name: "Edit slideshow",
@@ -833,23 +821,37 @@ test("slideshow Preview can be tested before Live then stays still while text is
     const images = ["slide-1.png", "slide-2.png"].map((title) =>
         library.assets.find((a) => a.title === title && a.status === "ready"),
     );
+    if (
+        !(await editor(page)
+            .getByLabel("Slideshow name", { exact: true })
+            .isVisible())
+    )
+        await editor(page)
+            .getByRole("button", { name: "Edit group", exact: true })
+            .click();
     await editor(page)
         .getByLabel("Slideshow name", { exact: true })
         .fill("Preview isolation");
+    await editor(page)
+        .getByRole("button", { name: "Workspace images", exact: true })
+        .click();
     for (const image of images)
-        await editor(page)
-            .getByLabel("Add existing image", { exact: true })
-            .selectOption(image.id);
+        await page
+            .getByRole("dialog")
+            .getByRole("button", { name: `Add ${image.title}`, exact: true })
+            .click();
+    await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Done", exact: true })
+        .click();
+    await editor(page).locator(".slideshow-options summary").click();
     await editor(page)
         .getByLabel("Seconds per image", { exact: true })
         .fill("2");
     await editor(page)
         .getByRole("button", { name: "Save slideshow", exact: true })
         .click();
-    await expect(editor(page).locator(".slideshow-editor")).toHaveCount(0);
-    await editor(page)
-        .getByRole("button", { name: "Playback", exact: true })
-        .click();
+    await expect(editor(page).locator(".slideshow-editor")).toHaveCount(1);
     const preview = page.locator(
         ".monitor:not(.live-monitor) .media-buffer:not(.prepared) .slideshow-layer img:last-of-type",
     );
@@ -864,12 +866,14 @@ test("slideshow Preview can be tested before Live then stays still while text is
     await editor(page)
         .getByRole("button", { name: "Pause preview", exact: true })
         .click();
-    await editor(page).getByLabel("Preview slide", { exact: true }).fill("2");
-    await editor(page).getByLabel("Preview slide", { exact: true }).fill("1");
-    await expect(preview).toHaveAttribute("alt", images[0].title);
     await editor(page)
-        .getByRole("button", { name: "Send background to Live", exact: true })
+        .getByRole("button", { name: "Preview slide 2", exact: true })
         .click();
+    await editor(page)
+        .getByRole("button", { name: "Preview slide 1", exact: true })
+        .click();
+    await expect(preview).toHaveAttribute("alt", images[0].title);
+    await page.getByRole("button", { name: "Send Live", exact: true }).click();
     await expect(
         editor(page).getByRole("button", { name: "Play preview", exact: true }),
     ).toBeDisabled();

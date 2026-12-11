@@ -8,6 +8,7 @@ use App\Models\GraphicItem;
 use App\Models\LogoAsset;
 use App\Models\StudioState;
 use App\Models\User;
+use App\PreviewComposition;
 use App\SongLyrics;
 use App\WorkspaceAccess;
 use Illuminate\Http\JsonResponse;
@@ -157,9 +158,10 @@ class StudioController extends Controller
             throw ValidationException::withMessages(['logo' => 'Choose a logo or use the template without a logo.']);
         }
         $config['logo_url'] = empty($config['logo_id']) ? null : LogoAsset::findOrFail($config['logo_id'])->url;
-        $state = DB::transaction(function () use ($data, $config) {
+        $state = DB::transaction(function () use ($data, $config, $request) {
             $state = StudioState::forUser(lock: true);
             $state->snapshot = ['kind' => $data['kind'], ...$config];
+            app(PreviewComposition::class)->apply($request, $state);
             $state->revision++;
             $state->save();
 

@@ -34,7 +34,7 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         page.locator(".monitor:not(.live-monitor) .card-reference").last(),
     ).toHaveText("Studio Choir");
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(page.locator(".live-monitor .card-body").last()).toHaveText(
         "A new morning",
@@ -86,7 +86,7 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
             page.locator(".monitor:not(.live-monitor) .graphic").last(),
         ).toHaveClass(new RegExp(`layout-${layout}`));
         await page
-            .getByRole("button", { name: "Send to Live", exact: true })
+            .getByRole("button", { name: "Send Live", exact: true })
             .click();
         await expect(output.locator(`.layout-${layout}`)).toHaveCount(1);
     }
@@ -105,7 +105,7 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         .getByRole("button", { name: "Preview lyrics 2", exact: true })
         .click();
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".card-body").last()).toHaveText(
         "A song of hope rises\nWe sing together",

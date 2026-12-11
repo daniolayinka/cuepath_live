@@ -1,12 +1,14 @@
 <script setup>
 import { ref } from "vue";
-import { SlidersHorizontal, ChevronDown } from "lucide-vue-next";
+import { SlidersHorizontal, ChevronDown, Blend } from "lucide-vue-next";
 import TypographyToolbar from "./TypographyToolbar.vue";
+import ScreenFormats from "./ScreenFormats.vue";
 const props = defineProps({
     modelValue: Object,
     logos: { type: Array, default: () => [] },
     branding: { type: Object, default: () => ({}) },
     defaultAlign: { type: String, default: "center" },
+    layoutControls: { type: Boolean, default: true },
     formats: { type: Boolean, default: true },
     disabled: Boolean,
 });
@@ -39,26 +41,27 @@ function update(key, value) {
                 />
             </button>
         </div>
-        <div class="display-layout">
-            <label v-if="formats" class="display-format"
-                >Format<select
-                    aria-label="Screen format"
-                    :value="modelValue.layout || 'full'"
-                    @change="update('layout', $event.target.value)"
-                >
-                    <option value="full">Fullscreen</option>
-                    <option value="left">Left half</option>
-                    <option value="right">Right half</option>
-                    <option value="quarter">Lower quarter</option>
-                </select></label
+        <div v-if="layoutControls" class="display-layout">
+            <ScreenFormats
+                v-if="formats"
+                compact
+                :model-value="modelValue.layout || 'full'"
+                @update:model-value="update('layout', $event)"
+            />
+            <button
+                type="button"
+                class="transparency-icon-toggle"
+                aria-label="Transparent background"
+                :title="
+                    modelValue.transparent
+                        ? 'Transparent background: on'
+                        : 'Transparent background: off'
+                "
+                :aria-pressed="!!modelValue.transparent"
+                @click="update('transparent', !modelValue.transparent)"
             >
-            <label class="display-transparent"
-                ><input
-                    type="checkbox"
-                    :checked="!!modelValue.transparent"
-                    @change="update('transparent', $event.target.checked)"
-                />Transparent background</label
-            >
+                <Blend :size="18" aria-hidden="true" />
+            </button>
         </div>
         <div v-if="expanded" class="appearance-options">
             <div class="field-row">
@@ -128,3 +131,31 @@ function update(key, value) {
         </div>
     </fieldset>
 </template>
+
+<style scoped>
+.display-layout {
+    flex-wrap: nowrap;
+    gap: 8px;
+}
+.transparency-icon-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--ui-border);
+    border-radius: 5px;
+    color: var(--ui-ink);
+    background: var(--ui-panel);
+    flex-shrink: 0;
+}
+.transparency-icon-toggle[aria-pressed="true"] {
+    background: var(--ui-selected);
+    border-color: var(--ui-focus);
+}
+.transparency-icon-toggle:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+</style>

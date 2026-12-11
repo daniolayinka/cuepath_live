@@ -185,7 +185,7 @@ test("two browsers share ongoing transcription, capture independently and keep s
         member.getByRole("button", { name: "Start listening", exact: true }),
     ).toBeDisabled();
     await member
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     const remoteMember = await memberContext.newPage();
     await remoteMember.goto(memberOutput);

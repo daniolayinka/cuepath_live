@@ -16,9 +16,7 @@ async function signIn(page) {
     await page
         .getByLabel("Password", { exact: true })
         .fill("Song-import-password!");
-    await page
-        .getByRole("button", { name: /Create studio|Sign in/ })
-        .click();
+    await page.getByRole("button", { name: /Create studio|Sign in/ }).click();
     await expect(
         page.getByRole("navigation", { name: "Content sections" }),
     ).toBeVisible();
@@ -430,7 +428,9 @@ test("one Save song action persists a new song title, lyrics, artist and design"
     await page
         .getByLabel("Screen format", { exact: true })
         .selectOption("left");
-    await expect(page.locator(".appearance-status")).toHaveText("Appearance saved");
+    await expect(page.locator(".appearance-status")).toHaveText(
+        "Appearance saved",
+    );
     await expect(
         page.locator(".notification-region .banner.success"),
     ).toHaveCount(0);
@@ -462,9 +462,7 @@ test("one Save song action persists a new song title, lyrics, artist and design"
     expect(saved.lyrics).toBe(words);
     expect(saved.config.italic).toBe(true);
     expect(saved.config.layout).toBe("left");
-    await page
-        .getByRole("button", { name: "Send to Live", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Send Live", exact: true }).click();
     await expect(page.locator(".live-monitor .card-body").last()).toHaveText(
         title,
     );
@@ -587,9 +585,7 @@ test("song slides use smaller margins and fit long lyrics into the larger text a
     await expect(
         page.locator(".monitor:not(.live-monitor) .kind-song .text-card"),
     ).toHaveCSS("padding", "20px");
-    await page
-        .getByRole("button", { name: "Send to Live", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Send Live", exact: true }).click();
     await page
         .getByRole("button", { name: "OBS output link", exact: true })
         .click();
@@ -721,7 +717,9 @@ test("song Editor keeps a text-only draft independent of presentation, output an
         .getByLabel("Screen format", { exact: true })
         .selectOption("left");
     await page.getByRole("button", { name: "Italic", exact: true }).click();
-    await expect(page.locator(".appearance-status")).toHaveText("Appearance saved");
+    await expect(page.locator(".appearance-status")).toHaveText(
+        "Appearance saved",
+    );
     await page
         .getByRole("button", { name: `Edit ${first}`, exact: true })
         .click();
@@ -741,9 +739,7 @@ test("song Editor keeps a text-only draft independent of presentation, output an
     await page
         .getByRole("button", { name: "Preview lyrics 1", exact: true })
         .click();
-    await page
-        .getByRole("button", { name: "Send to Live", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Send Live", exact: true }).click();
     await expect(page.locator(".live-monitor .card-body").last()).toHaveText(
         "Second song words",
     );
@@ -868,36 +864,69 @@ test("song Editor keeps a text-only draft independent of presentation, output an
     ).toBeVisible();
 });
 
-
-test("appearance autosaves and dark mode persists without changing the graphic", async ({ page }) => {
+test("appearance autosaves and dark mode persists without changing the graphic", async ({
+    page,
+}) => {
     await signIn(page);
     await page.goto("/?section=song");
     await page.getByRole("button", { name: "Editor", exact: true }).click();
-    await page.getByRole("button", { name: "Create song", exact: true }).click();
+    await page
+        .getByRole("button", { name: "Create song", exact: true })
+        .click();
     const title = `Autosave ${Date.now()}`;
     await page.getByLabel("Song title", { exact: true }).fill(title);
     await page.getByLabel("Lyrics", { exact: true }).fill("A verse to display");
     await page.getByRole("button", { name: "Save song", exact: true }).click();
-    await expect(page.locator('.song-library-editor [role="status"]')).toHaveText("Song saved.");
+    await expect(
+        page.locator('.song-library-editor [role="status"]'),
+    ).toHaveText("Song saved.");
     await page.getByRole("button", { name: "All songs", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Create song", exact: true })).toBeHidden();
+    await expect(
+        page.getByRole("button", { name: "Create song", exact: true }),
+    ).toBeHidden();
     await page.locator(".library-item").filter({ hasText: title }).click();
-    await page.getByLabel("Screen format", { exact: true }).selectOption("right");
-    await expect(page.locator(".appearance-status")).toHaveText("Appearance saved");
-    await expect(page.getByRole("button", { name: "Save appearance", exact: true })).toBeHidden();
-    const canvas = page.locator('.monitor:not(.live-monitor) .canvas').first();
-    const graphicStyle = () => canvas.locator(".graphic").evaluate((element) => ({
-        style: element.getAttribute("style"),
-        background: getComputedStyle(element).backgroundColor,
-        text: element.textContent,
-    }));
+    await page
+        .getByLabel("Screen format", { exact: true })
+        .selectOption("right");
+    await expect(page.locator(".appearance-status")).toHaveText(
+        "Appearance saved",
+    );
+    await expect(
+        page.getByRole("button", { name: "Save appearance", exact: true }),
+    ).toBeHidden();
+    const canvas = page.locator(".monitor:not(.live-monitor) .canvas").first();
+    const graphicStyle = () =>
+        canvas.locator(".graphic").evaluate((element) => ({
+            style: element.getAttribute("style"),
+            background: getComputedStyle(element).backgroundColor,
+            text: element.textContent,
+        }));
     const before = await graphicStyle();
     await page.locator(".profile-menu summary").click();
-    await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+    await page
+        .getByRole("button", { name: "Use Dark theme", exact: true })
+        .click();
     await expect(page.locator(".studio-app")).toHaveClass(/dark-mode/);
     expect(await graphicStyle()).toEqual(before);
     await page.reload();
     await expect(page.locator(".studio-app")).toHaveClass(/dark-mode/);
-    await expect(page.getByLabel("Screen format", { exact: true })).toHaveValue("right");
-    await page.screenshot({ path: "/tmp/cuepath-dark-mode.png", fullPage: true });
+    await expect(page.getByLabel("Screen format", { exact: true })).toHaveValue(
+        "right",
+    );
+    await page.screenshot({
+        path: "/tmp/cuepath-dark-mode.png",
+        fullPage: true,
+    });
+    await page.locator(".profile-menu summary").click();
+    await page
+        .getByRole("button", { name: "Use Aurora theme", exact: true })
+        .click();
+    await expect(page.locator(".studio-app")).toHaveClass(/aurora-mode/);
+    await expect(page.locator(".studio-app")).not.toHaveClass(/dark-mode/);
+    expect(await graphicStyle()).toEqual(before);
+    await page.reload();
+    await expect(page.locator(".studio-app")).toHaveClass(/aurora-mode/);
+    await expect(page.getByLabel("Screen format", { exact: true })).toHaveValue(
+        "right",
+    );
 });

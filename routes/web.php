@@ -95,6 +95,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
         Route::patch('/groups/{mediaGroup}', [MediaController::class, 'renameGroup']);
         Route::delete('/groups/{mediaGroup}', [MediaController::class, 'deleteGroup']);
         Route::patch('/assets/{mediaAsset}/group', [MediaController::class, 'move']);
+        Route::patch('/assets/{mediaAsset}', [MediaController::class, 'renameAsset']);
         Route::post('/assets', [MediaController::class, 'store']);
         Route::post('/slideshows', [MediaController::class, 'saveSlideshow']);
         Route::put('/slideshows/{mediaAsset}', [MediaController::class, 'saveSlideshow']);

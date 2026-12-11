@@ -67,9 +67,13 @@ const contentKey = computed(() =>
         >
             <MediaBackdrop
                 v-if="background || prepared"
+                :style="{
+                    visibility: background?.hidden ? 'hidden' : undefined,
+                }"
                 :prepared="prepared"
                 :background="background"
                 :quiet="quiet"
+                :cache-images="revision === 'preview'"
                 :clock-offset="clockOffset"
                 @metadata="emit('media-metadata', $event)"
             />
@@ -88,6 +92,7 @@ const contentKey = computed(() =>
                 :reduced="reduced"
             />
         </div>
+        <slot v-if="!output" name="controls" />
         <div
             v-if="!snapshot && !background && !ticker && !output"
             class="empty-stage"

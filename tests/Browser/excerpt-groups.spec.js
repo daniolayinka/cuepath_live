@@ -61,7 +61,7 @@ test("excerpt groups save a list with shared design and publish only the selecte
         .getByRole("button", { name: "Preview The Lord our God", exact: true })
         .click();
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(page.locator(".live-monitor .card-body").last()).toHaveText(
         "The Lord our God",
@@ -105,7 +105,7 @@ test("excerpt groups save a list with shared design and publish only the selecte
     await expect(page.getByRole("status")).toContainText("Saved.");
     await expect(output.locator(".layout-left")).toHaveCount(1);
     await page
-        .getByRole("button", { name: "Send to Live", exact: true })
+        .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".layout-right")).toHaveCount(1);
     await expect(output.locator(".card-reference").last()).toHaveText(
@@ -186,7 +186,7 @@ test("excerpt groups save a list with shared design and publish only the selecte
         })
         .click();
     await expect(
-        page.getByRole("button", { name: "Send to Live", exact: true }),
+        page.getByRole("button", { name: "Send Live", exact: true }),
     ).toBeDisabled();
     await expect(
         page.locator(".monitor:not(.live-monitor) .graphic"),

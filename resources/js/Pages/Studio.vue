@@ -1,13 +1,12 @@
 <script setup>
 import BrandLogo from "../Components/BrandLogo.vue";
+import ThemePicker from "../Components/ThemePicker.vue";
 import { readBrowserValue } from "../lib/browser-storage";
 import "../../css/studio-theme.css";
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import {
-    Moon,
     CreditCard,
-    Sun,
     Bookmark,
     Pencil,
     ChevronDown,
@@ -27,7 +26,7 @@ import {
     Trash2,
     Save,
     SlidersHorizontal,
-    Contrast,
+    Palette,
     Cast,
     Link2,
     Upload,
@@ -38,14 +37,24 @@ import {
     ChevronRight,
     Square,
     RefreshCw,
+    Blend,
+    Image as ImageIcon,
     BookOpen,
     PanelBottom,
     LayoutTemplate,
+    Volume2,
+    VolumeX,
 } from "lucide-vue-next";
 import TickerWorkspace from "../Components/TickerWorkspace.vue";
 import TeamMembers from "../Components/TeamMembers.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
+import MonitorPlaybackControls from "../Components/MonitorPlaybackControls.vue";
+const audibleMonitor = ref("");
+function toggleMonitorAudio(monitor) {
+    audibleMonitor.value = audibleMonitor.value === monitor ? "" : monitor;
+}
 import DisplayControls from "../Components/DisplayControls.vue";
+import ScreenFormats from "../Components/ScreenFormats.vue";
 import PaidFeaturePreview from "../Components/PaidFeaturePreview.vue";
 import GroupEntries from "../Components/GroupEntries.vue";
 import SongSlides from "../Components/SongSlides.vue";
@@ -128,10 +137,28 @@ function closeProfileMenu(location) {
     menu.open = false;
     menu.querySelector("summary")?.focus();
 }
-const darkMode = ref(readBrowserValue("cuepath-theme", "-theme") === "dark");
-watch(darkMode, (value) =>
-    localStorage.setItem("cuepath-theme", value ? "dark" : "light"),
+const savedTheme = readBrowserValue("cuepath-theme", "-theme");
+const theme = ref(
+    ["light", "dark", "aurora"].includes(savedTheme) ? savedTheme : "light",
 );
+function selectTheme(value) {
+    if (!["light", "dark", "aurora"].includes(value)) return;
+    theme.value = value;
+    closeThemeMenu();
+}
+const themeMenu = ref(null);
+function closeThemeMenu() {
+    if (!themeMenu.value?.open) return;
+    themeMenu.value.open = false;
+    themeMenu.value.querySelector("summary")?.focus();
+}
+watch(theme, (value) => {
+    try {
+        localStorage.setItem("cuepath-theme", value);
+    } catch {
+        /* The theme still works when browser storage is blocked. */
+    }
+});
 const appearanceStatus = ref("");
 const appearanceQueues = new Map();
 function updateAppearance(config) {
@@ -244,7 +271,11 @@ function closeProfile(event) {
     studioRoot.value?.querySelectorAll(".navigation-group").forEach((menu) => {
         if (!menu.contains(event.target)) menu.open = false;
     });
-    for (const menu of [profileMenu.value, railProfileMenu.value]) {
+    for (const menu of [
+        profileMenu.value,
+        railProfileMenu.value,
+        themeMenu.value,
+    ]) {
         if (menu && !menu.contains(event.target)) menu.open = false;
     }
 }
@@ -362,12 +393,21 @@ const tickerMounted = ref(initialKind === "ticker"),
     tickerWorkspace = ref(null),
     tickerPreview = ref(null),
     tickerReady = ref(false);
+const previewTickerCleared = ref(false);
+watch(
+    () => tickerPreview.value?.group_id,
+    () => {
+        previewTickerCleared.value = false;
+    },
+);
 const previewTicker = computed(() =>
-    kind.value === "ticker"
-        ? tickerPreview.value
-        : live.value?.ticker
-          ? { ...live.value.ticker, playing: false, preview_static: true }
-          : null,
+    previewTickerCleared.value
+        ? null
+        : kind.value === "ticker"
+          ? tickerPreview.value
+          : live.value?.ticker
+            ? { ...live.value.ticker, playing: false, preview_static: true }
+            : null,
 );
 const videoMounted = ref(initialKind === "video"),
     filesMounted = ref(initialKind === "file");
@@ -383,9 +423,92 @@ watch(kind, (value) => {
     if (value === "video") videoMounted.value = true;
     if (value === "file") filesMounted.value = true;
 });
+const pinnedPreviewBackground = ref(undefined);
+const previewTextCleared = ref(false);
+const previewTextStyle = ref({});
+const previewFitStorageKey = `cuepath:preview-fit:${props.user.id}`;
+function savedPreviewFit() {
+    try {
+        const saved = localStorage.getItem(previewFitStorageKey);
+        return ["contain", "cover"].includes(saved) ? saved : "contain";
+    } catch {
+        return "contain";
+    }
+}
+const previewBackgroundFit = ref(savedPreviewFit());
+function setPreviewFit(event) {
+    const value = event.target.value;
+    if (!["contain", "cover"].includes(value)) return;
+    previewBackgroundFit.value = value;
+    try {
+        localStorage.setItem(previewFitStorageKey, value);
+    } catch {
+        // Keep the selected fit for this session when browser storage is unavailable.
+    }
+    if (pinnedPreviewBackground.value)
+        pinnedPreviewBackground.value = {
+            ...pinnedPreviewBackground.value,
+            fit: value,
+        };
+}
+const canPinPreviewBackground = computed(
+    () => kind.value === "video" && mediaPreviews.value.video?.kind === "image",
+);
+function pinPreviewBackground() {
+    if (!canPinPreviewBackground.value) return;
+    pinnedPreviewBackground.value = copy(mediaPreviews.value.video);
+}
+const previewBackgroundEnabled = computed(() =>
+    mediaActive.value
+        ? !!pinnedPreviewBackground.value &&
+          pinnedPreviewBackground.value.id === mediaPreviews.value.video?.id
+        : !!previewBackground.value,
+);
+function togglePreviewBackground(enabled) {
+    if (!enabled) pinnedPreviewBackground.value = null;
+    else if (canPinPreviewBackground.value) pinPreviewBackground();
+    else pinnedPreviewBackground.value = undefined;
+}
+function setPreviewLayout(value) {
+    if (kind.value === "bible") bibleWorkspace.value?.setLayout(value);
+    else if (kind.value === "transcribe")
+        transcribeWorkspace.value?.setLayout(value);
+    else if (mediaActive.value || kind.value === "ticker")
+        previewTextStyle.value.layout = value;
+    else draft.value.config = { ...draft.value.config, layout: value };
+}
+function compositionPayload() {
+    const image = pinnedPreviewBackground.value;
+    return {
+        clear_text: previewTextCleared.value,
+        clear_ticker: previewTickerCleared.value,
+        ...(previewBackground.value
+            ? { background_fit: previewBackground.value.fit || "contain" }
+            : {}),
+        ...(preview.value
+            ? {
+                  text_style: {
+                      transparent: !!preview.value.transparent,
+                      layout: preview.value.layout,
+                  },
+              }
+            : {}),
+        ...(!mediaActive.value && image !== undefined
+            ? {
+                  background: image
+                      ? { asset_id: image.id, fit: previewBackgroundFit.value }
+                      : null,
+              }
+            : {}),
+    };
+}
 const stillBackground = ref(null);
 watch(
-    [kind, () => live.value?.background?.playback_id],
+    [
+        kind,
+        () => live.value?.background?.playback_id,
+        () => live.value?.background?.hidden,
+    ],
     () => {
         stillBackground.value = stillSlideshow(
             live.value?.background,
@@ -394,13 +517,34 @@ watch(
     },
     { immediate: true },
 );
-const previewBackground = computed(() =>
+const sourcePreviewBackground = computed(() =>
     mediaActive.value
         ? mediaPreviews.value[kind.value]
-        : live.value?.background?.kind === "slideshow"
-          ? stillBackground.value
-          : live.value?.background,
+            ? {
+                  ...mediaPreviews.value[kind.value],
+                  hidden:
+                      mediaPreviews.value[kind.value].id ===
+                          live.value?.background?.id &&
+                      !!live.value?.background?.hidden,
+              }
+            : null
+        : pinnedPreviewBackground.value !== undefined
+          ? pinnedPreviewBackground.value
+          : live.value?.background?.kind === "slideshow"
+            ? stillBackground.value
+            : live.value?.background,
 );
+const previewBackground = computed(() =>
+    sourcePreviewBackground.value
+        ? {
+              ...sourcePreviewBackground.value,
+              ...(previewBackgroundFit.value
+                  ? { fit: previewBackgroundFit.value }
+                  : {}),
+          }
+        : null,
+);
+
 function mediaChanged(next) {
     if (next.revision >= (live.value?.revision || 0)) live.value = next;
 }
@@ -414,6 +558,45 @@ async function stopBackground() {
         async () => mediaChanged(await api("/studio/media/live", "DELETE")),
         "",
     );
+}
+async function controlLiveVideo(action, extra = {}) {
+    const background = live.value?.background;
+    if (background?.kind !== "video") return;
+    await run(async () =>
+        mediaChanged(
+            await api("/studio/media/live", "PATCH", {
+                asset_id: background.id,
+                playback_id: background.playback_id,
+                action,
+                ...extra,
+            }),
+        ),
+    );
+}
+async function toggleBackgroundHidden(event) {
+    const background = live.value?.background;
+    if (!background) return;
+    const hidden = event.target.checked;
+    await run(async () =>
+        mediaChanged(
+            await api("/studio/media/live", "PATCH", {
+                asset_id: background.id,
+                playback_id: background.playback_id,
+                action: "settings",
+                hidden,
+            }),
+        ),
+    );
+}
+function setPreviewTransparent(event) {
+    const value = event.target.checked;
+    if (mediaActive.value || kind.value === "ticker")
+        previewTextStyle.value.transparent = value;
+    else if (kind.value === "bible")
+        bibleWorkspace.value?.setTransparent(value);
+    else if (kind.value === "transcribe")
+        transcribeWorkspace.value?.setTransparent(value);
+    else draft.value.config = { ...draft.value.config, transparent: value };
 }
 const activeTab = computed(() => tabs.find((t) => t.key === kind.value));
 const grouped = computed(
@@ -513,7 +696,7 @@ const snapshot = computed(() => {
         logos.value.find((l) => l.id === Number(s.logo_id))?.url || null;
     return s;
 });
-const preview = computed(() =>
+const contentPreview = computed(() =>
     kind.value === "ticker"
         ? live.value?.snapshot
         : mediaActive.value
@@ -543,6 +726,26 @@ const preview = computed(() =>
                             }),
                   },
 );
+const preview = computed(() =>
+    previewTextCleared.value
+        ? null
+        : contentPreview.value
+          ? {
+                ...contentPreview.value,
+                ...(mediaActive.value || kind.value === "ticker"
+                    ? previewTextStyle.value
+                    : {}),
+            }
+          : null,
+);
+watch(
+    [kind, () => contentPreview.value?.body, () => contentPreview.value?.name],
+    () => {
+        previewTextCleared.value = false;
+        previewTextStyle.value = {};
+    },
+);
+
 const liveKind = computed(
     () =>
         tabs.find((t) => t.key === live.value?.snapshot?.kind)?.label ||
@@ -979,25 +1182,31 @@ async function remove() {
     }, "Item deleted.");
 }
 async function publish(bibleSelection) {
+    await nextTick();
     await run(async () => {
         const next =
             kind.value === "ticker"
-                ? await tickerWorkspace.value.publish()
+                ? await tickerWorkspace.value.publish(compositionPayload())
                 : mediaActive.value
                   ? await (
                         kind.value === "video"
                             ? videoWorkspace.value
                             : filesWorkspace.value
-                    ).publish()
+                    ).publish(compositionPayload())
                   : kind.value === "transcribe"
                     ? await transcribeWorkspace.value.publish(
                           bibleSelection?.id ? bibleSelection : undefined,
+                          compositionPayload(),
                       )
                     : kind.value === "bible"
                       ? await bibleWorkspace.value.publish(
                             bibleSelection?.verses ? bibleSelection : undefined,
+                            compositionPayload(),
                         )
-                      : await api("/studio/live", "POST", payload());
+                      : await api("/studio/live", "POST", {
+                            ...payload(),
+                            composition: compositionPayload(),
+                        });
         if (next.revision >= (live.value?.revision || 0)) live.value = next;
     });
 }
@@ -1151,7 +1360,10 @@ onUnmounted(() => {
     <main
         ref="studioRoot"
         class="studio-app"
-        :class="{ 'dark-mode': darkMode }"
+        :class="{
+            'dark-mode': theme === 'dark',
+            'aurora-mode': theme === 'aurora',
+        }"
         @scroll.capture="rememberScroll"
     >
         <Head title="Control room" />
@@ -1263,15 +1475,10 @@ onUnmounted(() => {
                         }}</span>
                     </summary>
                     <div class="profile-dropdown">
-                        <button
-                            :aria-pressed="darkMode"
-                            @click="darkMode = !darkMode"
-                        >
-                            <component
-                                :is="darkMode ? Sun : Moon"
-                                :size="16"
-                            />{{ darkMode ? "Light mode" : "Dark mode" }}
-                        </button>
+                        <ThemePicker
+                            :model-value="theme"
+                            @update:model-value="selectTheme"
+                        />
                         <strong>{{ user?.name }}</strong>
                         <button
                             v-if="user?.is_owner"
@@ -1346,23 +1553,24 @@ onUnmounted(() => {
                 </button>
             </div>
             <div class="rail-utilities">
-                <button
-                    class="rail-theme-toggle"
-                    :aria-label="
-                        darkMode
-                            ? 'Switch to light mode'
-                            : 'Switch to dark mode'
-                    "
-                    :title="
-                        darkMode
-                            ? 'Switch to light mode'
-                            : 'Switch to dark mode'
-                    "
-                    :aria-pressed="darkMode"
-                    @click="darkMode = !darkMode"
+                <details
+                    ref="themeMenu"
+                    class="rail-theme-menu"
+                    @keydown.esc.stop.prevent="closeThemeMenu"
                 >
-                    <Contrast :size="20" />
-                </button>
+                    <summary
+                        aria-label="Choose colour theme"
+                        :title="`Colour theme: ${theme}`"
+                    >
+                        <Palette :size="20" />
+                    </summary>
+                    <div class="theme-menu-popover">
+                        <ThemePicker
+                            :model-value="theme"
+                            @update:model-value="selectTheme"
+                        />
+                    </div>
+                </details>
                 <details
                     ref="railProfileMenu"
                     class="rail-profile-menu"
@@ -1376,15 +1584,10 @@ onUnmounted(() => {
                         <span class="rail-avatar">{{ userInitials }}</span>
                     </summary>
                     <div class="profile-dropdown">
-                        <button
-                            :aria-pressed="darkMode"
-                            @click="darkMode = !darkMode"
-                        >
-                            <component
-                                :is="darkMode ? Sun : Moon"
-                                :size="16"
-                            />{{ darkMode ? "Light mode" : "Dark mode" }}
-                        </button>
+                        <ThemePicker
+                            :model-value="theme"
+                            @update:model-value="selectTheme"
+                        />
                         <strong>{{ user?.name }}</strong>
                         <button
                             v-if="user?.is_owner"
@@ -1436,6 +1639,7 @@ onUnmounted(() => {
                 :busy="busy"
                 :memory="workspace.ticker"
                 @preview="tickerPreview = $event"
+                @select="previewTickerCleared = false"
                 @ready="tickerReady = $event"
                 @live="mediaChanged"
             />
@@ -1449,6 +1653,7 @@ onUnmounted(() => {
                 :busy="busy"
                 :clock-offset="clockOffset"
                 :memory="workspace.media.video"
+                :preview-fit="previewBackgroundFit"
                 @preview="mediaPreviews.video = $event"
                 @ready="mediaReady.video = $event"
                 @live="mediaChanged"
@@ -1464,6 +1669,7 @@ onUnmounted(() => {
                 :busy="busy"
                 :clock-offset="clockOffset"
                 :memory="workspace.media.file"
+                :preview-fit="previewBackgroundFit"
                 @preview="mediaPreviews.file = $event"
                 @ready="mediaReady.file = $event"
                 @live="mediaChanged"
@@ -1769,6 +1975,7 @@ onUnmounted(() => {
                 <details class="display-controls-shell" :open="!songEditing">
                     <summary v-show="songEditing">Display options</summary>
                     <DisplayControls
+                        :layout-controls="false"
                         :model-value="draft.config"
                         @update:model-value="updateAppearance"
                         :logos="logos"
@@ -1842,9 +2049,6 @@ onUnmounted(() => {
                             <span class="preview-dot"></span>Preview
                         </h2>
                         <div class="monitor-header-actions">
-                            <span class="monitor-hint"
-                                >Ready for the screen?</span
-                            >
                             <button
                                 class="primary"
                                 :disabled="
@@ -1858,12 +2062,172 @@ onUnmounted(() => {
                                 "
                                 @click="publish()"
                             >
-                                Send to Live <ArrowRight :size="14" />
+                                Send Live
                             </button>
                         </div>
                     </div>
+                    <div class="preview-composition-controls">
+                        <div class="preview-composition-row">
+                            <label
+                                class="preview-fit-control"
+                                title="Fit shows the entire image. Fill covers the screen and may crop its edges."
+                                ><select
+                                    aria-label="Preview media fit"
+                                    :value="previewBackground?.fit || 'contain'"
+                                    :disabled="busy || !previewBackground"
+                                    @change="setPreviewFit"
+                                >
+                                    <option value="contain">Fit</option>
+                                    <option value="cover">Fill</option>
+                                </select>
+                            </label>
+
+                            <ScreenFormats
+                                compact
+                                :model-value="
+                                    preview?.layout ||
+                                    contentPreview?.layout ||
+                                    'full'
+                                "
+                                :disabled="
+                                    busy ||
+                                    !contentPreview ||
+                                    contentPreview.kind === 'lower_third'
+                                "
+                                @update:model-value="setPreviewLayout"
+                            />
+                        </div>
+                        <div
+                            class="preview-composition-row preview-layer-toggles"
+                            role="group"
+                            aria-label="Preview layers"
+                        >
+                            <button
+                                type="button"
+                                class="preview-layer-toggle"
+                                aria-label="Use as background"
+                                :aria-pressed="previewBackgroundEnabled"
+                                :disabled="
+                                    busy ||
+                                    (mediaActive
+                                        ? !canPinPreviewBackground
+                                        : !previewBackground &&
+                                          !live?.background)
+                                "
+                                title="Keep this image as the background across text sections"
+                                @click="
+                                    togglePreviewBackground(
+                                        !previewBackgroundEnabled,
+                                    )
+                                "
+                            >
+                                <ImageIcon :size="14" aria-hidden="true" />BG
+                            </button>
+                            <button
+                                type="button"
+                                class="preview-layer-toggle"
+                                aria-label="Text visibility"
+                                :aria-pressed="
+                                    !!contentPreview && !previewTextCleared
+                                "
+                                :disabled="busy || !contentPreview"
+                                :title="
+                                    previewTextCleared
+                                        ? 'Show text in Preview'
+                                        : 'Hide text in Preview'
+                                "
+                                @click="
+                                    previewTextCleared = !previewTextCleared
+                                "
+                            >
+                                <Type :size="14" aria-hidden="true" />Text
+                            </button>
+                            <button
+                                type="button"
+                                class="preview-layer-toggle"
+                                aria-label="Ticker visibility"
+                                :aria-pressed="!!previewTicker"
+                                :disabled="
+                                    busy ||
+                                    !(kind === 'ticker'
+                                        ? tickerPreview
+                                        : live?.ticker)
+                                "
+                                :title="
+                                    previewTickerCleared
+                                        ? 'Show ticker in Preview'
+                                        : 'Hide ticker in Preview'
+                                "
+                                @click="
+                                    previewTickerCleared = !previewTickerCleared
+                                "
+                            >
+                                <MoveHorizontal
+                                    :size="14"
+                                    aria-hidden="true"
+                                />Ticker
+                            </button>
+                            <button
+                                type="button"
+                                class="preview-layer-toggle preview-transparent-button"
+                                aria-label="Transparent text background"
+                                :aria-pressed="!!preview?.transparent"
+                                :disabled="
+                                    busy ||
+                                    !contentPreview ||
+                                    previewTextCleared
+                                "
+                                :title="
+                                    preview?.transparent
+                                        ? 'Text background: transparent'
+                                        : 'Text background: solid'
+                                "
+                                @click="
+                                    setPreviewTransparent({
+                                        target: {
+                                            checked: !preview?.transparent,
+                                        },
+                                    })
+                                "
+                            >
+                                <Blend
+                                    :size="14"
+                                    aria-hidden="true"
+                                />Transparent
+                            </button>
+                            <button
+                                v-if="previewBackground?.kind === 'video'"
+                                type="button"
+                                class="preview-layer-toggle preview-sound-toggle"
+                                aria-label="Preview sound"
+                                :aria-pressed="audibleMonitor === 'preview'"
+                                :title="
+                                    audibleMonitor === 'preview'
+                                        ? 'Preview sound on — click to mute'
+                                        : 'Preview sound off — click to listen'
+                                "
+                                @click="toggleMonitorAudio('preview')"
+                            >
+                                <component
+                                    :is="
+                                        audibleMonitor === 'preview'
+                                            ? Volume2
+                                            : VolumeX
+                                    "
+                                    :size="15"
+                                />
+                            </button>
+                        </div>
+                        <span
+                            class="preview-background-name"
+                            :title="previewBackground?.title"
+                            >Background:
+                            {{ previewBackground?.title || "None" }}</span
+                        >
+                    </div>
                     <GraphicStage
                         :snapshot="preview"
+                        :quiet="audibleMonitor !== 'preview'"
                         :ticker="previewTicker"
                         :background="previewBackground"
                         @media-metadata="
@@ -1877,7 +2241,25 @@ onUnmounted(() => {
                         :revision="'preview'"
                         checker
                         fit
-                    />
+                    >
+                        <template #controls>
+                            <MonitorPlaybackControls
+                                v-if="
+                                    mediaActive &&
+                                    kind === 'video' &&
+                                    previewBackground?.kind === 'video'
+                                "
+                                :key="previewBackground.id"
+                                label="Preview"
+                                :background="previewBackground"
+                                :audible="audibleMonitor === 'preview'"
+                                :busy="busy"
+                                @play="videoWorkspace?.togglePreview()"
+                                @seek="videoWorkspace?.previewSeek($event)"
+                                @sound="toggleMonitorAudio('preview')"
+                            />
+                        </template>
+                    </GraphicStage>
                     <div class="preview-caption">
                         <span>{{ activeTab.description }}</span><span
                             >1920 × 1080</span
@@ -1885,7 +2267,7 @@ onUnmounted(() => {
                     </div>
                 </div>
                 <div class="monitor live-monitor panel">
-                    <div class="monitor-heading">
+                    <div class="monitor-heading live-controls">
                         <h2>
                             <span
                                 class="live-dot"
@@ -1899,7 +2281,7 @@ onUnmounted(() => {
                             >Live
                         </h2>
                         <div
-                            class="monitor-header-actions"
+                            class="monitor-header-actions live-control-actions"
                             :class="{ 'ticker-actions': !!live?.ticker }"
                         >
                             <span class="monitor-kind">{{ liveKind }}</span>
@@ -1919,6 +2301,17 @@ onUnmounted(() => {
                                         : "CLEAR"
                                 }}</span
                             >
+                            <label
+                                class="preview-transparent-toggle"
+                                title="Hide the background on Live now"
+                                ><input
+                                    type="checkbox"
+                                    aria-label="Hide live background"
+                                    :checked="!!live?.background?.hidden"
+                                    :disabled="busy || !live?.background"
+                                    @change="toggleBackgroundHidden"
+                                />Hide BG</label
+                            >
                             <button
                                 v-if="live?.ticker"
                                 class="clear-button"
@@ -1933,7 +2326,7 @@ onUnmounted(() => {
                                 :disabled="busy"
                                 @click="stopBackground"
                             >
-                                <Square :size="13" />Stop background
+                                <Square :size="13" />Stop BG
                             </button>
                             <button
                                 class="clear-button"
@@ -1950,6 +2343,7 @@ onUnmounted(() => {
                     </div>
                     <GraphicStage
                         :snapshot="live?.snapshot"
+                        :quiet="audibleMonitor !== 'live'"
                         :ticker="live?.ticker"
                         :background="live?.background"
                         :prepared="live?.prepared_media"
@@ -1959,7 +2353,32 @@ onUnmounted(() => {
                         :reduced="live?.reduced_motion"
                         checker
                         fit
-                    />
+                    >
+                        <template #controls>
+                            <MonitorPlaybackControls
+                                v-if="live?.background?.kind === 'video'"
+                                :key="live.background.playback_id"
+                                label="Live"
+                                :background="live.background"
+                                :clock-offset="clockOffset"
+                                :audible="
+                                    audibleMonitor === 'live' &&
+                                    !live.background.muted
+                                "
+                                :sound-disabled="!!live.background.muted"
+                                :busy="busy"
+                                @play="
+                                    controlLiveVideo($event ? 'play' : 'pause')
+                                "
+                                @seek="
+                                    controlLiveVideo('seek', {
+                                        position: $event,
+                                    })
+                                "
+                                @sound="toggleMonitorAudio('live')"
+                            />
+                        </template>
+                    </GraphicStage>
                 </div>
                 <footer class="studio-status">
                     <span
@@ -2163,5 +2582,192 @@ onUnmounted(() => {
 .ticker-actions .live-label {
     white-space: nowrap;
     flex: none;
+}
+</style>
+
+<style scoped>
+.preview-bg-pin {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--ui-inset);
+    color: var(--ui-ink);
+    border-bottom: 1px solid var(--ui-divider);
+    font-size: 11px;
+}
+.preview-bg-pin span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.preview-bg-pin button {
+    flex-shrink: 0;
+}
+</style>
+
+<style scoped>
+.preview-composition-controls {
+    padding: 8px 14px;
+    background: var(--ui-inset);
+    border-bottom: 1px solid var(--ui-divider);
+    display: grid;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.preview-composition-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.preview-background-name {
+    font-size: 11px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ui-ink);
+}
+@media (min-width: 901px) {
+    .workspace .monitor-column {
+        grid-template-rows: minmax(0, 1.8fr) minmax(0, 0.7fr) auto;
+    }
+}
+</style>
+
+<style scoped>
+.preview-fit-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--ui-ink);
+}
+.preview-fit-control select {
+    width: auto;
+    min-height: 32px;
+    margin: 0;
+    padding: 4px 20px 4px 7px;
+    font-size: 11px;
+}
+</style>
+
+<style scoped>
+.preview-composition-controls {
+    gap: 6px;
+    padding: 7px 12px;
+}
+.preview-composition-row {
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+.preview-layer-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 48px;
+    height: 30px;
+    padding: 4px 8px;
+    border: 1px solid var(--ui-border);
+    border-radius: 5px;
+    background: var(--ui-panel);
+    color: var(--ui-ink);
+    font-size: 11px;
+    white-space: nowrap;
+}
+.preview-layer-toggle[aria-pressed="true"] {
+    background: var(--ui-selected);
+    border-color: var(--ui-focus);
+    font-weight: 600;
+}
+.preview-layer-toggle[aria-pressed="false"]:not(:disabled) {
+    color: var(--ui-muted);
+}
+.preview-layer-toggle:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.preview-layer-toggle:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+.preview-background-name {
+    font-size: 10px;
+}
+</style>
+
+<style scoped>
+.studio-app.studio-app .workspace .live-monitor {
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr);
+    align-items: stretch;
+    overflow: hidden;
+}
+.studio-app.studio-app .workspace .live-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 9px 7px;
+    min-height: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--ui-divider);
+    overflow-y: auto;
+    flex-wrap: nowrap;
+}
+.studio-app.studio-app .live-controls h2 {
+    font-size: 11px;
+    margin: 0;
+}
+.studio-app.studio-app .live-control-actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+}
+.studio-app.studio-app .live-control-actions .monitor-kind {
+    font-size: 9px;
+    text-align: left;
+}
+.studio-app.studio-app .live-control-actions .live-label {
+    align-self: flex-start;
+    font-size: 8px;
+}
+.studio-app.studio-app .live-control-actions .clear-button {
+    width: 100%;
+    min-height: 25px;
+    padding: 4px;
+    justify-content: flex-start;
+    gap: 4px;
+    font-size: 9px;
+    white-space: nowrap;
+}
+.studio-app.studio-app .live-control-actions .preview-transparent-toggle {
+    font-size: 9px;
+    gap: 4px;
+    min-height: 24px;
+}
+.studio-app.studio-app .workspace .live-monitor .graphic-stage {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    aspect-ratio: auto;
+    border: 0;
+}
+@media (max-width: 900px) {
+    .studio-app.studio-app .workspace .live-monitor {
+        min-height: 210px;
+    }
 }
 </style>
