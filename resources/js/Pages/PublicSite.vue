@@ -661,6 +661,9 @@ const faqs = [
     line-height: 1.25;
 }
 .public-site h2 {
+    font-family: "CuePath Display", "Plus Jakarta Sans", sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.015em;
     font-size: clamp(28px, 3vw, 40px);
     margin: 0 0 20px;
 }
@@ -808,10 +811,12 @@ const faqs = [
     background: #b1c51b;
 }
 .public-site h1 {
+    font-family: "CuePath Display", "Plus Jakarta Sans", sans-serif;
+    font-weight: 700;
     font-size: clamp(38px, 4.5vw, 60px);
     line-height: 1.14;
     margin: 0 0 24px;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.015em;
 }
 .hero-copy {
     font-size: 18px;

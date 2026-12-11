@@ -1,0 +1,31 @@
+@font-face {
+    font-family: "CuePath Display";
+    src: url("/fonts/cuepath-display-bold.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+
+/* Brand lettering and selected large headings; controls and audience content retain their fonts. */
+.auth-layout .auth-story h1,
+.billing-page #billing-title {
+    font-family: "CuePath Display", "Plus Jakarta Sans", Arial, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+}
+
+.public-brand.public-brand > strong,
+.customer-auth-brand.customer-auth-brand > span,
+.studio-app .wordbrand .product-name,
+.auth-brand.auth-brand > span,
+.billing-brand.billing-brand > strong,
+.companion-brand.companion-brand > strong {
+    font-family: "CuePath Display", Arial, sans-serif;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+.companion-brand.companion-brand small {
+    font-family: Arial, sans-serif;
+}

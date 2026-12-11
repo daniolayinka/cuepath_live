@@ -296,9 +296,9 @@ const labels = {
 }
 .customer-auth .auth-panel h2 {
     font:
-        700 clamp(29px, 2.8vw, 43px)/1.2 "Plus Jakarta Sans",
+        700 clamp(29px, 2.8vw, 43px)/1.25 "CuePath Display",
         sans-serif;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.015em;
     margin: 0 0 15px;
 }
 .customer-auth .auth-panel .muted {

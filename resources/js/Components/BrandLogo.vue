@@ -1,14 +1,14 @@
 <template>
-    <span class="brand-logo" role="img" aria-label="Borderline">
+    <span class="brand-logo" role="img" aria-label="CuePath">
         <img
             class="brand-logo-color"
-            :src="'/brand/borderline-color.svg'"
+            :src="'/brand/cuepath-color.svg'"
             alt=""
             aria-hidden="true"
         />
         <img
             class="brand-logo-white"
-            :src="'/brand/borderline-white.svg'"
+            :src="'/brand/cuepath-white.svg'"
             alt=""
             aria-hidden="true"
         />
