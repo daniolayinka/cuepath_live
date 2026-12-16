@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { Link, useForm } from "@inertiajs/vue3";
 import LandingSectionEditor from "../Components/LandingSectionEditor.vue";
+import AuthImageEditor from "../Components/AuthImageEditor.vue";
 import AdminShell from "../Components/AdminShell.vue";
 import ArticleBlockEditor from "../Components/ArticleBlockEditor.vue";
 const props = defineProps({
@@ -32,6 +33,8 @@ const props = defineProps({
     bodyImagePreviews: Object,
     landingImagePreviews: Object,
     embedHosts: Array,
+    authImageSlots: Object,
+    authImagePreviews: Object,
 });
 const title = computed(
     () => ({ page: "Pages & SEO", faq: "FAQs", post: "Blog" })[props.kind],
@@ -50,6 +53,9 @@ const initial = () => ({
         : {}),
 });
 const form = useForm(initial());
+const isAuthPresentation = computed(
+    () => props.kind === "page" && form.slug === "auth-presentation",
+);
 const publication = useForm({
     version: props.entry?.version,
     action: "publish",
@@ -61,7 +67,9 @@ const upload = useForm({
     slot: "cover",
     block_id: null,
     landing_key: null,
+    auth_key: null,
 });
+const authPreviews = ref({ ...props.authImagePreviews });
 const landingPreviews = ref({ ...props.landingImagePreviews });
 const bodyPreviews = ref({ ...props.bodyImagePreviews });
 const coverUrl = ref(props.coverPreviewUrl);
@@ -81,6 +89,7 @@ watch(
         slugEdited.value = Boolean(props.entry);
         bodyPreviews.value = { ...props.bodyImagePreviews };
         landingPreviews.value = { ...props.landingImagePreviews };
+        authPreviews.value = { ...props.authImagePreviews };
     },
 );
 watch(
@@ -99,7 +108,10 @@ watch(
     () => props.uploadedAsset,
     (asset) => {
         if (!asset) return;
-        if (asset.slot === "landing") {
+        if (asset.slot === "auth") {
+            form.auth_images[asset.auth_key].asset_id = asset.id;
+            authPreviews.value[asset.auth_key] = { url: asset.url };
+        } else if (asset.slot === "landing") {
             form.landing_images[asset.landing_key].asset_id = asset.id;
             landingPreviews.value[asset.landing_key] = asset.url;
         } else if (asset.slot === "cover") {
@@ -118,7 +130,20 @@ watch(
         }
     },
 );
+function uploadAuthImage(image, key) {
+    upload.image = image;
+    upload.slot = "auth";
+    upload.auth_key = key;
+    upload.landing_key = null;
+    upload.block_id = null;
+    upload.post(props.uploadUrl, {
+        preserveState: true,
+        preserveScroll: true,
+        onSuccess: () => upload.reset("image", "auth_key"),
+    });
+}
 function uploadLandingImage(image, key) {
+    upload.auth_key = null;
     upload.image = image;
     upload.slot = "landing";
     upload.landing_key = key;
@@ -130,6 +155,7 @@ function uploadLandingImage(image, key) {
     });
 }
 function uploadBodyImage(image, blockId) {
+    upload.auth_key = null;
     upload.landing_key = null;
     upload.image = image;
     upload.slot = "body";
@@ -149,6 +175,7 @@ function publish(action) {
     publication.post(props.publicationUrl, { preserveScroll: true });
 }
 function uploadImage(event, slot) {
+    upload.auth_key = null;
     upload.landing_key = null;
     const image = event.target.files[0];
     if (!image) return;
@@ -430,7 +457,7 @@ const date = (value) =>
                                 {{ form.errors.body }}
                             </p></template
                         >
-                        <template v-if="kind === 'page'"
+                        <template v-if="kind === 'page' && !isAuthPresentation"
                             ><label for="hero-title"
                                 >Page introduction heading</label
                             ><textarea
@@ -456,6 +483,22 @@ const date = (value) =>
                             </p></template
                         >
                     </section>
+                    <AuthImageEditor
+                        v-if="isAuthPresentation"
+                        v-model="form.auth_images"
+                        :slots="authImageSlots"
+                        :previews="authPreviews"
+                        :errors="form.errors"
+                        :uploading="upload.processing"
+                        @upload="uploadAuthImage"
+                    />
+                    <p
+                        v-if="upload.errors.auth_key || upload.errors.image"
+                        class="error"
+                        role="alert"
+                    >
+                        {{ upload.errors.auth_key || upload.errors.image }}
+                    </p>
                     <LandingSectionEditor
                         v-if="kind === 'page' && form.slug === 'home'"
                         v-model:copy="form.landing_copy"
@@ -515,7 +558,10 @@ const date = (value) =>
                             {{ form.errors.cover_image_alt }}
                         </p>
                     </section>
-                    <section v-if="kind !== 'faq'" class="cms-panel">
+                    <section
+                        v-if="kind !== 'faq' && !isAuthPresentation"
+                        class="cms-panel"
+                    >
                         <h2>Search & social previews</h2>
                         <label for="meta-title">Search title</label
                         ><input

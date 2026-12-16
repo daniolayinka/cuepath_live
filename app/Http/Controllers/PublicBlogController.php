@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\AuthPresentation;
 use App\PublicContent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,7 +54,7 @@ class PublicBlogController extends Controller
         foreach (['page', 'post'] as $kind) {
             foreach ($content->published($kind)->get() as $entry) {
                 $data = $content->decode($entry->published);
-                if (! ($data['indexable'] ?? true)) {
+                if (($kind === 'page' && $entry->slug === AuthPresentation::SLUG) || ! ($data['indexable'] ?? true)) {
                     continue;
                 }
                 $path = $kind === 'post' ? '/blog/'.$entry->published_slug : ($entry->slug === 'home' ? '/' : '/'.$entry->slug);

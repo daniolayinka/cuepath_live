@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ArticleBody;
+use App\AuthPresentation;
 use App\Http\Requests\SaveContentRequest;
 use App\LandingContent;
 use App\PlanCatalog;
@@ -157,6 +158,11 @@ class AdminContentController extends Controller
         abort_unless($record, 404);
         $data = $content->present($content->decode($record->draft), true);
         $data['title'] ??= 'Preview';
+        if ($record->kind === 'page' && $record->slug === AuthPresentation::SLUG) {
+            return Inertia::render('Auth', ['mode' => 'login', 'googleEnabled' => false,
+                'presentationPreview' => true, 'authPresentation' => app(AuthPresentation::class)->present($data, true),
+                'backUrl' => route('admin.content.edit', ['entry' => $entry])]);
+        }
         $seo = $content->seo(['meta_title' => '', ...$data], '/', true);
         if ($record->kind === 'post') {
             return $content->render('Blog', ['article' => $data, 'preview' => true, 'backUrl' => route('admin.content.edit', ['entry' => $entry]),
@@ -186,6 +192,7 @@ class AdminContentController extends Controller
             'meta_title' => '', 'meta_description' => '', 'canonical_url' => '', 'indexable' => true, 'follow_links' => true,
             'social_title' => '', 'social_description' => '', 'social_image_id' => null, 'social_image_alt' => '', 'cover_image_id' => null, 'cover_image_alt' => ''];
         $draft = app(LandingContent::class)->defaults($draft);
+        $draft = app(AuthPresentation::class)->defaults($draft);
         $landingPreviews = [];
         foreach ($draft['landing_images'] ?? [] as $key => $image) {
             if (! empty($image['asset_id'])) {
@@ -199,6 +206,8 @@ class AdminContentController extends Controller
             'entry' => $record ? ['id' => $record->id, 'version' => $record->version, 'status' => $record->status,
                 'scheduled_at' => $record->scheduled_at, 'unpublished_changes' => $record->draft !== $record->published] : null,
             'landingImagePreviews' => $landingPreviews,
+            'authImageSlots' => AuthPresentation::SLOTS,
+            'authImagePreviews' => $record?->slug === AuthPresentation::SLUG ? app(AuthPresentation::class)->present($draft, true)['images'] : (object) [],
             'draft' => $draft, 'revisions' => $revisions, 'status' => $request->session()->get('status'),
             'listUrl' => $this->listUrl($kind), 'saveUrl' => $record ? route('admin.content.update', ['entry' => $record->id]) : route('admin.content.store'),
             'publicationUrl' => $record ? route('admin.content.publication', ['entry' => $record->id]) : null,
