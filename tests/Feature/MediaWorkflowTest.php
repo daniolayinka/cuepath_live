@@ -15,6 +15,27 @@ use Tests\TestCase;
 
 class MediaWorkflowTest extends TestCase
 {
+    public function test_preparing_another_video_preserves_live_audio_and_output_mute_only_changes_audio_settings(): void
+    {
+        $state = $this->owner();
+        $liveAsset = $this->postJson('/studio/media/assets', $this->link())->assertCreated()->json('id');
+        $previewAsset = $this->postJson('/studio/media/assets', [...$this->link(), 'title' => 'Next video', 'url' => 'https://media.example.test/next.mp4'])->assertCreated()->json('id');
+        $background = $this->postJson('/studio/media/live', ['asset_id' => $liveAsset, 'playing' => true, 'muted' => false, 'position' => 20, 'volume' => 0.8])->assertOk()->json('background');
+
+        $this->postJson('/studio/media/prepare', ['asset_id' => $previewAsset])->assertOk()->assertJsonPath('prepared_media.id', $previewAsset);
+        $this->assertEquals($background, $state->fresh()->background);
+        $control = ['asset_id' => $liveAsset, 'playback_id' => $background['playback_id'], 'action' => 'settings'];
+        $this->patchJson('/studio/media/live', [...$control, 'muted' => true])->assertOk()->assertJsonPath('background.muted', true)->assertJsonPath('background.playing', true);
+        $muted = $state->fresh()->background;
+        $this->assertEquals([...$background, 'muted' => true, 'position' => $muted['position'], 'anchor_at' => $muted['anchor_at']], $muted);
+        $this->assertEqualsWithDelta(20, $muted['position'] - ($muted['anchor_at'] - $background['anchor_at']) / 1000, 0.01);
+        $this->getJson('/output/'.$state->output_token.'/state')->assertOk()->assertJsonPath('background.muted', true);
+        $this->patchJson('/studio/media/live', [...$control, 'muted' => false])->assertOk()->assertJsonPath('background.muted', false);
+        $unmuted = $state->fresh()->background;
+        $this->assertEquals([...$background, 'position' => $unmuted['position'], 'anchor_at' => $unmuted['anchor_at']], $unmuted);
+        $this->assertEqualsWithDelta(20, $unmuted['position'] - ($unmuted['anchor_at'] - $background['anchor_at']) / 1000, 0.01);
+    }
+
     public function test_new_image_and_youtube_links_are_ready_to_preview_in_the_create_response(): void
     {
         $state = $this->owner();

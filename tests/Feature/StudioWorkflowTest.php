@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Events\LiveStateChanged;
 use App\Models\GraphicItem;
+use App\Models\MediaAsset;
 use App\Models\StudioState;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -81,6 +82,27 @@ class StudioWorkflowTest extends TestCase
         }
         $this->postJson('/studio/live', [...$body, 'composition' => ['background' => ['asset_id' => $foreign, 'fit' => 'invalid']]])->assertUnprocessable();
         $this->assertEquals($before, $state->fresh()->only('snapshot', 'background', 'revision'));
+    }
+
+    public function test_file_and_slideshow_backgrounds_can_replace_and_clear_the_preview_composition(): void
+    {
+        $state = $this->owner();
+        $document = MediaAsset::create(['user_id' => auth()->id(), 'title' => 'Guide', 'kind' => 'docx', 'source' => 'r2', 'status' => 'ready', 'metadata' => ['pages' => 3, 'page_texts' => ['One', 'Two', 'Three']]]);
+        $body = $this->graphic();
+        $this->postJson('/studio/live', [...$body, 'composition' => ['background' => ['asset_id' => $document->id, 'fit' => 'contain', 'page' => 2]]])->assertOk()->assertJsonPath('background.id', $document->id)->assertJsonPath('background.page', 2);
+        $before = $state->fresh()->only('background', 'snapshot', 'revision');
+        $this->postJson('/studio/live', [...$body, 'composition' => ['background' => ['asset_id' => $document->id, 'fit' => 'contain', 'page' => 4]]])->assertUnprocessable();
+        $this->assertEquals($before, $state->fresh()->only('background', 'snapshot', 'revision'));
+        $image = $this->postJson('/studio/media/assets', ['title' => 'Slide', 'kind' => 'image', 'url' => 'https://media.example.test/slide.jpg'])->assertCreated()->json('id');
+        $slideshow = $this->postJson('/studio/media/slideshows', ['title' => 'Slides', 'images' => [$image], 'interval' => 8, 'automatic' => true, 'loop' => true, 'transition' => 'fade'])->assertCreated()->json('id');
+        $composition = ['background' => ['asset_id' => $slideshow, 'fit' => 'cover', 'playing' => true, 'position' => 5]];
+        $result = $this->postJson('/studio/live', [...$body, 'composition' => $composition])->assertOk()->assertJsonPath('background.id', $slideshow)->assertJsonPath('background.metadata.slides.0.id', $image)->json();
+        $this->postJson('/studio/live', [...$body, 'composition' => $composition])->assertOk()->assertJsonPath('background.playback_id', $result['background']['playback_id'])->assertJsonPath('background.anchor_at', $result['background']['anchor_at']);
+        $this->postJson('/studio/live', [...$body, 'composition' => ['background' => null]])->assertOk()->assertJsonPath('background', null);
+        $foreign = User::factory()->create();
+        $document->update(['user_id' => $foreign->id]);
+        $this->postJson('/studio/live', [...$body, 'composition' => ['background' => ['asset_id' => $document->id, 'fit' => 'contain']]])->assertNotFound();
+        $this->assertNull($state->fresh()->background);
     }
 
     public function test_group_content_and_bookmarks_are_independent_of_appearance_and_output(): void
