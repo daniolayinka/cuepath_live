@@ -27,12 +27,12 @@ class StudioController extends Controller
     {
         $state = StudioState::forUser();
 
-        return Inertia::render('Studio', ['songBookmarks' => DB::table('song_bookmarks')->where('user_id', $request->user()->id)->pluck('graphic_item_id'), 'items' => GraphicItem::where('user_id', $request->user()->workspaceId())->when(! app(WorkspaceAccess::class)->paid($request->user()), fn ($query) => $query->where('kind', 'song'))->latest('updated_at')->get(), 'logos' => LogoAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'settings' => OutputController::reverbSettings()]);
+        return Inertia::render('Studio', ['audioTransportAvailable' => app(\App\StudioAudioTransport::class)->configured(), 'songBookmarks' => DB::table('song_bookmarks')->where('user_id', $request->user()->id)->pluck('graphic_item_id'), 'items' => GraphicItem::where('user_id', $request->user()->workspaceId())->when(! app(WorkspaceAccess::class)->paid($request->user()), fn ($query) => $query->where('kind', 'song'))->latest('updated_at')->get(), 'logos' => LogoAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'settings' => OutputController::reverbSettings()]);
     }
 
     public function library(Request $request): JsonResponse
     {
-        return response()->json(['songBookmarks' => DB::table('song_bookmarks')->where('user_id', $request->user()->id)->pluck('graphic_item_id'), 'items' => GraphicItem::where('user_id', $request->user()->workspaceId())->when(! app(WorkspaceAccess::class)->paid($request->user()), fn ($query) => $query->where('kind', 'song'))->latest('updated_at')->get(), 'logos' => LogoAsset::where('user_id', $request->user()->workspaceId())->latest()->get()]);
+        return response()->json(['audioTransportAvailable' => app(\App\StudioAudioTransport::class)->configured(), 'songBookmarks' => DB::table('song_bookmarks')->where('user_id', $request->user()->id)->pluck('graphic_item_id'), 'items' => GraphicItem::where('user_id', $request->user()->workspaceId())->when(! app(WorkspaceAccess::class)->paid($request->user()), fn ($query) => $query->where('kind', 'song'))->latest('updated_at')->get(), 'logos' => LogoAsset::where('user_id', $request->user()->workspaceId())->latest()->get()]);
     }
 
     public function bookmark(Request $request, GraphicItem $item): JsonResponse

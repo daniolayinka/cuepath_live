@@ -29,3 +29,26 @@
 .companion-brand.companion-brand small {
     font-family: Arial, sans-serif;
 }
+
+/*
+ * Shared responsive type scale for public and authentication pages.
+ * A desktop maximum is a ceiling, never a fixed size for smaller screens.
+ * Keep headings fluid: no tablet/mobile overrides that restore desktop sizes.
+ * Display reaches 60px only near 1445px; at 1140px it is about 49px.
+ * Keep form controls and article copy readable; do not shrink screenshots or
+ * audience-output typography when adjusting public-page typography.
+ */
+:root {
+    --cuepath-type-display: clamp(30px, calc(8px + 3.6vw), 60px);
+    --cuepath-type-page-title: clamp(28px, calc(14px + 2.4vw), 48px);
+    --cuepath-type-section: clamp(24px, calc(14px + 1.8vw), 42px);
+    --cuepath-type-form-title: clamp(26px, calc(20px + 1vw), 34px);
+    --cuepath-type-content-title: clamp(24px, calc(18px + 1vw), 32px);
+    --cuepath-type-subheading: clamp(20px, calc(18px + 0.6vw), 26px);
+    --cuepath-type-card-title: clamp(18px, calc(16px + 0.3vw), 20px);
+    --cuepath-type-lead: clamp(15px, calc(12px + 0.55vw), 20px);
+    --cuepath-type-body: clamp(14px, calc(13px + 0.2vw), 16px);
+    --cuepath-type-article: clamp(16px, calc(15px + 0.14vw), 17px);
+    --cuepath-type-price: clamp(28px, calc(20px + 1.2vw), 38px);
+    --cuepath-type-brand: clamp(24px, calc(20px + 0.6vw), 30px);
+}

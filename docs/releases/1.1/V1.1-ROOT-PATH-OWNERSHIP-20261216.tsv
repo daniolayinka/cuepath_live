@@ -1,0 +1,269 @@
+status	path	owner
+ M	.env.example	Studio independent provider/audio settings; Connect settings archived
+ M	.gitignore	local tests/docs ignore rules; preserve residual only
+ D	AGENTS.md	unreviewed local deletion; preserve residual only
+ D	CLAUDE.md	unreviewed local deletion; preserve residual only
+ D	HANDOVER-ADMIN-CONTENT.md	unreviewed local deletion; preserve residual only
+ D	README.md	unreviewed local deletion; preserve residual only
+ M	app/Http/Controllers/AdminContentController.php	admin-v1
+ M	app/Http/Controllers/EditorialMediaController.php	admin-v1
+ M	app/Http/Controllers/MediaController.php	version-1.1 Studio
+ M	app/Http/Controllers/PublicSiteController.php	product-v1 or final build
+ M	app/Http/Controllers/StudioController.php	version-1.1 Studio
+ M	app/Http/Middleware/CustomerSecurityHeaders.php	Studio camera permission at / retained; Connect paths archived
+ M	app/Http/Middleware/HandleInertiaRequests.php	Connect-only exclusion archived; baseline retained
+ M	app/Http/Requests/SaveContentRequest.php	admin-v1
+ M	app/Models/StudioState.php	version-1.1 Studio
+ M	app/PlanCatalog.php	Connect-only entitlements archived; baseline retained
+ M	app/PreviewComposition.php	version-1.1 Studio
+ M	app/PublicContent.php	product-v1 or final build
+ M	app/WorkspaceAccess.php	Studio audio-null filtering retained; Connect-only hunks archived
+ M	bootstrap/app.php	Connect-only CSRF exemption archived; baseline retained
+ M	package-lock.json	version-1.1 Studio
+ M	package.json	version-1.1 Studio
+ M	phpunit.xml	Connect-only fixture environment changes archived; baseline retained
+ D	public/build/assets/Admin-B52ljTB3.js	regenerated integration build
+ D	public/build/assets/AdminAccessDenied-dWOdzqGp.js	regenerated integration build
+ D	public/build/assets/AdminAutomations-CS1FFiWv.js	regenerated integration build
+ D	public/build/assets/AdminCampaigns-CyIMCElv.js	regenerated integration build
+ D	public/build/assets/AdminContent-BH-kGANf.js	regenerated integration build
+ D	public/build/assets/AdminContent-BwW16U8S.css	regenerated integration build
+ D	public/build/assets/AdminManagement-4npkzmM9.js	regenerated integration build
+ D	public/build/assets/AdminShell-DXvXKlH2.js	regenerated integration build
+ D	public/build/assets/AdminVerification-uhtV_mQS.js	regenerated integration build
+ D	public/build/assets/ArticleBlockEditor-B2BTFzDH.js	regenerated integration build
+ D	public/build/assets/Auth-BCDUEwXq.js	regenerated integration build
+ D	public/build/assets/Auth-atRsNEWL.css	regenerated integration build
+ D	public/build/assets/Billing-BoDJq_56.js	regenerated integration build
+ D	public/build/assets/Billing-DrZ7rHzZ.css	regenerated integration build
+ D	public/build/assets/Blog-BxvhagG4.css	regenerated integration build
+ D	public/build/assets/Blog-CrG4bsBi.js	regenerated integration build
+ D	public/build/assets/BrandLogo-B3ytOqcu.js	regenerated integration build
+ D	public/build/assets/Companion-DlzhKrJQ.js	regenerated integration build
+ D	public/build/assets/ContentPreview-ClAMSUtV.js	regenerated integration build
+ D	public/build/assets/EmailPreferences-BxAt0rQ5.js	regenerated integration build
+ D	public/build/assets/EmailPreferences-YR-PAOZ-.css	regenerated integration build
+ D	public/build/assets/GraphicStage-KoJ6Q1M1.js	regenerated integration build
+ D	public/build/assets/GraphicStage-aQzWcgAN.css	regenerated integration build
+ D	public/build/assets/JoinTeam-B8EYo-za.js	regenerated integration build
+ D	public/build/assets/ManagedFaqs-CdjoAdPw.js	regenerated integration build
+ D	public/build/assets/ManagedFaqs-UCM2PpZm.css	regenerated integration build
+ D	public/build/assets/MarketingOutput-Bd74c6K-.js	regenerated integration build
+ D	public/build/assets/MarketingOutput-CzGr2L2Z.css	regenerated integration build
+ D	public/build/assets/Output-bxS-_gAP.js	regenerated integration build
+ D	public/build/assets/Projector-Alm2nUdu.js	regenerated integration build
+ D	public/build/assets/Projector-BAMzXzJs.css	regenerated integration build
+ D	public/build/assets/PublicSeo-TDd8gD5f.js	regenerated integration build
+ D	public/build/assets/PublicSite-CDb13mJc.css	regenerated integration build
+ D	public/build/assets/PublicSite-Dccowqdo.js	regenerated integration build
+ D	public/build/assets/SongImport-BgswKoJe.js	regenerated integration build
+ D	public/build/assets/Studio-DhYsk8Dg.js	regenerated integration build
+ D	public/build/assets/Studio-DiP7SukA.css	regenerated integration build
+ D	public/build/assets/ThemePicker-DjufTWkm.js	regenerated integration build
+ D	public/build/assets/admin-theme-B-IR3lEq.js	regenerated integration build
+ D	public/build/assets/app-BEuU0CpE.js	regenerated integration build
+ D	public/build/assets/app-CzgQ6hdv.css	regenerated integration build
+ D	public/build/assets/arrow-left-Cc7-mda8.js	regenerated integration build
+ D	public/build/assets/arrow-right-oE_hX9hV.js	regenerated integration build
+ D	public/build/assets/check-CMaHvpl6.js	regenerated integration build
+ D	public/build/assets/createLucideIcon-Dikb-MHY.js	regenerated integration build
+ D	public/build/assets/credit-card-DYZ2XV5e.js	regenerated integration build
+ D	public/build/assets/eye-X6zPH27e.js	regenerated integration build
+ D	public/build/assets/feed-DS_WgIvI.js	regenerated integration build
+ D	public/build/assets/file-text-B70uzDH-.js	regenerated integration build
+ D	public/build/assets/image-upload-CY6vJhx9.js	regenerated integration build
+ D	public/build/assets/mic-BiXcTMBf.js	regenerated integration build
+ D	public/build/assets/pdf-C-MJxTiu.mjs	regenerated integration build
+ D	public/build/assets/pdf.worker.min-CIqJB0yW.mjs	regenerated integration build
+ D	public/build/assets/scroll-text-DZXtBk3c.js	regenerated integration build
+ D	public/build/assets/search-DSnNXOp9.js	regenerated integration build
+ D	public/build/assets/upload-tIqhPebw.js	regenerated integration build
+ D	public/build/assets/users-B4B97n_d.js	regenerated integration build
+ D	public/build/assets/x-CyYc8wDt.js	regenerated integration build
+ M	public/build/manifest.json	regenerated integration build
+ M	resources/css/brand-typography.css	product-v1 or final build
+ M	resources/js/Components/AuthProductStory.vue	product-v1 or final build
+ M	resources/js/Components/DocumentPage.vue	version-1.1 Studio
+ M	resources/js/Components/GraphicStage.vue	version-1.1 Studio
+ M	resources/js/Components/ManagedFaqs.vue	product-v1 or final build
+ M	resources/js/Components/MediaBackdrop.vue	version-1.1 Studio
+ M	resources/js/Components/MediaLayer.vue	version-1.1 Studio
+ M	resources/js/Components/MediaWorkspace.vue	version-1.1 Studio
+ M	resources/js/Components/MonitorPlaybackControls.vue	version-1.1 Studio
+ M	resources/js/Components/TranscribeWorkspace.vue	version-1.1 Studio
+ M	resources/js/Pages/AdminContent.vue	admin-v1
+ M	resources/js/Pages/Auth.vue	product-v1 or final build
+ M	resources/js/Pages/Billing.vue	product-v1 or final build
+ M	resources/js/Pages/Blog.vue	product-v1 or final build
+ M	resources/js/Pages/EmailPreferences.vue	product-v1 or final build
+ M	resources/js/Pages/JoinTeam.vue	product-v1 or final build
+ M	resources/js/Pages/Output.vue	version-1.1 Studio
+ M	resources/js/Pages/Projector.vue	version-1.1 Studio
+ M	resources/js/Pages/PublicSite.vue	product-v1 or final build
+ M	resources/js/Pages/Studio.vue	version-1.1 Studio
+ M	resources/js/app.js	product-v1 or final build
+ M	resources/js/lib/pdf.js	version-1.1 Studio
+ M	resources/js/lib/speech-session.js	version-1.1 Studio
+ M	resources/views/app.blade.php	product-v1 or final build
+ M	routes/console.php	Studio audio/picture reconciliation retained; Connect scheduler archived
+ M	routes/web.php	Studio audio/picture route requires retained; Connect routes archived
+ A	tests/Feature/ConnectAuthTest.php	connect-v1 archive
+ A	tests/Feature/ConnectWorkflowTest.php	connect-v1 archive
+ M	tests/Feature/ContentManagementTest.php	admin-v1
+ M	tests/Feature/MediaWorkflowTest.php	version-1.1 Studio
+ M	tests/Feature/StudioWorkflowTest.php	version-1.1 Studio
+ M	tests/Unit/speech-session.test.js	version-1.1 Studio
+ M	vite.config.js	version-1.1 Studio
+??	app/ConnectAccess.php	connect-v1 archive
+??	app/ConnectMedia.php	connect-v1 archive
+??	app/ConnectProduction.php	connect-v1 archive
+??	app/Console/Commands/ReconcileConnectMeetings.php	connect-v1 archive
+??	app/Console/Commands/ReconcileLivePictures.php	version-1.1 Studio
+??	app/Console/Commands/ReconcileStudioAudio.php	version-1.1 Studio
+??	app/Http/Controllers/ConnectAuthController.php	connect-v1 archive
+??	app/Http/Controllers/ConnectController.php	connect-v1 archive
+??	app/Http/Controllers/ConnectProductionController.php	connect-v1 archive
+??	app/Http/Controllers/LiveInputController.php	version-1.1 Studio
+??	app/Http/Controllers/LivePictureController.php	version-1.1 Studio
+??	app/Http/Controllers/StudioAudioController.php	version-1.1 Studio
+??	app/Http/Middleware/EnsureConnectAccess.php	connect-v1 archive
+??	app/Http/Middleware/EnsureLiveInputsEnabled.php	version-1.1 Studio
+??	app/LandingContent.php	admin-v1
+??	app/MediaBackground.php	version-1.1 Studio
+??	app/Models/ConnectCommunity.php	connect-v1 archive
+??	app/Models/ConnectMeeting.php	connect-v1 archive
+??	app/Models/ConnectMembership.php	connect-v1 archive
+??	app/Models/ConnectParticipation.php	connect-v1 archive
+??	app/Models/ConnectProductionCommand.php	connect-v1 archive
+??	app/Models/LiveInput.php	version-1.1 Studio
+??	app/Models/StudioAudioSession.php	version-1.1 Studio
+??	app/Models/StudioInputSession.php	version-1.1 Studio
+??	app/Notifications/ConnectPasswordReset.php	connect-v1 archive
+??	app/Notifications/ConnectVerification.php	connect-v1 archive
+??	app/StudioAudioSettings.php	version-1.1 Studio
+??	app/StudioAudioTransport.php	version-1.1 Studio
+??	app/StudioInputOwnership.php	version-1.1 Studio
+??	app/StudioPictureTransport.php	version-1.1 Studio
+??	app/VdoReceiver.php	version-1.1 Studio
+??	config/connect.php	connect-v1 archive
+??	config/live-inputs.php	version-1.1 Studio
+??	config/studio-audio.php	version-1.1 Studio
+??	connect-media.mjs	connect-v1 archive
+??	database/migrations/2026_12_13_022521_create_connect_communities_and_meetings.php	connect-v1 archive
+??	database/migrations/2026_12_13_120000_create_studio_live_inputs.php	version-1.1 Studio
+??	database/migrations/2026_12_14_120000_add_studio_audio_controls.php	version-1.1 Studio
+??	design-qa.md	unclassified local QA note; preserve residual only
+??	public/build/assets/Admin-BvKF2nmu.js	regenerated integration build
+??	public/build/assets/AdminAccessDenied-B5QhZzl3.js	regenerated integration build
+??	public/build/assets/AdminAutomations-92ENjGOy.js	regenerated integration build
+??	public/build/assets/AdminCampaigns-CPwbNELY.js	regenerated integration build
+??	public/build/assets/AdminContent-BKE20Eo8.css	regenerated integration build
+??	public/build/assets/AdminContent-BQ3Tkigc.js	regenerated integration build
+??	public/build/assets/AdminManagement-C4LWXOpR.js	regenerated integration build
+??	public/build/assets/AdminShell-cNa8tl3S.js	regenerated integration build
+??	public/build/assets/AdminVerification-CBEDoM3q.js	regenerated integration build
+??	public/build/assets/ArticleBlockEditor-CTMLnF_y.js	regenerated integration build
+??	public/build/assets/Auth-BLig2XSe.js	regenerated integration build
+??	public/build/assets/Auth-BbjlkCcA.css	regenerated integration build
+??	public/build/assets/Billing-BxUoUjeB.css	regenerated integration build
+??	public/build/assets/Billing-IWnGl_ND.js	regenerated integration build
+??	public/build/assets/Blog-BDpXUSoS.css	regenerated integration build
+??	public/build/assets/Blog-nyqgKyEC.js	regenerated integration build
+??	public/build/assets/BrandLogo-TDoh1F3y.js	regenerated integration build
+??	public/build/assets/Companion-BZA3fskU.js	regenerated integration build
+??	public/build/assets/ConnectAuth-B0E50hWS.js	connect-v1 archive
+??	public/build/assets/ConnectCommunity-DccAhxEj.js	connect-v1 archive
+??	public/build/assets/ConnectCompositor-DI8iMzAD.css	connect-v1 archive
+??	public/build/assets/ConnectCompositor-DQ2llxLD.js	connect-v1 archive
+??	public/build/assets/ConnectHome-BlN2VFkx.js	connect-v1 archive
+??	public/build/assets/ConnectManage-DUV6sjnc.js	connect-v1 archive
+??	public/build/assets/ConnectMeeting-Nnpcw0-N.js	connect-v1 archive
+??	public/build/assets/ConnectPlayer-BmJxLuSl.css	connect-v1 archive
+??	public/build/assets/ConnectPlayer-DeBL8iyl.js	connect-v1 archive
+??	public/build/assets/ConnectShell-BGZlTzAI.js	connect-v1 archive
+??	public/build/assets/ConnectShell-Cw2X2tEm.css	connect-v1 archive
+??	public/build/assets/ContentPreview-BLN0NR7V.js	regenerated integration build
+??	public/build/assets/EmailPreferences-CnBwbhI3.js	regenerated integration build
+??	public/build/assets/EmailPreferences-CwYRzM5R.css	regenerated integration build
+??	public/build/assets/GraphicStage-BGSF2rsK.js	regenerated integration build
+??	public/build/assets/GraphicStage-DVVP-q-s.css	regenerated integration build
+??	public/build/assets/JoinTeam-C6kq3Z1c.js	regenerated integration build
+??	public/build/assets/JoinTeam-DaWFyRrz.css	regenerated integration build
+??	public/build/assets/ManagedFaqs-1h2z_dam.css	regenerated integration build
+??	public/build/assets/ManagedFaqs-Bkut9MBq.js	regenerated integration build
+??	public/build/assets/Output-04nBzgB9.js	regenerated integration build
+??	public/build/assets/Projector-CuqVffYj.js	regenerated integration build
+??	public/build/assets/Projector-nhgwFNrG.css	regenerated integration build
+??	public/build/assets/PublicSeo-ByVqFjGt.js	regenerated integration build
+??	public/build/assets/PublicSite-CFLTb9Qp.css	regenerated integration build
+??	public/build/assets/PublicSite-wQnol580.js	regenerated integration build
+??	public/build/assets/SongImport-fxk_MImp.js	regenerated integration build
+??	public/build/assets/Studio-NxfgmXiQ.js	regenerated integration build
+??	public/build/assets/Studio-_3fUD-j0.css	regenerated integration build
+??	public/build/assets/ThemePicker-nDTUpkWK.js	regenerated integration build
+??	public/build/assets/admin-theme-C5jmUHeR.js	regenerated integration build
+??	public/build/assets/app-CRGCjF5F.js	regenerated integration build
+??	public/build/assets/app-Di1CVJV6.css	regenerated integration build
+??	public/build/assets/arrow-left-MVp4tW8J.js	regenerated integration build
+??	public/build/assets/arrow-right-CxfH_NZk.js	regenerated integration build
+??	public/build/assets/arrow-up-right-Bn_oMFgc.js	regenerated integration build
+??	public/build/assets/check-DBz7LWgA.js	regenerated integration build
+??	public/build/assets/createLucideIcon-CSJN8Aci.js	regenerated integration build
+??	public/build/assets/credit-card-DK7e8gsr.js	regenerated integration build
+??	public/build/assets/eye-CnZ80UD1.js	regenerated integration build
+??	public/build/assets/feed-CwLpM6I2.js	regenerated integration build
+??	public/build/assets/image-upload-7iCOjjSM.js	regenerated integration build
+??	public/build/assets/landing-sections-Gg_cXkHF.js	regenerated integration build
+??	public/build/assets/livekit-client.esm-CUDnbbnQ.js	regenerated integration build
+??	public/build/assets/scroll-text-DMT2-sfu.js	regenerated integration build
+??	public/build/assets/search-O1B99nuv.js	regenerated integration build
+??	public/build/assets/shield-check-Dv5z7LQF.js	regenerated integration build
+??	public/build/assets/upload-BfSfEk_Y.js	regenerated integration build
+??	public/build/assets/users-BfLGYEgB.js	regenerated integration build
+??	public/build/assets/vdoninja-sdk-mWnO9Uvs.js	regenerated integration build
+??	public/build/assets/x-BxR32Jua.js	regenerated integration build
+??	public/build/pdf-assets/pdf.worker.min.mjs	regenerated integration build
+??	public/marketing/companion-real.jpg	product-v1 or final build
+??	public/marketing/hall.jpg	product-v1 or final build
+??	public/marketing/landing/companion-library.webp	product-v1 or final build
+??	public/marketing/landing/output-excerpt.webp	product-v1 or final build
+??	public/marketing/landing/output-scripture.webp	product-v1 or final build
+??	public/marketing/landing/output-speaker.webp	product-v1 or final build
+??	public/marketing/landing/studio-bible.webp	product-v1 or final build
+??	public/marketing/landing/studio-documents.webp	product-v1 or final build
+??	public/marketing/landing/studio-slides.webp	product-v1 or final build
+??	public/marketing/landing/studio-songs.webp	product-v1 or final build
+??	public/marketing/landing/studio-speakers.webp	product-v1 or final build
+??	public/marketing/studio-documents.jpg	product-v1 or final build
+??	public/marketing/studio-excerpts.jpg	product-v1 or final build
+??	public/marketing/studio-lower-thirds.jpg	product-v1 or final build
+??	resources/AGENTS.md	local frontend instructions; preserve residual only
+??	resources/content/landing-sections.json	product-v1 or final build
+??	resources/css/brand-tokens.css	product-v1 or final build
+??	resources/css/connect.css	connect-v1 archive
+??	resources/js/Components/ConnectPlayer.vue	connect-v1 archive
+??	resources/js/Components/ConnectShell.vue	connect-v1 archive
+??	resources/js/Components/ConnectStudioPanel.vue	connect-v1 archive
+??	resources/js/Components/LandingSectionEditor.vue	admin-v1
+??	resources/js/Components/LiveInputPicture.vue	version-1.1 Studio
+??	resources/js/Components/LiveInputsWorkspace.vue	version-1.1 Studio
+??	resources/js/Components/LivePictureReceiver.vue	version-1.1 Studio
+??	resources/js/Components/MainAudioReceiver.vue	version-1.1 Studio
+??	resources/js/Components/PublicLanding.vue	product-v1 or final build
+??	resources/js/Components/StudioAudioPanel.vue	version-1.1 Studio
+??	resources/js/Pages/ConnectAuth.vue	connect-v1 archive
+??	resources/js/Pages/ConnectCommunity.vue	connect-v1 archive
+??	resources/js/Pages/ConnectCompositor.vue	connect-v1 archive
+??	resources/js/Pages/ConnectHome.vue	connect-v1 archive
+??	resources/js/Pages/ConnectManage.vue	connect-v1 archive
+??	resources/js/Pages/ConnectMeeting.vue	connect-v1 archive
+??	resources/js/lib/clip-audio-policy.js	version-1.1 Studio
+??	resources/js/lib/live-input-capture.js	version-1.1 Studio
+??	resources/js/lib/preview-background.js	version-1.1 Studio
+??	resources/js/lib/studio-audio.js	version-1.1 Studio
+??	resources/js/lib/use-studio-audio.js	version-1.1 Studio
+??	resources/js/lib/vdo-live-input.js	version-1.1 Studio
+??	resources/js/lib/vdo-receiver.js	version-1.1 Studio
+??	resources/views/connect-output.blade.php	connect-v1 archive
+??	routes/live-inputs.php	version-1.1 Studio
+??	routes/studio-audio.php	version-1.1 Studio

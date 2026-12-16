@@ -1,5 +1,6 @@
 import "../css/app.css";
 import "../css/brand-typography.css";
+import "../css/brand-tokens.css";
 import { createApp, h } from "vue";
 import { createInertiaApp } from "@inertiajs/vue3";
 const pages = import.meta.glob("./Pages/*.vue");

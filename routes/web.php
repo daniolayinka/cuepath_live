@@ -238,3 +238,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::post('/webhooks/elastic-email', ElasticEmailWebhookController::class)->middleware('throttle:600,1')->name('webhooks.elastic-email');
+
+require __DIR__.'/live-inputs.php';
+
+require __DIR__.'/studio-audio.php';

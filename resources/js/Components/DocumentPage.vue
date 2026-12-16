@@ -62,9 +62,10 @@ onBeforeUnmount(() => observer?.disconnect());
     transform-origin: center;
 }
 .document-sheet pre {
-    white-space: pre;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     margin: 0;
-    font-family: "Courier New", monospace;
+    font-family: Arial, Helvetica, sans-serif;
     line-height: 1.4;
     font-size: inherit;
     font-weight: 400;

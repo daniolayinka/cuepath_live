@@ -1,9 +1,17 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed } from "vue";
+import MainAudioReceiver from "./MainAudioReceiver.vue";
+import LivePictureReceiver from "./LivePictureReceiver.vue";
+import LiveInputPicture from "./LiveInputPicture.vue";
 import MediaBackdrop from "./MediaBackdrop.vue";
 import Graphic from "./Graphic.vue";
 import TickerLayer from "./TickerLayer.vue";
 const props = defineProps({
+    localInput: Object,
+    audio: Object,
+    mainAudioEndpoint: String,
+    livePictureEndpoint: String,
+    outputToken: String,
     snapshot: Object,
     ticker: Object,
     background: Object,
@@ -17,7 +25,7 @@ const props = defineProps({
     output: Boolean,
     fit: Boolean,
 });
-const emit = defineEmits(["media-metadata"]);
+const emit = defineEmits(["media-metadata", "media-playback", "input-status"]);
 const container = ref(null),
     scale = ref(1),
     offset = ref({ x: 0, y: 0 });
@@ -41,6 +49,17 @@ onMounted(() => {
 });
 onUnmounted(() => observer?.disconnect());
 const duration = computed(() => (props.reduced ? 0 : props.fade));
+const programmeBackground = computed(() =>
+    props.audio && props.background?.kind === "video"
+        ? {
+              ...props.background,
+              muted: !!props.background.muted || !!props.audio.programme_muted,
+              volume:
+                  (props.background.volume ?? 1) *
+                  (props.audio.programme_gain ?? 1),
+          }
+        : props.background,
+);
 const contentKey = computed(() =>
     props.revision === "preview" ? "preview" : JSON.stringify(props.snapshot),
 );
@@ -66,16 +85,51 @@ const contentKey = computed(() =>
             }"
         >
             <MediaBackdrop
-                v-if="background || prepared"
+                v-if="
+                    (background && background.kind !== 'live_input') || prepared
+                "
                 :style="{
                     visibility: background?.hidden ? 'hidden' : undefined,
                 }"
                 :prepared="prepared"
-                :background="background"
+                :background="
+                    background?.kind === 'live_input'
+                        ? null
+                        : programmeBackground
+                "
                 :quiet="quiet"
                 :cache-images="revision === 'preview'"
                 :clock-offset="clockOffset"
                 @metadata="emit('media-metadata', $event)"
+                @playback="emit('media-playback', $event)"
+            />
+            <LivePictureReceiver
+                v-if="background?.kind === 'live_input' && !localInput"
+                :endpoint="
+                    livePictureEndpoint ||
+                    (outputToken ? `/output/${outputToken}/picture` : '')
+                "
+                :background="background"
+                :clock-offset="clockOffset"
+                :style="{
+                    visibility: background.hidden ? 'hidden' : undefined,
+                }"
+            />
+            <LiveInputPicture
+                v-if="localInput"
+                :input="localInput"
+                @status="emit('input-status', $event)"
+            />
+            <MainAudioReceiver
+                v-if="
+                    audio?.main_active &&
+                    (output || !quiet) &&
+                    (mainAudioEndpoint || outputToken)
+                "
+                :endpoint="mainAudioEndpoint || `/output/${outputToken}/audio`"
+                :audio="audio"
+                :quiet="quiet"
+                :clock-offset="clockOffset"
             />
             <div class="graphic-layer">
                 <Transition name="graphic-fade" mode="in-out"
@@ -94,7 +148,7 @@ const contentKey = computed(() =>
         </div>
         <slot v-if="!output" name="controls" />
         <div
-            v-if="!snapshot && !background && !ticker && !output"
+            v-if="!snapshot && !background && !ticker && !output && !localInput"
             class="empty-stage"
         >
             <span>OUTPUT CLEAR</span><small>Your camera stays visible</small>

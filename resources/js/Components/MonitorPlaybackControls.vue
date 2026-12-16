@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { Play, Pause, Volume2, VolumeX } from "lucide-vue-next";
+import { Play, Pause, Headphones, VolumeX } from "lucide-vue-next";
 import { mediaPosition, shouldPlay } from "../lib/media";
 const props = defineProps({
     background: Object,
@@ -70,15 +70,19 @@ function seek(event) {
         <span v-if="duration" class="player-time">{{ clock(duration) }}</span>
         <button
             type="button"
-            :aria-label="`${label} sound`"
+            :aria-label="`Listen to ${label}`"
             :disabled="soundDisabled"
             :aria-pressed="audible"
-            :title="`${audible ? 'Mute' : 'Listen to'} ${label} on this device`"
+            :title="
+                soundDisabled
+                    ? 'Audience output is muted. Use Unmute output to restore it.'
+                    : `${label} listening ${audible ? 'on' : 'off'} on this device only. Use headphones; this does not mute audience audio.`
+            "
             :class="{ audible }"
             @click="emit('sound')"
         >
-            <component :is="audible ? Volume2 : VolumeX" :size="16" />
-            <span>{{ audible ? "On" : "Off" }}</span>
+            <component :is="audible ? Headphones : VolumeX" :size="16" />
+            <span>Listen {{ audible ? "on" : "off" }}</span>
         </button>
     </div>
 </template>

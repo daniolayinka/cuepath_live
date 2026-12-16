@@ -15,6 +15,7 @@ import {
     Users,
     Mic,
     Video,
+    Radio,
     FileText,
     Quote,
     Music2,
@@ -47,6 +48,8 @@ import {
 } from "lucide-vue-next";
 import TickerWorkspace from "../Components/TickerWorkspace.vue";
 import TeamMembers from "../Components/TeamMembers.vue";
+import StudioAudioPanel from "../Components/StudioAudioPanel.vue";
+import { useStudioAudio } from "../lib/use-studio-audio";
 import GraphicStage from "../Components/GraphicStage.vue";
 import MonitorPlaybackControls from "../Components/MonitorPlaybackControls.vue";
 const audibleMonitor = ref("");
@@ -60,6 +63,7 @@ import GroupEntries from "../Components/GroupEntries.vue";
 import SongSlides from "../Components/SongSlides.vue";
 import ContentLibraryEditor from "../Components/ContentLibraryEditor.vue";
 import SongLibraryEditor from "../Components/SongLibraryEditor.vue";
+import LiveInputsWorkspace from "../Components/LiveInputsWorkspace.vue";
 import MediaWorkspace from "../Components/MediaWorkspace.vue";
 import TranscribeWorkspace from "../Components/TranscribeWorkspace.vue";
 import BibleWorkspace from "../Components/BibleWorkspace.vue";
@@ -80,8 +84,10 @@ import {
 } from "../lib/workspace";
 import { api } from "../lib/api";
 import { useLiveFeed } from "../lib/feed";
-import { stillSlideshow } from "../lib/media";
+import { stillSlideshow, mediaPosition } from "../lib/media";
+import { usePreviewBackground } from "../lib/preview-background";
 const props = defineProps({
+    audioTransportAvailable: Boolean,
     items: Array,
     songBookmarks: { type: Array, default: () => [] },
     logos: Array,
@@ -96,10 +102,12 @@ const props = defineProps({
 const { state: workspace, flush: flushWorkspace } = useWorkspace(props.user);
 const requestedKind = new URLSearchParams(location.search).get("section");
 const initialChoice =
-    requestedKind === "song" ||
-    props.plan?.features?.[workspace.activeKind] === false
-        ? "song"
-        : workspace.activeKind;
+    requestedKind === "live_input"
+        ? "live_input"
+        : requestedKind === "song" ||
+            props.plan?.features?.[workspace.activeKind] === false
+          ? "song"
+          : workspace.activeKind;
 const initialKind = [
     "lower_third",
     "excerpt",
@@ -107,13 +115,17 @@ const initialKind = [
     "bible",
     "transcribe",
     "video",
+    "live_input",
     "file",
     "ticker",
 ].includes(initialChoice)
     ? initialChoice
     : "lower_third";
 const featureLocked = computed(
-    () => props.plan?.features?.[kind.value] === false,
+    () =>
+        props.plan?.features?.[
+            kind.value === "live_input" ? "video" : kind.value
+        ] === false,
 );
 const teamOpen = ref(false);
 const profileMenu = ref(null);
@@ -239,7 +251,7 @@ const contentEditing = ref(false);
 const navigationGroups = [
     { label: "Worship", keys: ["song", "bible"] },
     { label: "Graphics", keys: ["lower_third", "excerpt", "ticker"] },
-    { label: "Media", keys: ["video", "file"] },
+    { label: "Media", keys: ["video", "live_input", "file"] },
 ];
 function editContent() {
     contentEditing.value = true;
@@ -318,6 +330,29 @@ const {
     props.settings,
     props.live,
 );
+const liveInputDescriptors = ref({});
+function liveInputPreview(value) {
+    liveInputsPreview.value = value;
+    if (value) liveInputDescriptors.value[value.id] = value;
+    mediaPreviews.value.live_input = value
+        ? {
+              id: value.id,
+              title: value.name,
+              kind: "live_input",
+              source: "live_input",
+              muted: true,
+              volume: 0,
+          }
+        : null;
+}
+const liveInputsPreview = ref(null),
+    liveInputsWorkspace = ref(null);
+const liveInputsMounted = ref(initialKind === "live_input");
+watch(kind, (value) => {
+    if (value === "live_input") liveInputsMounted.value = true;
+});
+const audioSetupOpen = ref(false);
+const studioAudio = useStudioAudio(live, mediaChanged, audibleMonitor);
 const tabs = [
     {
         key: "lower_third",
@@ -371,6 +406,12 @@ watch(kind, (value) => {
 });
 tabs.push(
     {
+        key: "live_input",
+        label: "Live Inputs",
+        icon: Radio,
+        description: "VDO.Ninja and camera / capture card pictures",
+    },
+    {
         key: "ticker",
         label: "Ticker",
         icon: MoveHorizontal,
@@ -413,9 +454,11 @@ const videoMounted = ref(initialKind === "video"),
     filesMounted = ref(initialKind === "file");
 const videoWorkspace = ref(null),
     filesWorkspace = ref(null);
-const mediaPreviews = ref({ video: null, file: null }),
-    mediaReady = ref({ video: false, file: false });
-const mediaActive = computed(() => ["video", "file"].includes(kind.value));
+const mediaPreviews = ref({ video: null, file: null, live_input: null }),
+    mediaReady = ref({ video: false, file: false, live_input: false });
+const mediaActive = computed(() =>
+    ["video", "file", "live_input"].includes(kind.value),
+);
 workspace.media ||= { video: {}, file: {} };
 workspace.ticker ||= {};
 watch(kind, (value) => {
@@ -423,7 +466,7 @@ watch(kind, (value) => {
     if (value === "video") videoMounted.value = true;
     if (value === "file") filesMounted.value = true;
 });
-const pinnedPreviewBackground = ref(undefined);
+
 const previewTextCleared = ref(false);
 const previewTextStyle = ref({});
 const previewFitStorageKey = `cuepath:preview-fit:${props.user.id}`;
@@ -451,24 +494,6 @@ function setPreviewFit(event) {
             fit: value,
         };
 }
-const canPinPreviewBackground = computed(
-    () => kind.value === "video" && mediaPreviews.value.video?.kind === "image",
-);
-function pinPreviewBackground() {
-    if (!canPinPreviewBackground.value) return;
-    pinnedPreviewBackground.value = copy(mediaPreviews.value.video);
-}
-const previewBackgroundEnabled = computed(() =>
-    mediaActive.value
-        ? !!pinnedPreviewBackground.value &&
-          pinnedPreviewBackground.value.id === mediaPreviews.value.video?.id
-        : !!previewBackground.value,
-);
-function togglePreviewBackground(enabled) {
-    if (!enabled) pinnedPreviewBackground.value = null;
-    else if (canPinPreviewBackground.value) pinPreviewBackground();
-    else pinnedPreviewBackground.value = undefined;
-}
 function setPreviewLayout(value) {
     if (kind.value === "bible") bibleWorkspace.value?.setLayout(value);
     else if (kind.value === "transcribe")
@@ -478,7 +503,7 @@ function setPreviewLayout(value) {
     else draft.value.config = { ...draft.value.config, layout: value };
 }
 function compositionPayload() {
-    const image = pinnedPreviewBackground.value;
+    const background = previewBackgroundOverride.value;
     return {
         clear_text: previewTextCleared.value,
         clear_ticker: previewTickerCleared.value,
@@ -493,10 +518,28 @@ function compositionPayload() {
                   },
               }
             : {}),
-        ...(!mediaActive.value && image !== undefined
+        ...(background !== undefined
             ? {
-                  background: image
-                      ? { asset_id: image.id, fit: previewBackgroundFit.value }
+                  background: background
+                      ? {
+                            ...(background.kind === "live_input"
+                                ? { input_id: background.id }
+                                : { asset_id: background.id }),
+                            fit: previewBackgroundFit.value,
+                            ...(background.kind !== "live_input"
+                                ? {
+                                      page: background.page || 1,
+                                      position: mediaPosition(
+                                          background,
+                                          Date.now(),
+                                      ),
+                                      playing: !!background.playing,
+                                      loop: !!background.loop,
+                                      muted: !!background.muted,
+                                      volume: background.volume ?? 1,
+                                  }
+                                : {}),
+                        }
                       : null,
               }
             : {}),
@@ -517,23 +560,26 @@ watch(
     },
     { immediate: true },
 );
-const sourcePreviewBackground = computed(() =>
-    mediaActive.value
-        ? mediaPreviews.value[kind.value]
-            ? {
-                  ...mediaPreviews.value[kind.value],
-                  hidden:
-                      mediaPreviews.value[kind.value].id ===
-                          live.value?.background?.id &&
-                      !!live.value?.background?.hidden,
-              }
-            : null
-        : pinnedPreviewBackground.value !== undefined
-          ? pinnedPreviewBackground.value
-          : live.value?.background?.kind === "slideshow"
-            ? stillBackground.value
-            : live.value?.background,
+const selectedPreviewMedia = computed(
+    () => mediaPreviews.value[kind.value] || null,
 );
+const fallbackPreviewBackground = computed(() =>
+    live.value?.background?.kind === "slideshow"
+        ? stillBackground.value
+        : live.value?.background,
+);
+const {
+    pinned: pinnedPreviewBackground,
+    source: sourcePreviewBackground,
+    enabled: previewBackgroundEnabled,
+    available: previewBackgroundAvailable,
+    override: previewBackgroundOverride,
+    toggle: togglePreviewBackground,
+} = usePreviewBackground({
+    mediaActive,
+    selection: selectedPreviewMedia,
+    fallback: fallbackPreviewBackground,
+});
 const previewBackground = computed(() =>
     sourcePreviewBackground.value
         ? {
@@ -573,18 +619,35 @@ async function controlLiveVideo(action, extra = {}) {
         ),
     );
 }
+watch(
+    [
+        () => mediaPreviews.value.video?.id,
+        kind,
+        () => live.value?.background?.playback_id,
+    ],
+    () => {
+        if (audibleMonitor.value === "preview") audibleMonitor.value = "";
+    },
+);
 async function toggleBackgroundHidden(event) {
     const background = live.value?.background;
     if (!background) return;
     const hidden = event.target.checked;
     await run(async () =>
         mediaChanged(
-            await api("/studio/media/live", "PATCH", {
-                asset_id: background.id,
-                playback_id: background.playback_id,
-                action: "settings",
-                hidden,
-            }),
+            await api(
+                background.kind === "live_input"
+                    ? "/studio/live-inputs/live"
+                    : "/studio/media/live",
+                "PATCH",
+                {
+                    ...(background.kind === "live_input"
+                        ? { input_id: background.id }
+                        : { asset_id: background.id, action: "settings" }),
+                    playback_id: background.playback_id,
+                    hidden,
+                },
+            ),
         ),
     );
 }
@@ -673,9 +736,14 @@ watch(
 );
 const dirty = computed(
     () =>
-        !["bible", "transcribe", "video", "file", "ticker"].includes(
-            kind.value,
-        ) &&
+        ![
+            "bible",
+            "transcribe",
+            "video",
+            "live_input",
+            "file",
+            "ticker",
+        ].includes(kind.value) &&
         (() => {
             if (!draft.value.id || !baseline.value)
                 return JSON.stringify(draft.value) !== baseline.value;
@@ -778,7 +846,14 @@ function captureWorkspace() {
     section.pageScroll = window.scrollY;
     workspace.activeKind = kind.value;
     if (
-        !["bible", "transcribe", "video", "file", "ticker"].includes(kind.value)
+        ![
+            "bible",
+            "transcribe",
+            "video",
+            "live_input",
+            "file",
+            "ticker",
+        ].includes(kind.value)
     )
         workspace.items[memoryKey.value] = {
             draft: copy(draft.value),
@@ -839,7 +914,11 @@ function rememberScroll(event) {
     section.scroll[key] = event.target.scrollTop;
 }
 function restoreSection() {
-    if (["transcribe", "video", "file", "ticker"].includes(kind.value)) {
+    if (
+        ["transcribe", "video", "live_input", "file", "ticker"].includes(
+            kind.value,
+        )
+    ) {
         restoreScroll();
         return;
     }
@@ -1182,6 +1261,31 @@ async function remove() {
     }, "Item deleted.");
 }
 async function publish(bibleSelection) {
+    if (kind.value === "live_input") {
+        await run(() =>
+            liveInputsWorkspace.value.publish(
+                undefined,
+                previewBackgroundFit.value || "contain",
+            ),
+        );
+        return;
+    }
+    if (
+        previewBackground.value?.kind === "live_input" &&
+        (live.value?.background?.id !== previewBackground.value.id ||
+            live.value?.background?.kind !== "live_input" ||
+            live.value?.background?.status !== "live")
+    ) {
+        try {
+            await liveInputsWorkspace.value.publish(
+                previewBackground.value.id,
+                previewBackgroundFit.value || "contain",
+            );
+        } catch (e) {
+            error.value = e.message;
+            return;
+        }
+    }
     await nextTick();
     await run(async () => {
         const next =
@@ -1400,6 +1504,7 @@ onUnmounted(() => {
                                 group.keys.includes(tab.key),
                             )"
                             :key="tab.key"
+                            :aria-label="tab.label"
                             :aria-current="
                                 kind === tab.key ? 'page' : undefined
                             "
@@ -1655,6 +1760,15 @@ onUnmounted(() => {
                 @ready="tickerReady = $event"
                 @live="mediaChanged"
             />
+            <LiveInputsWorkspace
+                v-if="liveInputsMounted"
+                :active="kind === 'live_input'"
+                ref="liveInputsWorkspace"
+                :live="live"
+                @preview="liveInputPreview"
+                @ready="mediaReady.live_input = $event"
+                @live="mediaChanged"
+            />
             <MediaWorkspace
                 v-if="videoMounted"
                 v-show="kind === 'video'"
@@ -1690,6 +1804,11 @@ onUnmounted(() => {
             <TranscribeWorkspace
                 v-if="transcribeMounted"
                 v-show="kind === 'transcribe'"
+                :main-input="
+                    studioAudio.state.mainStatus === 'ready'
+                        ? studioAudio.borrowMain
+                        : null
+                "
                 :active="kind === 'transcribe'"
                 ref="transcribeWorkspace"
                 :branding="branding"
@@ -1723,6 +1842,7 @@ onUnmounted(() => {
                         'bible',
                         'transcribe',
                         'video',
+                        'live_input',
                         'file',
                         'ticker',
                     ].includes(kind)
@@ -1943,6 +2063,7 @@ onUnmounted(() => {
                         'bible',
                         'transcribe',
                         'video',
+                        'live_input',
                         'file',
                         'ticker',
                     ].includes(kind)
@@ -2119,19 +2240,17 @@ onUnmounted(() => {
                                 class="preview-layer-toggle"
                                 aria-label="Use as background"
                                 :aria-pressed="previewBackgroundEnabled"
-                                :disabled="
-                                    busy ||
-                                    (mediaActive
-                                        ? !canPinPreviewBackground
-                                        : !previewBackground &&
-                                          !live?.background)
+                                :disabled="busy || !previewBackgroundAvailable"
+                                :title="
+                                    mediaActive
+                                        ? previewBackgroundEnabled
+                                            ? 'Clear Preview background'
+                                            : 'Use the previewed media as background'
+                                        : previewBackgroundEnabled
+                                          ? 'Hide Preview background'
+                                          : 'Show Preview background'
                                 "
-                                title="Keep this image as the background across text sections"
-                                @click="
-                                    togglePreviewBackground(
-                                        !previewBackgroundEnabled,
-                                    )
-                                "
+                                @click="togglePreviewBackground"
                             >
                                 <ImageIcon :size="14" aria-hidden="true" />BG
                             </button>
@@ -2211,12 +2330,12 @@ onUnmounted(() => {
                                 v-if="previewBackground?.kind === 'video'"
                                 type="button"
                                 class="preview-layer-toggle preview-sound-toggle"
-                                aria-label="Preview sound"
+                                aria-label="Listen to Preview"
                                 :aria-pressed="audibleMonitor === 'preview'"
                                 :title="
                                     audibleMonitor === 'preview'
-                                        ? 'Preview sound on — click to mute'
-                                        : 'Preview sound off — click to listen'
+                                        ? 'Preview listening on — click to stop listening on this device'
+                                        : 'Listen to Preview with headphones; audience audio stays unchanged'
                                 "
                                 @click="toggleMonitorAudio('preview')"
                             >
@@ -2237,10 +2356,24 @@ onUnmounted(() => {
                             {{ previewBackground?.title || "None" }}</span
                         >
                     </div>
+                    <p
+                        v-if="previewBackground?.kind === 'video'"
+                        class="monitor-audio-help"
+                    >
+                        Listening is local. Use headphones and keep Preview out
+                        of OBS desktop-audio capture.
+                    </p>
                     <GraphicStage
                         :snapshot="preview"
+                        :local-input="
+                            previewBackground?.kind === 'live_input'
+                                ? liveInputDescriptors[previewBackground.id]
+                                : null
+                        "
+                        @input-status="liveInputsWorkspace?.status($event)"
                         :quiet="audibleMonitor !== 'preview'"
                         :ticker="previewTicker"
+                        :output-token="token"
                         :background="previewBackground"
                         @media-metadata="
                             mediaActive &&
@@ -2354,6 +2487,9 @@ onUnmounted(() => {
                         </div>
                     </div>
                     <GraphicStage
+                        :audio="live?.audio"
+                        @media-playback="studioAudio.observe"
+                        :output-token="token"
                         :snapshot="live?.snapshot"
                         :quiet="audibleMonitor !== 'live'"
                         :ticker="live?.ticker"
@@ -2373,11 +2509,8 @@ onUnmounted(() => {
                                 label="Live"
                                 :background="live.background"
                                 :clock-offset="clockOffset"
-                                :audible="
-                                    audibleMonitor === 'live' &&
-                                    !live.background.muted
-                                "
-                                :sound-disabled="!!live.background.muted"
+                                :audible="audibleMonitor === 'live'"
+                                :sound-disabled="false"
                                 :busy="busy"
                                 @play="
                                     controlLiveVideo($event ? 'play' : 'pause')
@@ -2392,6 +2525,16 @@ onUnmounted(() => {
                         </template>
                     </GraphicStage>
                 </div>
+                <StudioAudioPanel
+                    :audio="live?.audio"
+                    :controller="studioAudio"
+                    :listen="audibleMonitor"
+                    :title="live?.background?.title"
+                    :transport-available="audioTransportAvailable"
+                    :open="audioSetupOpen"
+                    @open="audioSetupOpen = $event"
+                    @listen="audibleMonitor = $event"
+                />
                 <footer class="studio-status">
                     <span
                         ><span
@@ -2644,7 +2787,7 @@ onUnmounted(() => {
 }
 @media (min-width: 901px) {
     .workspace .monitor-column {
-        grid-template-rows: minmax(0, 1.8fr) minmax(0, 0.7fr) auto;
+        grid-template-rows: minmax(150px, 1.8fr) minmax(120px, 0.7fr) auto auto;
     }
 }
 </style>
@@ -2708,6 +2851,12 @@ onUnmounted(() => {
 }
 .preview-background-name {
     font-size: 10px;
+}
+.monitor-audio-help {
+    margin: 0;
+    padding: 5px 12px;
+    font-size: 10px;
+    color: var(--ui-muted);
 }
 </style>
 
@@ -2780,6 +2929,17 @@ onUnmounted(() => {
 @media (max-width: 900px) {
     .studio-app.studio-app .workspace .live-monitor {
         min-height: 210px;
+    }
+}
+</style>
+
+<style scoped>
+@media (min-width: 901px) {
+    .studio-app .workspace .monitor-column {
+        grid-template-rows: minmax(150px, 1.8fr) minmax(120px, 0.7fr) auto auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: visible;
     }
 }
 </style>

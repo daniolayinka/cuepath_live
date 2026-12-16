@@ -52,6 +52,9 @@ onUnmounted(() => {
         <Head title="Projector" />
         <div ref="screen" class="projector-screen" @dblclick="enterFullscreen">
             <GraphicStage
+                :audio="state?.audio"
+
+                :output-token="token"
                 :snapshot="state?.snapshot"
                 :ticker="state?.ticker"
                 :background="state?.background"

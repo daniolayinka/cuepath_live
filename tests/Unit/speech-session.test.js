@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createSpeechSession } from "../../resources/js/lib/speech-session.js";
 import { createOutbox } from "../../resources/js/lib/transcript-outbox.js";
 
-function harness(overrides = {}) {
+function harness(overrides = {}, input = null) {
     const instances = [],
         entries = [],
         tracks = [];
@@ -62,7 +62,13 @@ function harness(overrides = {}) {
         deviceId: "mixer",
         interim: "",
     };
-    const engine = createSpeechSession(state, (e) => entries.push(e), env);
+    const engine = createSpeechSession(
+        state,
+        (e) => entries.push(e),
+        env,
+        () => {},
+        input,
+    );
     return { engine, state, instances, entries, tracks, env };
 }
 const result = (text) => {
@@ -88,6 +94,94 @@ test("deduplicates final callbacks, preserves a session across pause, restarts a
     assert.equal(h.instances.length, 3);
     h.engine.stop();
     assert.equal(h.state.status, "idle");
+    h.engine.dispose();
+});
+
+test("stopping borrowed recognition releases only its lease, not the owner's Programme track", async () => {
+    const main = {
+        readyState: "live",
+        label: "Shared sound card",
+        stop() {
+            this.readyState = "ended";
+        },
+    };
+    const borrowed = { ...main };
+    let released = 0;
+    const h = harness(
+        {},
+        {
+            acquire: async () => ({
+                stream: {
+                    getAudioTracks: () => [borrowed],
+                    getTracks: () => [borrowed],
+                },
+                release: () => {
+                    released++;
+                    borrowed.stop();
+                },
+            }),
+        },
+    );
+    h.env.navigator.mediaDevices.getUserMedia = () => {
+        throw new Error("Must not capture twice");
+    };
+    await h.engine.start("group");
+    assert.equal(h.instances[0].track, borrowed);
+    h.engine.stop();
+    assert.equal(released, 1);
+    assert.equal(main.readyState, "live");
+    assert.equal(borrowed.readyState, "ended");
+    h.engine.dispose();
+    assert.equal(released, 1);
+});
+
+test("fatal recognition failure cannot stop the shared owner track", async () => {
+    const track = {
+        readyState: "live",
+        label: "Programme",
+        stop() {
+            throw new Error("Recognition does not own this track");
+        },
+    };
+    let released = 0;
+    const h = harness(
+        {},
+        {
+            acquire: async () => ({
+                stream: { getAudioTracks: () => [track] },
+                release: () => released++,
+            }),
+        },
+    );
+    await h.engine.start("group");
+    h.instances[0].onerror({ error: "not-allowed" });
+    assert.equal(h.state.status, "error");
+    assert.equal(released, 1);
+    assert.equal(track.readyState, "live");
+    h.engine.dispose();
+});
+
+test("Main ownership loss aborts borrowed recognition without a new capture or fallback", async () => {
+    const controller = new AbortController();
+    const track = new EventTarget();
+    Object.assign(track, { readyState: "live", label: "Main" });
+    let released = 0;
+    const h = harness(
+        {},
+        {
+            acquire: async () => ({
+                stream: { getAudioTracks: () => [track] },
+                signal: controller.signal,
+                release: () => released++,
+            }),
+        },
+    );
+    await h.engine.start("group");
+    controller.abort();
+    assert.equal(h.state.status, "error");
+    assert.match(h.state.error, /disconnected/);
+    assert.equal(released, 1);
+    assert.equal(h.tracks.length, 0);
     h.engine.dispose();
 });
 test("stop during microphone permission discards a late stream and never begins recognition", async () => {

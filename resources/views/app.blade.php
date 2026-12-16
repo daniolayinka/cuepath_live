@@ -27,13 +27,16 @@
     <link rel="icon" type="image/svg+xml" href="/brand/cuepath-icon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="/brand/cuepath-icon-32.png">
     <link rel="apple-touch-icon" href="/brand/cuepath-touch.png">
+    {{-- Shared tokens also style the initial frame before JavaScript/CSS chunks load. --}}
+    <style>{!! file_get_contents(resource_path('css/brand-tokens.css')) !!}</style>
     @vite('resources/js/app.js')
     @inertiaHead
 </head>
-<body>
+<body style="margin:0">
     @if(!empty($publicFallback))
         <script data-page="app" type="application/json">{!! json_encode($page, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
-        <div id="app">
+        <noscript>
+            <style>#app { display: none; }</style>
             <main class="public-fallback" style="max-width:960px;margin:40px auto;padding:24px;font-family:Arial,sans-serif;line-height:1.7">
                 <nav aria-label="Public navigation"><a href="/">CuePath</a> · <a href="/features">Features</a> · <a href="/pricing">Pricing</a> · <a href="/blog">Blog</a></nav>
                 <h1>{{ $publicFallback['hero_title'] ?? $publicFallback['title'] }}</h1>
@@ -48,6 +51,13 @@
                     <details><summary>{{ $faq['title'] }}</summary><p>{{ $faq['answer'] }}</p></details>
                 @endforeach
             </main>
+        </noscript>
+        @php($darkBoot = ($page['component'] ?? '') === 'PublicSite' && ($page['props']['page'] ?? '') === 'home')
+        <div id="app">
+            <div role="status" aria-live="polite" style="min-height:100vh;display:grid;place-content:center;justify-items:center;gap:16px;margin:0;background:{{ $darkBoot ? 'var(--cuepath-navy)' : 'var(--cuepath-surface)' }};color:{{ $darkBoot ? 'var(--cuepath-on-brand)' : 'var(--cuepath-ink)' }};font:14px/1.5 Arial,sans-serif">
+                <img src="/brand/{{ $darkBoot ? 'cuepath-white.svg' : 'cuepath-color.svg' }}" width="48" height="42" alt="">
+                <span>Loading CuePath…</span>
+            </div>
         </div>
     @else
         @inertia

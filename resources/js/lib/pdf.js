@@ -1,10 +1,14 @@
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+function previewError(error) {
+    if (/worker|dynamically imported module/i.test(error?.message || ""))
+        return new Error(
+            "PDF preview could not start. Reload this page and retry the upload.",
+        );
+    return error;
+}
 let library;
 const documents = new Map();
 function renderingOptions() {
-    const base = import.meta.env.DEV
-        ? new URL("/node_modules/pdfjs-dist/", import.meta.url).href
-        : `${import.meta.env.BASE_URL}pdf-assets/`;
+    const base = new URL("/build/pdf-assets/", window.location.origin).href;
     return {
         isEvalSupported: false,
         enableXfa: false,
@@ -16,10 +20,22 @@ function renderingOptions() {
     };
 }
 export async function pdfLibrary() {
-    library ||= import("pdfjs-dist").then((pdf) => {
-        pdf.GlobalWorkerOptions.workerSrc = workerUrl;
-        return pdf;
-    });
+    library ||= import("pdfjs-dist")
+        .then((pdf) => {
+            // Load from the application origin in development as well as production.
+            // A dev-server worker URL can become stale or fail cross-origin startup.
+            const worker = new URL(
+                "/build/pdf-assets/pdf.worker.min.mjs",
+                window.location.origin,
+            );
+            worker.searchParams.set("v", pdf.version);
+            pdf.GlobalWorkerOptions.workerSrc = worker.href;
+            return pdf;
+        })
+        .catch((error) => {
+            library = null;
+            throw previewError(error);
+        });
     return library;
 }
 export function acquirePdf(url) {
@@ -31,7 +47,9 @@ export function acquirePdf(url) {
                 url,
                 ...renderingOptions(),
             });
-            return entry.task.promise;
+            return entry.task.promise.catch((error) => {
+                throw previewError(error);
+            });
         });
         documents.set(url, entry);
     }
@@ -57,6 +75,8 @@ export async function inspectPdf(file) {
     });
     try {
         return (await task.promise).numPages;
+    } catch (error) {
+        throw previewError(error);
     } finally {
         await task.destroy();
     }

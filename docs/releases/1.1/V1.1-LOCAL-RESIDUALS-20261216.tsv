@@ -1,0 +1,49 @@
+path	classification	sha256
+docs/AGENTS.md	local instruction/handover documentation; preserved in place	ec255ea9025760c1769c397730e29408e7436ada7bafee4858b5909ad54fd388
+docs/CLAUDE.md	local instruction/handover documentation; preserved in place	ec255ea9025760c1769c397730e29408e7436ada7bafee4858b5909ad54fd388
+docs/HANDOVER-ADMIN-CONTENT.md	local instruction/handover documentation; preserved in place	de3bed4af289659dfc11a534385ed74a4cfef4b9e55c88dc35681540e63178c9
+docs/README.md	local instruction/handover documentation; preserved in place	18d74c40050259b6c64b18a40b175e911d8b273da3cabb72a4e23058c113a5d5
+docs/demos/AI-and-Inclusion.pdf	user demo document; preserved locally in place	31e5ae40a3a8acecf99929150ac0324373dd393ababc17a4854e4fcb7e6e9758
+docs/demos/Make-Data-Useful.docx	user demo document; preserved locally in place	72c42fceeddfcfd4a333b963ec2aee771fd7ca78addc604cf9a76f5be808df5e
+docs/features/connect/00-agreements-and-decisions.md	legacy Connect specification; archived on connect-v1; local untracked copy only	94b356aa330863b45fec9204810894c0a0e99d0b6e6456cd0727da376612f012
+docs/features/connect/01-product-and-experience.md	legacy Connect specification; archived on connect-v1; local untracked copy only	e6bed2f48dcfde5ac8d6173a03defb5b7bdc76b89fe9e76a6570c899bddb6662
+docs/features/connect/02-technical-architecture.md	legacy Connect specification; archived on connect-v1; local untracked copy only	fb6936841f0b344f6c137e732385bad7fa2c4584fd691c9314faef1801307049
+docs/features/connect/03-implementation-plan.md	legacy Connect specification; archived on connect-v1; local untracked copy only	148e1214bc8a29aaa8bb278713eddb1e36a9917e8b777f9f2eb1bd3f2a734bb6
+docs/features/connect/04-gaps-and-monitoring.md	legacy Connect specification; archived on connect-v1; local untracked copy only	ac22838d3f2d4032a9148c5cfe48addd3e7889f54b8193a6f9797a87067d4a7f
+docs/features/connect/05-acceptance-and-decisions.md	legacy Connect specification; archived on connect-v1; local untracked copy only	4a6811107afec050e8d2d26f86e349c13585836944fbdf80ce7cf6fe38271883
+docs/features/connect/06-sources-and-baseline.md	legacy Connect specification; archived on connect-v1; local untracked copy only	cc0d3b0277263470b8710dc7a0c50c05016160c18a137de15ac0c58c22bc3abe
+docs/features/connect/README.md	legacy Connect specification; archived on connect-v1; local untracked copy only	c03679273bac2a6655365079baad26b00eb38fd03524be30d80ba74a9b091a31
+docs/features/features-repo/FEATURE-CATALOGUE.md	local feature catalogue and real-app screenshot references; not release code	a66f0804f7f593ca4f5b7e77683520269c49cf0929f6ff1beb56ec898c36fb60
+docs/features/features-repo/screenshots/bible/overview-dark.jpg	local feature catalogue and real-app screenshot references; not release code	5d00db026ad19567924da8565aa76dd330a98152b827d8863d967543e2ee9874
+docs/features/features-repo/screenshots/excerpts/overview-aurora.jpg	local feature catalogue and real-app screenshot references; not release code	70ec479aeb2a25937e69f43db6666edc72d8c44d0aac07b074498be09c00d0f8
+docs/features/features-repo/screenshots/files/overview-aurora.jpg	local feature catalogue and real-app screenshot references; not release code	fc16d87069169c955e397f3e4b415d5ff2ff01a7b9832669746974db4254f9f5
+docs/features/features-repo/screenshots/files/pdf-pages.jpg	local feature catalogue and real-app screenshot references; not release code	1c2fd5d05f4279db92dc8c5fceb1b9ed19a5d599c71dca9f14f36868101ab11a
+docs/features/features-repo/screenshots/lower-thirds/names-dark.jpg	local feature catalogue and real-app screenshot references; not release code	596dd222740d6956c213c461c59b7dd59cfb5b752aa46b42c4cd43247e2523d5
+docs/features/features-repo/screenshots/media/overview-aurora.jpg	local feature catalogue and real-app screenshot references; not release code	95b9f08b00bdb13dfd70403eedb53b868b099266eade44eb08290c98561e7cbc
+docs/features/features-repo/screenshots/media/slideshow-editor.jpg	local feature catalogue and real-app screenshot references; not release code	f346a34159ffcb6f24463dfe5651d791a9ce72ba15bb13d00d69796b16f6636c
+docs/features/features-repo/screenshots/media/video-player.jpg	local feature catalogue and real-app screenshot references; not release code	50af9ba407cfa28ee61e7e0f1396db424fe0ee0712aec1880389204aa4e2880b
+docs/features/features-repo/screenshots/outputs/obs-setup.jpg	local feature catalogue and real-app screenshot references; not release code	23331f35017858b811fe2b6f15d57a909993e773019a217ea4a58a87edad273c
+docs/features/features-repo/screenshots/songs/lyrics-editor.jpg	local feature catalogue and real-app screenshot references; not release code	4d6ef0272c6730b1d55971778a56dbd7964fc4ee09965d565b76e90cd28a76ca
+docs/features/features-repo/screenshots/songs/overview-aurora.jpg	local feature catalogue and real-app screenshot references; not release code	53a416b7d29bd36deecf63f1f0b16341b2221a650512add63a7056ef5e691f1d
+docs/features/features-repo/screenshots/studio/appearance-controls.jpg	local feature catalogue and real-app screenshot references; not release code	0665a189f59571e55aa18bea110bcd539257f34872f2e8f87336dbd5b355d2f8
+docs/features/features-repo/screenshots/studio/aurora-mode.jpg	local feature catalogue and real-app screenshot references; not release code	2004b3ed52713cdb03985c4fc04aece6bcd27215aa9a84455d1effb6d9bda4a4
+docs/features/features-repo/screenshots/studio/branding-transitions.jpg	local feature catalogue and real-app screenshot references; not release code	7edd208e9867d4fc408f1bb45e8c16fe24de35d3537a67c98c6a35cad5793058
+docs/features/features-repo/screenshots/studio/dark-mode.jpg	local feature catalogue and real-app screenshot references; not release code	5d00db026ad19567924da8565aa76dd330a98152b827d8863d967543e2ee9874
+docs/features/features-repo/screenshots/studio/format-fullscreen.jpg	local feature catalogue and real-app screenshot references; not release code	978d4892795eb859f68e34cf9c014feb8e8e324ade5b4a6034ddd7058163eb6b
+docs/features/features-repo/screenshots/studio/format-left.jpg	local feature catalogue and real-app screenshot references; not release code	5d7e2723bb0d7bee680ba2d1584738067dd4b0fa3daee516c5703108518078a9
+docs/features/features-repo/screenshots/studio/format-lower-quarter.jpg	local feature catalogue and real-app screenshot references; not release code	8690a1ac3346aeb72cef61111e0970fa574d2ee470f661dc73bf4f18a6ca7c28
+docs/features/features-repo/screenshots/studio/format-right.jpg	local feature catalogue and real-app screenshot references; not release code	1e59afe39712b22ca5cbd3986c795c19663492a83bf818458e3c6d624f4410eb
+docs/features/features-repo/screenshots/studio/light-mode.jpg	local feature catalogue and real-app screenshot references; not release code	4093151a926bfe772feeda2463a698fa6aab7c277469df5bd235a5e59a6829c3
+docs/features/features-repo/screenshots/studio/preview-controls-strip.jpg	local feature catalogue and real-app screenshot references; not release code	50b7adc5c3b9667fbcd09302ca97810bc7cbb7b4822dcc0372ae86d3f3140443
+docs/features/features-repo/screenshots/studio/theme-switcher.jpg	local feature catalogue and real-app screenshot references; not release code	1d39446156d2bae2f14842e3059d20879a2be6a2773603d4e3df487f9e218a3c
+docs/features/features-repo/screenshots/ticker/overview-aurora.jpg	local feature catalogue and real-app screenshot references; not release code	a8ce20eb4994d94e13ab072567147e7af0eeb8123d5d81ce98809b6f5156322a
+docs/features/features-repo/screenshots/transcribe/audio-setup.jpg	local feature catalogue and real-app screenshot references; not release code	86f73ca9981fc4e05be7c351182b15e591234e2c2baeb61abf25e22094e205da
+docs/features/features-repo/screenshots/transcribe/overview-aurora.jpg	local feature catalogue and real-app screenshot references; not release code	cb562723b2f2bc6275bc6eda6517bf8462d4c7beddff08d276b8c2216c922187
+docs/features/features-repo/screenshots/workspace/phone-announce.jpg	local feature catalogue and real-app screenshot references; not release code	4792775c45f07bc4439b34a8d72f12bf9624bf1e12274b5de16e8e83d5352845
+docs/features/features-repo/screenshots/workspace/phone-control.jpg	local feature catalogue and real-app screenshot references; not release code	bc1f9b5c80799ff2cdabd6f48de58e7ed28f3d4f9f365c1d214d538e791c89f4
+docs/features/features-repo/screenshots/workspace/phone-library.jpg	local feature catalogue and real-app screenshot references; not release code	3b9015c057d3a5f1229ba7f3cad29e0df5b8c5a12005f1ab8ebfce11c0499859
+docs/features/features-repo/screenshots/workspace/team-members.jpg	local feature catalogue and real-app screenshot references; not release code	f5a344f3a04faf0daf4fe9b3468cfa35182d136f2eef6883582d6214227de0d1
+tests/Proof/live-inputs/client.js	historical unreviewed media prototype; local untracked proof only	2acbe9f6cdc8a1ae8610a20bf727860e64757e3e24ee6353d88966e4e7b57589
+tests/Proof/live-inputs/compositor-run.mjs	historical unreviewed media prototype; local untracked proof only	617ceaf68aaa90fcedb0d047f969b9dd3c01a93190a5aeabcf4e8947c527c17c
+tests/Proof/live-inputs/compositor.js	historical unreviewed media prototype; local untracked proof only	c868884f27a9433c541c3aba074bfa17e1789096f1a8a63bd833efdbbe796520
+tests/Proof/live-inputs/run.mjs	historical unreviewed media prototype; local untracked proof only	fcf68c8aa62c994f56e8615b106687851e455ed08a296cafdc5e5784b0f0bdf1
