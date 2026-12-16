@@ -12,11 +12,27 @@ import {
     ArrowRight,
     Monitor,
 } from "lucide-vue-next";
+const props = defineProps({
+    mode: { type: String, default: "login" },
+    presentation: { type: Object, default: () => ({ images: {} }) },
+});
+const failed = ref({});
+const imageFor = (key, fallback) => {
+    const image = props.presentation?.images?.[key];
+    return image?.url && !failed.value[image.url] ? image.url : fallback;
+};
+const altFor = (key, fallback) => {
+    const image = props.presentation?.images?.[key];
+    return image?.url && !failed.value[image.url]
+        ? image.alt || fallback
+        : fallback;
+};
 const selected = ref(0);
 const inputType = ref(0);
 const ready = ref({});
-const scenarios = [
+const scenarioDefaults = [
     {
+        key: "scripture",
         label: "Scripture",
         icon: BookOpen,
         image: "/marketing/landing/output-scripture.webp",
@@ -25,6 +41,7 @@ const scenarios = [
         text: "Find a passage. Prepare the next verse. Choose when it goes live.",
     },
     {
+        key: "lyrics",
         label: "Lyrics",
         icon: Music2,
         image: "/marketing/landing/studio-songs.webp",
@@ -33,7 +50,8 @@ const scenarios = [
         text: "Keep your lyrics ready and move to the next verse on your terms.",
     },
     {
-        label: "Speaker graphics",
+        key: "live_graphics",
+        label: "Live Graphics",
         icon: UserRound,
         image: "/marketing/landing/output-speaker.webp",
         alt: "A speaker name and role presented as a lower third",
@@ -41,6 +59,7 @@ const scenarios = [
         text: "Prepare names and roles, then give each speaker their moment.",
     },
     {
+        key: "transcription",
         label: "Live transcription",
         icon: Mic,
         image: "/marketing/landing/studio-transcription.jpg",
@@ -49,14 +68,23 @@ const scenarios = [
         text: "Capture supported audio, review the words and choose what to present.",
     },
     {
+        key: "live_inputs",
         label: "Live Inputs",
         icon: Video,
         title: "Your sources. One clear workflow.",
         text: "Bring a picture beneath your graphics. Manage Main audio separately.",
     },
 ];
-const inputs = [
+const scenarios = computed(() =>
+    scenarioDefaults.map((scenario) => ({
+        ...scenario,
+        image: imageFor(scenario.key, scenario.image),
+        alt: altFor(scenario.key, scenario.alt),
+    })),
+);
+const inputDefaults = [
     {
+        key: "capture_card",
         label: "Capture card",
         icon: Camera,
         source: "Camera / capture card",
@@ -65,6 +93,7 @@ const inputs = [
         text: "Prepare a compatible camera or capture device as a background beneath your graphics.",
     },
     {
+        key: "remote_link",
         label: "Remote link",
         icon: Link2,
         source: "VDO.Ninja receiver",
@@ -73,6 +102,7 @@ const inputs = [
         text: "Bring in a supported VDO.Ninja receiver link. Keep graphics above the picture.",
     },
     {
+        key: "audio_input",
         label: "Audio input",
         icon: AudioLines,
         source: "Mic / sound card",
@@ -81,17 +111,28 @@ const inputs = [
         text: "Select Main audio independently of the picture. Local Listen stays separate from Programme.",
     },
 ];
-const current = computed(() => scenarios[selected.value]);
-const source = computed(() => inputs[inputType.value]);
+const inputs = computed(() =>
+    inputDefaults.map((input) => ({
+        ...input,
+        image: imageFor(input.key),
+        alt: altFor(input.key, `${input.label} in CuePath`),
+    })),
+);
+const current = computed(() => scenarios.value[selected.value]);
+const source = computed(() => inputs.value[inputType.value]);
+const showSourceImage = computed(
+    () => !!source.value.image && ready.value[source.value.image],
+);
 const selectScenario = (index) => {
     selected.value = index;
 };
 const moveScenario = (event, index) => {
     const keys = {
-        ArrowRight: (index + 1) % scenarios.length,
-        ArrowLeft: (index + scenarios.length - 1) % scenarios.length,
+        ArrowRight: (index + 1) % scenarios.value.length,
+        ArrowLeft:
+            (index + scenarios.value.length - 1) % scenarios.value.length,
         Home: 0,
-        End: scenarios.length - 1,
+        End: scenarios.value.length - 1,
     };
     if (!(event.key in keys)) return;
     event.preventDefault();
@@ -100,7 +141,6 @@ const moveScenario = (event, index) => {
         .querySelectorAll('[role="tab"]')
         [selected.value].focus();
 };
-const props = defineProps({ mode: { type: String, default: "login" } });
 const story = computed(
     () =>
         ({
@@ -169,25 +209,58 @@ const story = computed(
                         :alt="index === selected ? scenario.alt : ''"
                         :aria-hidden="index !== selected"
                         :class="{
-                            'cue-visible': selected === index && ready[index],
+                            'cue-visible':
+                                selected === index && ready[scenario.image],
                         }"
                         width="1460"
                         height="808"
                         decoding="async"
-                        @load="ready[index] = true"
+                        @load="ready[scenario.image] = true"
+                        @error="failed[scenario.image] = true"
                     />
                 </template>
                 <div
-                    v-if="selected < 4 && !ready[selected]"
+                    v-if="selected < 4 && !ready[current.image]"
                     class="cue-loading"
                     role="status"
                 >
-                    Preparing this example…
+                    {{
+                        failed[current.image]
+                            ? "This example is unavailable. Choose another scenario."
+                            : "Preparing this example…"
+                    }}
                 </div>
+                <template v-for="(input, index) in inputs" :key="input.key">
+                    <img
+                        v-if="input.image"
+                        class="cue-source-image"
+                        :key="input.image"
+                        :src="input.image"
+                        :alt="
+                            selected === 4 && inputType === index
+                                ? input.alt
+                                : ''
+                        "
+                        :aria-hidden="selected !== 4 || inputType !== index"
+                        :class="{
+                            'cue-visible':
+                                selected === 4 &&
+                                inputType === index &&
+                                ready[input.image],
+                        }"
+                        width="1460"
+                        height="808"
+                        decoding="async"
+                        @load="ready[input.image] = true"
+                        @error="failed[input.image] = true"
+                    />
+                </template>
                 <div
                     class="input-routing"
-                    :class="{ 'cue-visible': selected === 4 }"
-                    :aria-hidden="selected !== 4"
+                    :class="{
+                        'cue-visible': selected === 4 && !showSourceImage,
+                    }"
+                    :aria-hidden="selected !== 4 || showSourceImage"
                 >
                     <p class="routing-eyebrow">SOURCE ROUTING</p>
                     <div class="routing-path">
@@ -214,26 +287,26 @@ const story = computed(
                         </div>
                     </div>
                     <p class="routing-detail">{{ source.text }}</p>
-                    <div
-                        class="input-choices"
-                        v-if="selected === 4"
-                        role="group"
-                        aria-label="Live input sources"
+                </div>
+                <div
+                    class="input-choices"
+                    v-if="selected === 4"
+                    role="group"
+                    aria-label="Live input sources"
+                >
+                    <button
+                        v-for="(input, index) in inputs"
+                        :key="input.label"
+                        type="button"
+                        :aria-pressed="inputType === index"
+                        @click="inputType = index"
                     >
-                        <button
-                            v-for="(input, index) in inputs"
-                            :key="input.label"
-                            type="button"
-                            :aria-pressed="inputType === index"
-                            @click="inputType = index"
-                        >
-                            <component
-                                :is="input.icon"
-                                :size="14"
-                                aria-hidden="true"
-                            />{{ input.label }}
-                        </button>
-                    </div>
+                        <component
+                            :is="input.icon"
+                            :size="14"
+                            aria-hidden="true"
+                        />{{ input.label }}
+                    </button>
                 </div>
             </div>
             <div
@@ -380,6 +453,9 @@ const story = computed(
     transition: opacity 280ms ease-in-out;
     pointer-events: none;
 }
+.cue-stage > img.cue-source-image {
+    height: calc(100% - 54px);
+}
 .cue-stage > .cue-visible {
     opacity: 1;
 }
@@ -446,7 +522,7 @@ const story = computed(
     align-items: center;
     justify-content: center;
     gap: clamp(10px, 2vw, 24px);
-    padding: 20px;
+    padding: 20px 20px 64px;
 }
 .routing-eyebrow {
     margin: 0;
@@ -494,6 +570,12 @@ const story = computed(
     color: var(--cuepath-on-brand-muted);
 }
 .input-choices {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 2;
+    background: var(--cuepath-navy);
     justify-content: center;
     display: flex;
     gap: 8px;
