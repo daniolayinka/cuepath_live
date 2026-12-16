@@ -273,6 +273,7 @@ async function prepareUpload(file) {
     }
 }
 let prepareChain = Promise.resolve();
+let preparationErrorId = null;
 async function prepareSelected() {
     const id = selected.value?.id;
     if (!props.active || !id || selected.value.status !== "ready") return;
@@ -281,13 +282,38 @@ async function prepareSelected() {
         .then(async () => {
             if (!props.active || selected.value?.id !== id) return;
             preparing.value = true;
+            if (preparationErrorId) {
+                error.value = "";
+                preparationErrorId = null;
+            }
             try {
                 const state = await api("/studio/media/prepare", "POST", {
                     asset_id: id,
                 });
-                emit("live", state);
+                if (props.active && selected.value?.id === id)
+                    emit("live", state);
             } catch (e) {
-                error.value = `Could not prepare media: ${e.message}`;
+                if (!props.active || selected.value?.id !== id) return;
+                if (e.status === 404) {
+                    // Another tab/team member or library cleanup removed it.
+                    // Drop the stale selection instead of surfacing model IDs.
+                    assets.value = assets.value.filter(
+                        (asset) => asset.id !== id,
+                    );
+                    if (slideshowDraft.value?.id === id)
+                        slideshowDraft.value = null;
+                    selectedId.value = rows.value[0]?.id || "";
+                    error.value = "";
+                    preparationErrorId = null;
+                    flash(
+                        "This item is no longer in the library. Choose another item.",
+                    );
+                    await load(true);
+                } else {
+                    preparationErrorId = id;
+                    error.value =
+                        "Could not prepare this item. Try again or choose another item.";
+                }
             } finally {
                 preparing.value = false;
             }
@@ -697,6 +723,10 @@ let previousSelection = props.memory.selectedId || "";
 watch(
     () => selected.value?.id,
     (id) => {
+        if (preparationErrorId && id !== preparationErrorId) {
+            error.value = "";
+            preparationErrorId = null;
+        }
         if (!id) return;
         const asset = selected.value;
         editingItem.value = false;
@@ -1355,7 +1385,12 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                         {{
                             groupDraft
                                 ? "Create a group"
-                                : activeGroup?.name || "Ungrouped"
+                                : activeGroup?.name ||
+                                  (groupChoices.length
+                                      ? "Ungrouped"
+                                      : kind === "file"
+                                        ? "Files"
+                                        : "Media")
                         }}
                     </h2>
                 </div>
@@ -1377,7 +1412,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                         placeholder="e.g. Sunday service"
                 /></label>
             </div>
-            <div v-else class="media-group-summary">
+            <div v-else-if="groupChoices.length" class="media-group-summary">
                 <span>{{ typeLabel(groupKind) }} group</span
                 ><button
                     class="text-button"

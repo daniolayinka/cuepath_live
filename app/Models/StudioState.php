@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\StudioAudioSettings;
 use App\WorkspaceAccess;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class StudioState extends Model
@@ -19,7 +21,18 @@ class StudioState extends Model
 
     protected function casts(): array
     {
-        return ['companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+        return ['audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $state): void {
+            if ($state->wasChanged('background') && ($state->background['kind'] ?? null) !== 'live_input' && (($state->getRawOriginal('background') && str_contains($state->getRawOriginal('background'), 'live_input')) || $state->background === null)) {
+                if (Schema::hasTable('studio_input_sessions')) {
+                    StudioInputSession::where('studio_state_id', $state->id)->update(['live_input_id' => null]);
+                }
+            }
+        });
     }
 
     public static function forUser(?User $user = null, bool $lock = false): self
@@ -46,6 +59,7 @@ class StudioState extends Model
         $payload = $this->only('snapshot', 'ticker', 'revision', 'fade_ms', 'reduced_motion');
         $payload['background'] = $this->mediaPayload($this->background);
         $payload['prepared_media'] = $this->mediaPayload($this->prepared_media);
+        $payload['audio'] = app(StudioAudioSettings::class)->payload($this);
 
         return app(WorkspaceAccess::class)->filterOutput(User::find($this->user_id), $payload);
     }
@@ -54,6 +68,13 @@ class StudioState extends Model
     {
         if (! $media) {
             return null;
+        }
+        if (($media['kind'] ?? null) === 'live_input') {
+            $session = StudioInputSession::where('studio_state_id', $this->id)->where('generation', $media['input_generation'] ?? '')->first();
+            $media['expires_at'] = $session?->lease_expires_at?->getTimestampMs();
+            if (! $session?->lease_expires_at?->isFuture()) {
+                $media['status'] = 'interrupted';
+            }
         }
         if (($media['source'] ?? null) === 'r2') {
             $media['url'] = route('output.media', ['token' => $this->output_token, 'mediaAsset' => $media['id']]);

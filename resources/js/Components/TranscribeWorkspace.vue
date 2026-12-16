@@ -44,6 +44,7 @@ import { createSpeechSession } from "../lib/speech-session";
 import { createParagraphBuffer } from "../lib/paragraph-buffer";
 import { createOutbox } from "../lib/transcript-outbox";
 const props = defineProps({
+    mainInput: Function,
     active: Boolean,
     branding: Object,
     logos: Array,
@@ -291,6 +292,7 @@ const paragraphBuffer = createParagraphBuffer({
         draftDurable.value = durable;
     },
 });
+const captureUsesMain = ref(false);
 const captureClientId = crypto.randomUUID();
 const leasedGroupId = ref("");
 const claiming = ref(false);
@@ -302,6 +304,33 @@ const engine = createSpeechSession(
     (entry) => paragraphBuffer.add({ ...entry, capture_id: captureClientId }),
     window,
     () => paragraphBuffer.touch(),
+    {
+        acquire: async () => {
+            captureUsesMain.value = !!props.mainInput;
+            if (props.mainInput) return props.mainInput();
+            if (
+                !speech.deviceId ||
+                ["default", "communications"].includes(speech.deviceId)
+            )
+                throw new Error(
+                    "Connect Main in Audio setup or choose a specific transcription input.",
+                );
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: false,
+                audio: {
+                    deviceId: { exact: speech.deviceId },
+                    echoCancellation: speech.processing !== "mixer",
+                    noiseSuppression: speech.processing !== "mixer",
+                    autoGainControl: speech.processing !== "mixer",
+                },
+            });
+            return {
+                stream,
+                release: () =>
+                    stream.getTracks().forEach((track) => track.stop()),
+            };
+        },
+    },
 );
 watch(
     () => speech.status,
@@ -1045,13 +1074,20 @@ onBeforeUnmount(() => {
                                 </p>
                             </div>
                         </div>
+                        <p
+                            v-if="captureUsesMain || (mainInput && !locked)"
+                            class="hint"
+                        >
+                            Using shared Main input before audience mute.
+                            Stopping transcription does not stop Main.
+                        </p>
                         <label
                             >Audio input<select
                                 v-model="speech.deviceId"
-                                :disabled="locked"
+                                :disabled="locked || !!mainInput"
                             >
                                 <option value="">
-                                    System default microphone
+                                    Choose a specific input
                                 </option>
                                 <option
                                     v-for="device in speech.devices"

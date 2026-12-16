@@ -3,9 +3,11 @@ export function createSpeechSession(
     onFinal,
     env = window,
     onActivity = () => {},
+    input = null,
 ) {
     const Recognition = env.SpeechRecognition || env.webkitSpeechRecognition;
     let stream, context, meterTimer, restartTimer, endTimer, recognition;
+    let releaseInput, unbindInput;
     let wanted = false,
         generation = 0,
         sequence = 0,
@@ -18,10 +20,10 @@ export function createSpeechSession(
         clearTimeout(restartTimer);
         clearTimeout(endTimer);
         clearInterval(meterTimer);
-        stream?.getTracks().forEach((track) => {
-            track.onended = null;
-            track.stop();
-        });
+        unbindInput?.();
+        unbindInput = null;
+        releaseInput?.();
+        releaseInput = null;
         stream = null;
         context?.close().catch(() => {});
         context = null;
@@ -283,25 +285,44 @@ export function createSpeechSession(
         state.groupId = groupId;
         const token = ++generation;
         try {
-            const obtained = await env.navigator.mediaDevices.getUserMedia({
-                audio: {
-                    ...(state.deviceId
-                        ? { deviceId: { exact: state.deviceId } }
-                        : {}),
-                    channelCount: { ideal: 1 },
-                    echoCancellation: { ideal: state.processing !== "mixer" },
-                    noiseSuppression: { ideal: state.processing !== "mixer" },
-                    autoGainControl: { ideal: state.processing !== "mixer" },
-                },
-            });
+            const lease = input
+                ? await input.acquire()
+                : await env.navigator.mediaDevices
+                      .getUserMedia({
+                          audio: {
+                              ...(state.deviceId
+                                  ? { deviceId: { exact: state.deviceId } }
+                                  : {}),
+                              channelCount: { ideal: 1 },
+                              echoCancellation: {
+                                  ideal: state.processing !== "mixer",
+                              },
+                              noiseSuppression: {
+                                  ideal: state.processing !== "mixer",
+                              },
+                              autoGainControl: {
+                                  ideal: state.processing !== "mixer",
+                              },
+                          },
+                      })
+                      .then((obtained) => ({
+                          stream: obtained,
+                          release: () =>
+                              obtained
+                                  .getTracks()
+                                  .forEach((track) => track.stop()),
+                      }));
             if (!wanted || token !== generation) {
-                obtained.getTracks().forEach((t) => t.stop());
+                lease.release();
                 return;
             }
-            stream = obtained;
+            stream = lease.stream;
+            releaseInput = lease.release;
             const track = stream.getAudioTracks()[0];
+            if (!track || track.readyState !== "live" || lease.signal?.aborted)
+                throw new Error("The selected audio input is unavailable.");
             state.deviceLabel = track.label;
-            track.onended = () => {
+            const disconnected = () => {
                 ++generation;
                 wanted = false;
                 ending = null;
@@ -310,6 +331,26 @@ export function createSpeechSession(
                 state.status = "error";
                 state.error =
                     "Audio input disconnected. Reconnect it and retry.";
+            };
+            if (track.addEventListener) {
+                track.addEventListener("ended", disconnected);
+                unbindInput = () =>
+                    track.removeEventListener("ended", disconnected);
+            } else {
+                const previous = track.onended;
+                track.onended = disconnected;
+                unbindInput = () => {
+                    if (track.onended === disconnected)
+                        track.onended = previous;
+                };
+            }
+            lease.signal?.addEventListener("abort", disconnected, {
+                once: true,
+            });
+            const unbindTrack = unbindInput;
+            unbindInput = () => {
+                unbindTrack();
+                lease.signal?.removeEventListener("abort", disconnected);
             };
             await devices();
             if (!wanted || token !== generation) return;

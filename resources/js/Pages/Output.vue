@@ -13,6 +13,9 @@ document.documentElement.classList.add("obs-document");
 <template>
     <main class="obs-output">
         <GraphicStage
+            :audio="state?.audio"
+
+            :output-token="token"
             :snapshot="state?.snapshot"
             :ticker="state?.ticker"
             :background="state?.background"

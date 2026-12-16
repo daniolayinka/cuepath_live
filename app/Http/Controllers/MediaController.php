@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\LiveStateChanged;
+use App\MediaBackground;
 use App\Models\MediaAsset;
 use App\Models\MediaGroup;
 use App\Models\StudioState;
@@ -143,26 +144,13 @@ class MediaController extends Controller
         return response()->json($mediaAsset, $mediaAsset->wasRecentlyCreated ? 201 : 200);
     }
 
-    private function background(MediaAsset $asset): array
-    {
-        $metadata = $asset->metadata ?? [];
-        if ($asset->kind === 'slideshow') {
-            $ids = $metadata['image_ids'] ?? [];
-            $images = MediaAsset::where('user_id', $asset->user_id)->where('kind', 'image')->where('status', 'ready')->whereIn('id', $ids)->get()->keyBy('id');
-            abort_unless(count($ids) > 0 && $images->count() === count($ids), 422, 'Some slideshow images are unavailable. Edit the slideshow before sending it live.');
-            $metadata['slides'] = array_map(fn ($id) => $images[$id]->only('id', 'title', 'source', 'url'), $ids);
-        }
-
-        return ['id' => $asset->id, 'title' => $asset->title, 'kind' => $asset->kind, 'source' => $asset->source, 'url' => $asset->url, 'metadata' => $metadata];
-    }
-
     public function prepare(Request $request): JsonResponse
     {
         $data = $request->validate(['asset_id' => ['required', 'uuid']]);
         $asset = MediaAsset::findOrFail($data['asset_id']);
         $this->authorizeAsset($request, $asset);
         abort_unless($asset->status === 'ready', 422);
-        $background = $this->background($asset);
+        $background = app(MediaBackground::class)->forAsset($asset);
         $state = DB::transaction(function () use ($background): StudioState {
             $state = StudioState::forUser(lock: true);
             if (($state->prepared_media ?? []) !== $background) {
@@ -262,7 +250,7 @@ class MediaController extends Controller
         if (in_array($asset->kind, ['pdf', 'docx'], true) && isset($asset->metadata['pages'])) {
             abort_if(($data['page'] ?? 1) > $asset->metadata['pages'], 422, 'Choose an available PDF page.');
         }
-        $background = $this->background($asset);
+        $background = app(MediaBackground::class)->forAsset($asset);
         $state = DB::transaction(function () use ($asset, $data, $background, $request): StudioState {
             $state = StudioState::forUser(lock: true);
             if (array_key_exists('keep_graphics', $data)) {
@@ -331,7 +319,9 @@ class MediaController extends Controller
     {
         $state = DB::transaction(function () use ($request): StudioState {
             $state = StudioState::forUser(lock: true);
-            if (isset($state->background['id'])) {
+            if (($state->background['kind'] ?? null) === 'live_input') {
+                app(WorkspaceAccess::class)->requireFeature($request->user(), 'video');
+            } elseif (isset($state->background['id'])) {
                 $this->authorizeAsset($request, MediaAsset::findOrFail($state->background['id']));
             }
             if (($state->prepared_media['id'] ?? null) === ($state->background['id'] ?? null)) {

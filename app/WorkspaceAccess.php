@@ -107,7 +107,7 @@ class WorkspaceAccess
     {
         if ($user && (! $user->is_active || ! $this->owner($user)?->is_active)) {
             $payload['entitlement'] = 'disabled';
-            foreach (['snapshot', 'ticker', 'background', 'prepared_media'] as $key) {
+            foreach (['snapshot', 'ticker', 'background', 'prepared_media', 'audio'] as $key) {
                 $payload[$key] = null;
             }
 
@@ -123,6 +123,7 @@ class WorkspaceAccess
             $payload['ticker'] = null;
             $payload['background'] = null;
             $payload['prepared_media'] = null;
+            $payload['audio'] = null;
 
             return $payload;
         }
@@ -133,6 +134,7 @@ class WorkspaceAccess
             $payload['ticker'] = null;
             $payload['background'] = null;
             $payload['prepared_media'] = null;
+            $payload['audio'] = null;
         }
 
         return $payload;

@@ -9,7 +9,7 @@ const props = defineProps({
     clockOffset: Number,
     cacheImages: Boolean,
 });
-const emit = defineEmits(["metadata"]);
+const emit = defineEmits(["metadata", "playback"]);
 const players = new Map();
 let timeout;
 const failure = ref("");
@@ -125,6 +125,7 @@ onBeforeUnmount(() => clearTimeout(timeout));
                 :quiet="quiet || layer.key !== active"
                 :clock-offset="clockOffset"
                 @ready="loaded(layer)"
+                @playback="layer.key === desired && emit('playback', $event)"
                 @metadata="emit('metadata', $event)"
             />
         </div>

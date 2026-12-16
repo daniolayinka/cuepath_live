@@ -16,7 +16,14 @@ const props = defineProps({
     quiet: { type: Boolean, default: true },
     clockOffset: { type: Number, default: 0 },
 });
-const emit = defineEmits(["ready", "error", "position", "pages", "metadata"]);
+const emit = defineEmits([
+    "ready",
+    "error",
+    "position",
+    "pages",
+    "metadata",
+    "playback",
+]);
 const video = ref(null),
     iframe = ref(null),
     error = ref(""),
@@ -32,7 +39,12 @@ const embedUrl = computed(() =>
         ? `https://www.youtube-nocookie.com/embed/${props.background.metadata.video_id}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}&playsinline=1&controls=0&rel=0`
         : props.background?.url,
 );
+function playback(status) {
+    if (props.background?.kind === "video")
+        emit("playback", { playback_id: props.background.playback_id, status });
+}
 function fail(message) {
+    playback("unavailable");
     error.value = message;
     emit("error", message);
 }
@@ -62,6 +74,18 @@ async function sync() {
                 ? player.playVideo()
                 : player.pauseVideo();
             emit("position", player.getCurrentTime());
+            const state = player.getPlayerState?.();
+            playback(
+                error.value
+                    ? "unavailable"
+                    : state === 1
+                      ? "playing"
+                      : state === 0
+                        ? "ended"
+                        : state === 2
+                          ? "paused"
+                          : "unavailable",
+            );
         } catch {}
     } else if (video.value?.readyState >= 1) {
         const el = video.value,
@@ -98,6 +122,15 @@ async function sync() {
                 }
         } else if (!el.paused) el.pause();
         emit("position", el.currentTime);
+        playback(
+            error.value || el.readyState < 3
+                ? "unavailable"
+                : el.ended
+                  ? "ended"
+                  : el.paused
+                    ? "paused"
+                    : "playing",
+        );
     }
 }
 async function load() {
@@ -232,6 +265,11 @@ onBeforeUnmount(() => {
             ref="video"
             playsinline
             preload="auto"
+            @playing="playback('playing')"
+            @pause="playback(video?.ended ? 'ended' : 'paused')"
+            @ended="playback('ended')"
+            @waiting="playback('unavailable')"
+            @stalled="playback('unavailable')"
             @loadeddata="emit('ready')"
             @loadedmetadata="
                 emit('metadata', {

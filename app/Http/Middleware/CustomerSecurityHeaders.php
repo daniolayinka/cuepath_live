@@ -17,7 +17,7 @@ class CustomerSecurityHeaders
     {
         $response = $next($request);
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
+        $response->headers->set('Permissions-Policy', $request->is('/') ? 'camera=(self), geolocation=(), microphone=(self)' : 'camera=(), geolocation=(), microphone=(self)');
         if (! $request->is('output/*', 'projector/*')) {
             $response->headers->set('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'self'");
             $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
