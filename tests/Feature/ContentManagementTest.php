@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\SeparatePublicSite;
 use App\Models\User;
+use App\PublicContent;
 use Carbon\CarbonImmutable;
 use Database\Seeders\PublicContentSeeder;
 use Illuminate\Http\Request;
@@ -255,6 +256,43 @@ class ContentManagementTest extends TestCase
         $this->put('/admin/content/'.$id, [...$this->postData(), 'slug' => 'article-10', 'version' => 2, 'body' => 'A scheduled replacement.'])->assertRedirect();
         $this->post('/admin/content/'.$id.'/publication', ['action' => 'schedule', 'version' => 3, 'publish_at' => now()->addDay()->timezone('Africa/Lagos')->format('Y-m-d\TH:i')])->assertRedirect();
         $this->get('https://cuepathlive.com/blog/article-10')->assertSee('A useful article body.')->assertDontSee('A scheduled replacement.');
+    }
+
+    public function test_landing_copy_and_images_follow_the_draft_preview_publish_workflow(): void
+    {
+        Storage::fake('local');
+        $this->verified();
+        $entry = DB::table('content_entries')->where('kind', 'page')->where('slug', 'home')->first();
+        $draft = json_decode($entry->draft, true);
+        $this->get('/admin/content/'.$entry->id.'/edit')->assertInertia(fn (Page $page) => $page
+            ->where('draft.landing_copy.demo_tab_4', 'Media')->has('draft.landing_images.hero_image_1'));
+        $this->post('/admin/content/media', ['image' => UploadedFile::fake()->image('replacement.png'), 'slot' => 'landing', 'landing_key' => 'demo_screen_4'])
+            ->assertRedirect()->assertSessionHas('editorial_upload.landing_key', 'demo_screen_4');
+        $asset = DB::table('editorial_assets')->first();
+        $data = [...$draft, 'kind' => 'page', 'version' => $entry->version,
+            'landing_copy' => ['demo_1' => 'Our updated demo heading', 'demo_tab_4' => 'New media label'],
+            'landing_images' => ['demo_screen_4' => ['asset_id' => $asset->id, 'alt' => 'Our replacement media screen']]];
+        $this->put('/admin/content/'.$entry->id, $data)->assertRedirect()->assertSessionHasNoErrors();
+        $this->get('https://cuepathlive.com/')->assertInertia(fn (Page $page) => $page->where('content.landing_copy.demo_tab_4', 'Media'));
+        $this->get(app(PublicContent::class)->assetUrl($asset->id))->assertNotFound();
+        $this->get('/admin/content/'.$entry->id.'/preview')->assertInertia(fn (Page $page) => $page
+            ->where('content.landing_copy.demo_1', 'Our updated demo heading')
+            ->where('content.landing_images.demo_screen_4.url', app(PublicContent::class)->assetUrl($asset->id, true)));
+        $version = DB::table('content_entries')->where('id', $entry->id)->value('version');
+        $this->publication($entry->id, version: $version);
+        $this->get('https://cuepathlive.com/')->assertInertia(fn (Page $page) => $page
+            ->where('content.landing_copy.demo_tab_4', 'New media label')
+            ->where('content.landing_images.demo_screen_4.url', app(PublicContent::class)->assetUrl($asset->id)));
+        $this->get(app(PublicContent::class)->assetUrl($asset->id))->assertOk();
+        $version = DB::table('content_entries')->where('id', $entry->id)->value('version');
+        $this->putJson('/admin/content/'.$entry->id, [...$data, 'version' => $version, 'landing_copy' => ['unknown_field' => 'Rejected']])
+            ->assertUnprocessable()->assertJsonValidationErrors('landing_copy');
+        $this->putJson('/admin/content/'.$entry->id, [...$data, 'version' => $version,
+            'landing_images' => ['demo_screen_4' => ['asset_id' => $asset->id, 'alt' => '']]])
+            ->assertUnprocessable()->assertJsonValidationErrors('landing_images.demo_screen_4.alt');
+        Storage::disk('local')->delete($asset->path);
+        $this->putJson('/admin/content/'.$entry->id, [...$data, 'version' => $version])
+            ->assertUnprocessable()->assertJsonValidationErrors('landing_images.demo_screen_4.asset_id');
     }
 
     /** @param array<string, mixed> $overrides @return array<string, mixed> */

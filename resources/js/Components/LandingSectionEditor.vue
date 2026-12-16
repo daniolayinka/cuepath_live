@@ -1,0 +1,177 @@
+<script setup>
+import sections from "../../content/landing-sections.json";
+const copy = defineModel("copy", { type: Object, required: true });
+const images = defineModel("images", { type: Object, required: true });
+defineProps({ previews: Object, errors: Object, uploading: Boolean });
+defineEmits(["upload"]);
+function restoreImage(key, alt) {
+    images.value[key] = { asset_id: null, alt };
+}
+</script>
+
+<template>
+    <section class="cms-panel landing-editor">
+        <h2>Landing page sections</h2>
+        <p class="help">
+            Edit each section below, then save the draft and use Preview saved
+            draft to review it. Publish the saved draft to apply your changes.
+            Line breaks in headings are preserved.
+        </p>
+        <p class="help">
+            The introduction heading and text above control the hero. Plan
+            names, prices and limits are managed under Plans. FAQ questions and
+            answers are managed under FAQs.
+        </p>
+        <details v-for="section in sections" :key="section.key">
+            <summary>{{ section.title }}</summary>
+            <div class="section-fields">
+                <div v-for="field in section.copy" :key="field.key">
+                    <label :for="`landing-${field.key}`">{{
+                        field.label
+                    }}</label>
+                    <textarea
+                        :id="`landing-${field.key}`"
+                        v-model="copy[field.key]"
+                        :rows="field.default.length > 100 ? 3 : 2"
+                        maxlength="2000"
+                        required
+                    />
+                    <p
+                        v-if="errors[`landing_copy.${field.key}`]"
+                        class="error"
+                        role="alert"
+                    >
+                        {{ errors[`landing_copy.${field.key}`] }}
+                    </p>
+                </div>
+                <fieldset v-for="field in section.images" :key="field.key">
+                    <legend>{{ field.label }}</legend>
+                    <img
+                        class="section-image"
+                        :src="
+                            images[field.key]?.asset_id
+                                ? previews[field.key]
+                                : field.default
+                        "
+                        :alt="images[field.key]?.alt || field.alt"
+                    />
+                    <label :for="`upload-${field.key}`">Replace image</label>
+                    <input
+                        :id="`upload-${field.key}`"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        :disabled="uploading"
+                        @change="
+                            (event) => {
+                                if (event.target.files[0])
+                                    $emit(
+                                        'upload',
+                                        event.target.files[0],
+                                        field.key,
+                                    );
+                                event.target.value = '';
+                            }
+                        "
+                    />
+                    <p class="help">
+                        JPG, PNG or WebP, up to 5 MB. Keep a similar aspect
+                        ratio for the best fit.
+                    </p>
+                    <label :for="`alt-${field.key}`">Alternative text</label>
+                    <input
+                        :id="`alt-${field.key}`"
+                        v-model="images[field.key].alt"
+                        maxlength="300"
+                        required
+                    />
+                    <p
+                        v-for="key in ['asset_id', 'alt']"
+                        v-show="errors[`landing_images.${field.key}.${key}`]"
+                        :key="key"
+                        class="error"
+                        role="alert"
+                    >
+                        {{ errors[`landing_images.${field.key}.${key}`] }}
+                    </p>
+                    <button
+                        v-if="images[field.key]?.asset_id"
+                        type="button"
+                        @click="restoreImage(field.key, field.alt)"
+                    >
+                        Restore original image
+                    </button>
+                </fieldset>
+            </div>
+        </details>
+    </section>
+</template>
+
+<style scoped>
+.landing-editor details {
+    border-top: 1px solid var(--line);
+    padding: 18px 0;
+}
+.landing-editor summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.section-fields {
+    display: grid;
+    gap: 22px;
+    padding-top: 22px;
+}
+.section-fields label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+.section-fields :is(input, textarea) {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+}
+.section-fields textarea {
+    resize: vertical;
+}
+.section-fields fieldset {
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    min-width: 0;
+}
+.section-fields legend {
+    font-size: 13px;
+    padding: 0 8px;
+}
+.section-image {
+    max-width: 100%;
+    max-height: 260px;
+    display: block;
+    object-fit: contain;
+    margin-bottom: 18px;
+    border-radius: 8px;
+}
+.help {
+    font-size: 12px;
+    line-height: 1.6;
+    opacity: 0.8;
+}
+.error {
+    color: #f49caa;
+    font-size: 12px;
+}
+.section-fields button {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+</style>

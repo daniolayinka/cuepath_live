@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\ArticleBody;
 use App\Http\Requests\SaveContentRequest;
+use App\LandingContent;
+use App\PlanCatalog;
 use App\PublicContent;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -162,7 +164,8 @@ class AdminContentController extends Controller
         }
         if ($record->kind === 'page' && in_array($record->slug, ['home', 'features'], true)) {
             return $content->render('PublicSite', ['page' => $record->slug, 'content' => $data, 'faqs' => $content->faqs($record->slug),
-                'preview' => true, 'appUrl' => config('customer.app_url'), 'prices' => config('billing.prices')], $seo);
+                'preview' => true, 'appUrl' => config('customer.app_url'), 'prices' => app(PlanCatalog::class)->prices(),
+                'defaultPaidPlan' => app(PlanCatalog::class)->find()], $seo);
         }
 
         return Inertia::render('ContentPreview', ['kind' => $record->kind, 'content' => $data,
@@ -182,12 +185,20 @@ class AdminContentController extends Controller
             'answer' => '', 'placements' => ['home'], 'sort_order' => 100, 'excerpt' => '', 'body' => '', 'author' => $request->user()->name,
             'meta_title' => '', 'meta_description' => '', 'canonical_url' => '', 'indexable' => true, 'follow_links' => true,
             'social_title' => '', 'social_description' => '', 'social_image_id' => null, 'social_image_alt' => '', 'cover_image_id' => null, 'cover_image_alt' => ''];
+        $draft = app(LandingContent::class)->defaults($draft);
+        $landingPreviews = [];
+        foreach ($draft['landing_images'] ?? [] as $key => $image) {
+            if (! empty($image['asset_id'])) {
+                $landingPreviews[$key] = $content->assetUrl($image['asset_id'], true);
+            }
+        }
         $revisions = $record ? DB::table('content_revisions')->where('entry_id', $record->id)->orderByDesc('id')->paginate(10, ['id', 'action', 'version', 'actor_id', 'created_at'])->withQueryString()
             ->through(fn (stdClass $revision): array => [...(array) $revision, 'restore_url' => route('admin.content.restore', ['entry' => $record->id, 'revision' => $revision->id])]) : null;
 
         return Inertia::render('AdminContent', [...$content->adminProps($request->user()), 'kind' => $kind, 'mode' => 'edit',
             'entry' => $record ? ['id' => $record->id, 'version' => $record->version, 'status' => $record->status,
                 'scheduled_at' => $record->scheduled_at, 'unpublished_changes' => $record->draft !== $record->published] : null,
+            'landingImagePreviews' => $landingPreviews,
             'draft' => $draft, 'revisions' => $revisions, 'status' => $request->session()->get('status'),
             'listUrl' => $this->listUrl($kind), 'saveUrl' => $record ? route('admin.content.update', ['entry' => $record->id]) : route('admin.content.store'),
             'publicationUrl' => $record ? route('admin.content.publication', ['entry' => $record->id]) : null,

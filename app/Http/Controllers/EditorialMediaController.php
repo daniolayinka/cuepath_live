@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\AdminAudit;
+use App\LandingContent;
 use App\PublicContent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ class EditorialMediaController extends Controller
 {
     public function store(Request $request, PublicContent $content): RedirectResponse
     {
-        $data = $request->validate(['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=10000,max_height=10000'], 'slot' => ['required', Rule::in(['cover', 'social', 'body'])], 'block_id' => ['required_if:slot,body', 'nullable', 'uuid']]);
+        $data = $request->validate(['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=10000,max_height=10000'], 'slot' => ['required', Rule::in(['cover', 'social', 'body', 'landing'])], 'block_id' => ['required_if:slot,body', 'nullable', 'uuid'], 'landing_key' => ['required_if:slot,landing', 'nullable', Rule::in(app(LandingContent::class)->imageKeys())]]);
         $id = Str::uuid()->toString();
         $file = $request->file('image');
         $extension = match ($file->getMimeType()) {
@@ -35,7 +36,7 @@ class EditorialMediaController extends Controller
             throw $exception;
         }
 
-        return back()->with('editorial_upload', ['id' => $id, 'url' => $content->assetUrl($id, true), 'slot' => $data['slot'], 'block_id' => $data['block_id'] ?? null])->with('status', 'Editorial image uploaded. Add alternative text, then save the draft.');
+        return back()->with('editorial_upload', ['id' => $id, 'url' => $content->assetUrl($id, true), 'slot' => $data['slot'], 'landing_key' => $data['landing_key'] ?? null, 'block_id' => $data['block_id'] ?? null])->with('status', 'Editorial image uploaded. Add alternative text, then save the draft.');
     }
 
     public function show(Request $request, string $asset, PublicContent $content): StreamedResponse
@@ -44,7 +45,24 @@ class EditorialMediaController extends Controller
         abort_unless($record, 404);
         if (! $request->routeIs('admin.content.media.show')) {
             $used = DB::table('content_entries')->whereNotNull('published')->whereIn('status', ['published', 'scheduled'])->where('published_at', '<=', now())
-                ->where(fn ($query) => $query->where('published->cover_image_id', $asset)->orWhere('published->social_image_id', $asset)->orWhereJsonContains('published->body_blocks', [['type' => 'image', 'asset_id' => $asset]]))->exists();
+                ->where(fn ($query) => $query->where('published->cover_image_id', $asset)->orWhere('published->social_image_id', $asset)
+                    ->orWhere(function ($images) use ($asset) {
+                        foreach (app(LandingContent::class)->imageKeys() as $key) {
+                            $images->orWhere('published->landing_images->'.$key.'->asset_id', $asset);
+                        }
+                    }))->exists();
+            if (! $used) {
+                $used = $content->published('post')->where('published', 'like', '%'.$asset.'%')->get(['published'])
+                    ->contains(function ($entry) use ($asset, $content): bool {
+                        foreach ($content->decode($entry->published)['body_blocks'] ?? [] as $block) {
+                            if (($block['type'] ?? '') === 'image' && ($block['asset_id'] ?? '') === $asset) {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    });
+            }
             abort_unless($used, 404);
         }
         abort_unless(Storage::disk('local')->exists($record->path), 404);

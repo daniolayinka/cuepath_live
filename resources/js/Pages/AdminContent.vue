@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { Link, useForm } from "@inertiajs/vue3";
+import LandingSectionEditor from "../Components/LandingSectionEditor.vue";
 import AdminShell from "../Components/AdminShell.vue";
 import ArticleBlockEditor from "../Components/ArticleBlockEditor.vue";
 const props = defineProps({
@@ -29,6 +30,7 @@ const props = defineProps({
     draftBodyHtml: String,
     campaignCreateUrl: String,
     bodyImagePreviews: Object,
+    landingImagePreviews: Object,
     embedHosts: Array,
 });
 const title = computed(
@@ -54,7 +56,13 @@ const publication = useForm({
     publish_at: "",
 });
 const restoreForm = useForm({ version: props.entry?.version });
-const upload = useForm({ image: null, slot: "cover", block_id: null });
+const upload = useForm({
+    image: null,
+    slot: "cover",
+    block_id: null,
+    landing_key: null,
+});
+const landingPreviews = ref({ ...props.landingImagePreviews });
 const bodyPreviews = ref({ ...props.bodyImagePreviews });
 const coverUrl = ref(props.coverPreviewUrl);
 const socialUrl = ref(props.socialPreviewUrl);
@@ -72,6 +80,7 @@ watch(
         socialUrl.value = props.socialPreviewUrl;
         slugEdited.value = Boolean(props.entry);
         bodyPreviews.value = { ...props.bodyImagePreviews };
+        landingPreviews.value = { ...props.landingImagePreviews };
     },
 );
 watch(
@@ -90,7 +99,10 @@ watch(
     () => props.uploadedAsset,
     (asset) => {
         if (!asset) return;
-        if (asset.slot === "cover") {
+        if (asset.slot === "landing") {
+            form.landing_images[asset.landing_key].asset_id = asset.id;
+            landingPreviews.value[asset.landing_key] = asset.url;
+        } else if (asset.slot === "cover") {
             form.cover_image_id = asset.id;
             coverUrl.value = asset.url;
         } else if (asset.slot === "body") {
@@ -106,7 +118,19 @@ watch(
         }
     },
 );
+function uploadLandingImage(image, key) {
+    upload.image = image;
+    upload.slot = "landing";
+    upload.landing_key = key;
+    upload.block_id = null;
+    upload.post(props.uploadUrl, {
+        preserveState: true,
+        preserveScroll: true,
+        onSuccess: () => upload.reset("image", "landing_key"),
+    });
+}
 function uploadBodyImage(image, blockId) {
+    upload.landing_key = null;
     upload.image = image;
     upload.slot = "body";
     upload.block_id = blockId;
@@ -125,6 +149,7 @@ function publish(action) {
     publication.post(props.publicationUrl, { preserveScroll: true });
 }
 function uploadImage(event, slot) {
+    upload.landing_key = null;
     const image = event.target.files[0];
     if (!image) return;
     upload.image = image;
@@ -431,6 +456,22 @@ const date = (value) =>
                             </p></template
                         >
                     </section>
+                    <LandingSectionEditor
+                        v-if="kind === 'page' && form.slug === 'home'"
+                        v-model:copy="form.landing_copy"
+                        v-model:images="form.landing_images"
+                        :previews="landingPreviews"
+                        :errors="form.errors"
+                        :uploading="upload.processing"
+                        @upload="uploadLandingImage"
+                    />
+                    <p
+                        v-if="upload.errors.image || upload.errors.landing_key"
+                        class="error"
+                        role="alert"
+                    >
+                        {{ upload.errors.image || upload.errors.landing_key }}
+                    </p>
                     <section v-if="kind === 'post'" class="cms-panel">
                         <h2>Cover image</h2>
                         <img
