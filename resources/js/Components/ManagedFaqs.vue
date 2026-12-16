@@ -21,7 +21,7 @@ defineProps({ faqs: { type: Array, default: () => [] } });
     padding: 0 20px;
 }
 h2 {
-    font-size: 26px;
+    font-size: var(--cuepath-type-subheading);
     margin-bottom: 24px;
 }
 details {

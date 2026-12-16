@@ -1,4 +1,5 @@
 <script setup>
+import { Head } from "@inertiajs/vue3";
 import BrandLogo from "../Components/BrandLogo.vue";
 import PublicSeo from "../Components/PublicSeo.vue";
 import ManagedFaqs from "../Components/ManagedFaqs.vue";
@@ -25,6 +26,7 @@ const date = (value) =>
 <template>
     <div class="blog-site">
         <PublicSeo :seo="seo" />
+        <Head><link rel="stylesheet" href="/marketing/fonts.css" /></Head>
         <a class="skip" href="#blog-main">Skip to content</a>
         <div v-if="preview" class="preview-banner">
             Private preview · saved draft <a :href="backUrl">Back to editor</a>
@@ -163,7 +165,7 @@ main {
 }
 h1 {
     font:
-        700 clamp(32px, 5vw, 58px)/1.15 "CuePath Display",
+        700 var(--cuepath-type-page-title)/1.15 "CuePath Display",
         sans-serif;
     letter-spacing: -0.025em;
     margin: 16px 0 24px;
@@ -178,7 +180,7 @@ h1 {
 .blog-heading > p:last-child,
 .excerpt {
     color: #626b83;
-    font-size: 18px;
+    font-size: var(--cuepath-type-lead);
     line-height: 1.8;
 }
 .posts {
@@ -201,7 +203,7 @@ h1 {
     padding: 24px;
 }
 .post-copy h2 {
-    font-size: 22px;
+    font-size: var(--cuepath-type-card-title);
     line-height: 1.4;
     margin: 14px 0;
 }
@@ -238,7 +240,7 @@ h1 {
     margin: 20px 0 35px;
 }
 .article-body {
-    font-size: 17px;
+    font-size: var(--cuepath-type-article);
     line-height: 1.9;
     overflow-wrap: anywhere;
 }
@@ -248,6 +250,15 @@ h1 {
     font-family: "CuePath Display", sans-serif;
     line-height: 1.35;
     margin: 36px 0 18px;
+}
+.article-body :deep(h1) {
+    font-size: var(--cuepath-type-content-title);
+}
+.article-body :deep(h2) {
+    font-size: var(--cuepath-type-subheading);
+}
+.article-body :deep(h3) {
+    font-size: var(--cuepath-type-card-title);
 }
 .article-body :deep(p),
 .article-body :deep(ul),

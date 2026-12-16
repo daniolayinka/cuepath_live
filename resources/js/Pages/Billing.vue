@@ -79,6 +79,7 @@ function checkout() {
             v-else
             title="Plan and billing · CuePath"
         />
+        <Head><link rel="stylesheet" href="/marketing/fonts.css" /></Head>
         <header class="billing-header">
             <a href="/" class="billing-brand"
                 ><BrandLogo /><strong>CuePath</strong></a
@@ -471,12 +472,12 @@ function checkout() {
     padding: 45px 24px 70px;
 }
 .billing-main h1 {
-    font-size: 34px;
+    font-size: var(--cuepath-type-form-title);
     margin: 8px 0;
     letter-spacing: -1px;
 }
 .billing-main h2 {
-    font-size: 21px;
+    font-size: var(--cuepath-type-card-title);
     margin: 0 0 15px;
 }
 .billing-eyebrow {
@@ -510,7 +511,7 @@ function checkout() {
     gap: 12px;
 }
 .billing-price {
-    font-size: 38px;
+    font-size: var(--cuepath-type-price);
     font-weight: 700;
     margin: 18px 0;
 }

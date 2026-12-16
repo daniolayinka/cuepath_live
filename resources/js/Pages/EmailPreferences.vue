@@ -56,7 +56,7 @@ section {
 }
 h1 {
     font:
-        700 30px "CuePath Display",
+        700 min(var(--cuepath-type-form-title), 30px) "CuePath Display",
         sans-serif;
     margin: 24px 0;
 }
