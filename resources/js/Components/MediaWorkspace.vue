@@ -39,16 +39,40 @@ import NativePresentation from "./NativePresentation.vue";
 import WordSlidesEditor from "./WordSlidesEditor.vue";
 const wordEditor = ref(false);
 async function openWord() {
+    showGroupTypes.value = false;
+    if (!groupId.value && !groupDraft.value) newGroup("file");
+    selectedId.value = "";
+    addingItem.value = false;
+    await nextTick();
+    wordEditor.value = true;
+    emit("ready", false);
+    await nextTick();
+    const focusTarget = groupDraft.value
+        ? ".media-group-toolbar input"
+        : '.word-editor input[type="file"]';
+    workspace.value?.querySelector(focusTarget)?.focus();
+}
+function openFileUpload() {
+    showGroupTypes.value = false;
+    wordEditor.value = false;
+    if (!groupId.value && !groupDraft.value) newGroup("file");
+    selectedId.value = "";
+    addingItem.value = true;
+}
+async function resolveWordGroup() {
+    const creating = groupDraft.value;
+    working.value = true;
     try {
         await ensureGroup();
-        selectedId.value = "";
-        await nextTick();
-        wordEditor.value = true;
-        emit("ready", false);
-    } catch (e) {
-        error.value = e.message;
+        if (creating) renaming.value = false;
+        if (!groupId.value)
+            throw Error("Enter a group name above before converting.");
+        return groupId.value;
+    } finally {
+        working.value = false;
     }
 }
+
 function wordSaved(asset) {
     assets.value = [
         asset,
@@ -120,6 +144,11 @@ const draftKind = ref(
     props.memory.groupKind || (props.kind === "file" ? "file" : "video"),
 );
 const showGroupTypes = ref(false);
+const createMenuButton = ref(null);
+function closeCreateMenu() {
+    showGroupTypes.value = false;
+    createMenuButton.value?.focus();
+}
 const fileInput = ref(null),
     progress = ref(0),
     uploading = ref(false),
@@ -472,6 +501,7 @@ function groupCount(key) {
     ).length;
 }
 function newGroup(type = props.kind === "file" ? "file" : groupKind.value) {
+    wordEditor.value = false;
     renaming.value = true;
     mutationVersion++;
     showGroupTypes.value = false;
@@ -489,6 +519,7 @@ function newGroup(type = props.kind === "file" ? "file" : groupKind.value) {
     if (type === "slideshow") editSlideshow();
 }
 function chooseGroup(key) {
+    wordEditor.value = false;
     renaming.value = false;
     slideshowDraft.value = null;
     groupDraft.value = false;
@@ -1354,30 +1385,42 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
             </div>
             <div
                 class="media-library-actions media-create-menu"
-                @keydown.esc="showGroupTypes = false"
+                @keydown.esc.stop.prevent="closeCreateMenu"
             >
                 <button
+                    ref="createMenuButton"
                     class="new-item"
                     :disabled="working"
-                    :aria-expanded="
-                        kind === 'file' ? undefined : showGroupTypes
-                    "
-                    @click="
-                        kind === 'file'
-                            ? newGroup('file')
-                            : (showGroupTypes = !showGroupTypes)
-                    "
+                    :aria-expanded="showGroupTypes"
+                    @click="showGroupTypes = !showGroupTypes"
                 >
-                    <Plus :size="16" />Create group
+                    <Plus :size="16" />{{
+                        kind === "file" ? "Create" : "Create group"
+                    }}
                 </button>
                 <div
                     v-if="showGroupTypes"
                     class="media-group-types"
                     role="group"
-                    aria-label="Group type"
+                    :aria-label="
+                        kind === 'file' ? 'Create file content' : 'Group type'
+                    "
                 >
+                    <template v-if="kind === 'file'">
+                        <button @click="openWord">
+                            <FileText :size="16" />Create slides from DOCX
+                        </button>
+                        <button @click="openFileUpload">
+                            <Upload :size="16" />Upload files
+                        </button>
+                        <button @click="newGroup('file')">
+                            <FolderOpen :size="16" />Create group
+                        </button>
+                    </template>
                     <button
-                        v-for="type in ['video', 'image', 'slideshow']"
+                        v-for="type in kind === 'file'
+                            ? []
+                            : ['video', 'image', 'slideshow']"
                         :key="type"
                         @click="newGroup(type)"
                     >
@@ -1567,10 +1610,10 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     {{ livePlaying ? "Pause live" : "Play live" }}
                 </button>
             </div>
-            <div v-if="kind === 'file' && !groupDraft" class="media-toolbar">
-                <button class="secondary" :disabled="working" @click="openWord">
-                    Create slides from Word
-                </button>
+            <div
+                v-if="kind === 'file' && selected?.kind === 'presentation'"
+                class="media-toolbar"
+            >
                 <button
                     v-if="selected?.kind === 'presentation'"
                     class="text-button"
@@ -1588,6 +1631,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                 v-if="wordEditor"
                 :asset="selected?.kind === 'presentation' ? selected : null"
                 :group-id="groupId"
+                :resolve-group="resolveWordGroup"
                 @created="wordCreated"
                 @cancelled="wordCancelled"
                 @saved="wordSaved"
@@ -2816,12 +2860,14 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
     right: 14px;
     z-index: 20;
     padding: 5px;
-    background: white;
-    border: 1px solid #deded4;
+    background: var(--ui-surface, var(--cuepath-white, white));
+    color: var(--ui-ink, var(--cuepath-navy, #0f2b6a));
+    border: 1px solid var(--ui-border, var(--cuepath-periwinkle, #8791c7));
     border-radius: 7px;
-    box-shadow: 0 8px 20px #17223918;
+    box-shadow: var(--ui-shadow, 0 8px 20px #17223918);
 }
 .media-group-types button {
+    color: inherit;
     width: 100%;
     display: flex;
     align-items: center;
@@ -2832,7 +2878,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
 }
 .media-group-types button:hover,
 .media-group-types button:focus-visible {
-    background: #eef0e6;
+    background: var(--ui-selected, var(--cuepath-surface-soft, #f1f2f9));
 }
 .media-group-type {
     margin: 0 0 6px;

@@ -10,7 +10,7 @@ Convert an uploaded DOCX into a saved CuePath presentation that users operate th
 
 Use the existing Files/Documents section rather than another top-level content section:
 
-**Create slides from Word → upload DOCX → select one of two templates → convert → review/adjust → save in the selected document group → Preview → Send Live.**
+**Files → Create → Create slides from DOCX → choose/name the group and upload DOCX → select one of two templates → convert → review/adjust → save → Preview → Send Live.**
 
 The action label and exact review/editor arrangement remain design decisions. Show processing, ready and failed states. Saving, finishing conversion and switching templates must never automatically send anything Live. Preserve the existing document-upload/presentation flow; this new action creates structured slides rather than reproducing Word pages.
 
@@ -88,7 +88,7 @@ Product Direction & Engineering Coordination retains scope and cross-area engine
 
 Implemented on Studio's existing branch/worktree:
 
-- Files group → **Create slides from Word** → template/colour choices → asynchronous conversion → review and fit → save → existing Preview/Send Live. Existing PDF/PPTX/plain DOCX upload paths remain available.
+- Files → **Create → Create slides from DOCX** → template/colour choices → asynchronous conversion → review and fit → save → existing Preview/Send Live. The same menu exposes **Upload files** for the existing upload flow and **Create group** for organisation. Existing PDF/PPTX/plain DOCX upload paths remain available.
 - `WordSlideDocument` extracts source order, wording, direct emphasis, heading/list structure, captions and inline/floating image associations. Repeated images share a content-hash asset within the presentation. Floating placement is visibly marked for review. Text following an image continues on a later slide so the picture is not moved past that text.
 - `WordPresentation` composes the agreed heading structure and freezes owner branding. The native `presentation` / `native` MediaAsset contains structured JSON and image references; no source DOCX, PDF, PPTX or server-generated slide-image set is persisted.
 - GD/WebP optimisation scales supported images to a 1920 px longest edge where it reduces bytes; smaller originals and EXIF-oriented JPEGs are preserved to avoid enlarging files or changing orientation. Source embedded-image limit is 2 MB, independently of compressed DOCX size. GD/WebP availability must be checked on deployment.
@@ -116,3 +116,9 @@ Focused final source verification: **53 PHP tests / 1,585 assertions**, **10 Jav
 The original implementation required the global default queue to be asynchronous. The served application actually uses `sync`; changing it would affect unrelated jobs. Product directed a bounded correction: Word conversion selects its own existing database connection, rejects invalid/synchronous feature connections and uses only the dedicated `documents` worker. The global `QUEUE_CONNECTION` stays unchanged. This requires no new dependency, service, migration or default-queue worker. Before starting a documents worker, inventory its existing pending/failed/reserved jobs so unrelated or stale jobs are not processed unknowingly.
 
 Same-app review preparation: accepted `version-1.1` baseline `d77558c` was merged into `studio` at `a8abd8c`, and combined frontend assets rebuilt at `a902c7a`. After the feature-specific queue correction, the combined PHP suite passed **84 tests / 2,257 assertions**; the unchanged frontend passed **10 JavaScript/Chromium component tests** and its production build. Unfinished group-cascade work is deliberately excluded from this Word-to-Slides test checkpoint and preserved separately. This prepares the existing-app branch switch; it does not merge the feature into the release branch or establish user/provider/hardware acceptance.
+
+### Creation entrypoint correction requested by the user
+
+The Files library's **Create** control now exposes **Create slides from DOCX**, **Upload files**, and the existing **Create group** action. The redundant centre-panel creation button is removed; reviewing an existing presentation remains contextual. DOCX setup opens even with no saved group or from Ungrouped. A named group is saved as part of Convert, after basic DOCX extension/size and group-name checks; cancelling before Convert writes no group. If group creation succeeds but the conversion request fails, the group can remain empty: the form reports that it was saved, preserves the file/settings and reuses its UUID on retry rather than creating another group. This does not add transactional rollback or idempotency guarantees for an ambiguous/lost group-creation response; no existing group is automatically deleted for cleanup.
+
+Focused mocked component coverage verifies keyboard/Enter/Tab/Escape and outside dismissal, both creation choices, cancellation before Convert, wrong-file rejection before group writes and conversion-failure retry using one saved group. Actual same-app inspection verified the dark Create menu and direct DOCX setup form without creating customer content or changing Programme. Real R2 conversion remains a separate user acceptance check.

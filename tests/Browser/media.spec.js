@@ -28,6 +28,11 @@ const input = (page) =>
     page.locator(".media-workspace:visible input[type=file]").first();
 async function createGroup(page, name, type = "Video") {
     const workspace = page.locator(".media-workspace:visible");
+    const createFiles = workspace.getByRole("button", {
+        name: "Create",
+        exact: true,
+    });
+    if (await createFiles.isVisible()) await createFiles.click();
     await workspace
         .getByRole("button", { name: "Create group", exact: true })
         .click();
@@ -562,6 +567,9 @@ test("a late library response cannot undo a newly saved group or its unfinished 
         editor(page).getByLabel("Public link", { exact: true }),
     ).toHaveValue("https://example.test/pending.mp4");
     await tab(page, "Files").click();
+    await workspace
+        .getByRole("button", { name: "Create", exact: true })
+        .click();
     await workspace
         .getByRole("button", { name: "Create group", exact: true })
         .click();

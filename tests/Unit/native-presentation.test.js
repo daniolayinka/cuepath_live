@@ -30,7 +30,7 @@ before(async () => {
                     import Workspace from ${JSON.stringify(new URL("../../resources/js/Components/MediaWorkspace.vue", import.meta.url).pathname)};
                     window.state=reactive({metadata:{slides:[]},page:1});
                     window.events=[];
-                    createApp({render:()=>window.state.output ? h(MediaLayer,{background:window.state.background}) : window.state.workspace ? h(Workspace,{kind:'file',active:true,memory:{groupId:'test-group',groupDraft:false,groupName:'Briefings',savedGroupName:'Briefings',addingItem:false},onPreview:preview=>window.preview=preview,onReady:ready=>window.canSend=ready}) : window.state.editor ? h(Editor,{asset:window.state.asset,groupId:'test-group',onSaved:asset=>window.saved=asset,onPreview:preview=>window.preview=preview}) : h(Presentation,{metadata:window.state.metadata,page:1,onOverflow:event=>window.events.push(event)})}).mount('#app');`;
+                    createApp({render:()=>window.state.output ? h(MediaLayer,{background:window.state.background}) : window.state.workspace ? h(Workspace,{key:window.state.workspaceKey||'workspace',kind:'file',active:true,memory:window.state.workspaceMemory||{groupId:'test-group',groupDraft:false,groupName:'Briefings',savedGroupName:'Briefings',addingItem:false},onPreview:preview=>window.preview=preview,onReady:ready=>window.canSend=ready}) : window.state.editor ? h(Editor,{asset:window.state.asset,groupId:'test-group',onSaved:asset=>window.saved=asset,onPreview:preview=>window.preview=preview}) : h(Presentation,{metadata:window.state.metadata,page:1,onOverflow:event=>window.events.push(event)})}).mount('#app');`;
                 },
             },
         ],
@@ -377,8 +377,9 @@ test("Files exposes Word creation, then saves the reviewed native deck for share
         window.saved = null;
         window.state.workspace = true;
     });
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page
-        .getByRole("button", { name: "Create slides from Word", exact: true })
+        .getByRole("button", { name: "Create slides from DOCX", exact: true })
         .click();
     await page.getByLabel("Word document", { exact: true }).setInputFiles({
         name: "briefing.docx",
@@ -442,4 +443,174 @@ test("the shared output layer renders native slide changes without requesting ca
     await page.getByRole("heading", { name: "Second slide" }).waitFor();
     assert.equal(await page.getByRole("button").count(), 0);
     assert.equal(await page.evaluate(() => window.captureCalls), 0);
+});
+
+test("Files Create is keyboard accessible and conversion retries reuse the newly saved group", async () => {
+    let groups = [],
+        groupWrites = 0,
+        conversionWrites = 0,
+        asset = null;
+    const posted = [];
+    await page.route("http://127.0.0.1:8129/studio/media", (route) =>
+        route.fulfill({
+            json: {
+                assets: asset ? [asset] : [],
+                groups,
+                cloud_ready: true,
+                max_upload_bytes: 10485760,
+            },
+        }),
+    );
+    await page.route("http://127.0.0.1:8129/studio/media/groups", (route) => {
+        groupWrites++;
+        const group = {
+            id: "new-documents",
+            kind: "file",
+            name: route.request().postDataJSON().name,
+        };
+        groups.push(group);
+        return route.fulfill({ status: 201, json: group });
+    });
+    await page.route("http://127.0.0.1:8129/studio/word-slides", (route) => {
+        posted.push(route.request().postData());
+        conversionWrites++;
+        if (conversionWrites === 1)
+            return route.fulfill({
+                status: 503,
+                json: { message: "Conversion could not start. Try again." },
+            });
+        asset = {
+            id: "retry-deck",
+            kind: "presentation",
+            source: "native",
+            group_id: "new-documents",
+            status: "processing",
+            metadata: {},
+        };
+        return route.fulfill({ status: 202, json: asset });
+    });
+    await page.route(
+        "http://127.0.0.1:8129/studio/word-slides/retry-deck",
+        (route) =>
+            route.fulfill({
+                json: {
+                    ...asset,
+                    status: "review",
+                    metadata: {
+                        title: "Retry",
+                        template: "editorial",
+                        appearance: "light",
+                        assets: {},
+                        slides: [
+                            {
+                                id: "retry-slide",
+                                title: "Saved content",
+                                layout: "content",
+                                cover_style: "split",
+                                blocks: [text("Keep this text.")],
+                            },
+                        ],
+                    },
+                },
+            }),
+    );
+    await page.evaluate(() => {
+        window.state.output = false;
+        window.state.editor = false;
+        window.state.workspaceMemory = {
+            groupDraft: true,
+            groupName: "",
+            savedGroupName: "",
+            addingItem: true,
+        };
+        window.state.workspaceKey = "empty-files";
+        window.state.workspace = true;
+    });
+    const create = page.getByRole("button", { name: "Create", exact: true });
+    await create.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await create.getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Tab");
+    assert.equal(
+        await page.evaluate(() => document.activeElement.textContent.trim()),
+        "Create slides from DOCX",
+    );
+    await page.keyboard.press("Escape");
+    assert.equal(await create.getAttribute("aria-expanded"), "false");
+    assert.equal(
+        await create.evaluate((el) => el === document.activeElement),
+        true,
+    );
+    await create.click();
+    await page.locator(".library h2").click();
+    assert.equal(await create.getAttribute("aria-expanded"), "false");
+    await create.click();
+    await page
+        .getByRole("button", { name: "Upload files", exact: true })
+        .click();
+    assert.equal(
+        await page
+            .getByRole("button", { name: "Upload file", exact: true })
+            .isVisible(),
+        true,
+    );
+    assert.equal(
+        await page.locator(".media-file-input").getAttribute("accept"),
+        ".pdf,.pptx,.docx",
+    );
+    assert.equal(groupWrites, 0);
+    await create.click();
+    await page
+        .getByRole("button", { name: "Create slides from DOCX", exact: true })
+        .click();
+    assert.equal(
+        await page.getByLabel("Word document", { exact: true }).isVisible(),
+        true,
+    );
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    assert.equal(groupWrites, 0);
+    await create.click();
+    await page
+        .getByRole("button", { name: "Create slides from DOCX", exact: true })
+        .click();
+    await page
+        .getByLabel("Group name", { exact: true })
+        .fill("My new documents");
+    await page.getByLabel("Word document", { exact: true }).setInputFiles({
+        name: "wrong.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("wrong type"),
+    });
+    await page.getByRole("button", { name: "Convert and review" }).click();
+    assert.equal(groupWrites, 0);
+    await page.getByLabel("Word document", { exact: true }).setInputFiles({
+        name: "retry.docx",
+        mimeType:
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        buffer: Buffer.from("mock conversion"),
+    });
+    await page.getByLabel("Group name", { exact: true }).fill("   ");
+    await page.getByRole("button", { name: "Convert and review" }).click();
+    assert.equal(groupWrites, 0);
+    assert.equal(conversionWrites, 0);
+    await page
+        .getByLabel("Group name", { exact: true })
+        .fill("My new documents");
+    await page.getByRole("button", { name: "Convert and review" }).click();
+    await page
+        .getByRole("alert")
+        .filter({ hasText: "The group was saved." })
+        .waitFor();
+    assert.equal(groupWrites, 1);
+    assert.match(
+        await page.getByLabel("Word document", { exact: true }).inputValue(),
+        /retry.docx$/,
+    );
+    await page.getByRole("button", { name: "Convert and review" }).click();
+    await page
+        .getByRole("button", { name: "Check slide fit and split overflow" })
+        .waitFor();
+    assert.equal(groupWrites, 1);
+    assert.equal(conversionWrites, 2);
+    assert.ok(posted.every((body) => body.includes("new-documents")));
 });

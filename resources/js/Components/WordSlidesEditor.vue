@@ -13,6 +13,7 @@ import NativePresentation from "./NativePresentation.vue";
 const props = defineProps({
     asset: Object,
     groupId: { type: String, required: true },
+    resolveGroup: Function,
 });
 const emit = defineEmits(["saved", "created", "close", "preview", "cancelled"]);
 const current = ref(props.asset),
@@ -98,15 +99,26 @@ watch(
 async function convert() {
     error.value = "";
     if (!file.value) return;
+    if (!/\.docx$/i.test(file.value.name)) {
+        error.value = "Choose a DOCX document.";
+        return;
+    }
     if (file.value.size > 10 * 1024 * 1024) {
         error.value = "Choose a DOCX no larger than 10 MB.";
         return;
     }
     working.value = true;
+    const hadGroup = !!props.groupId;
+    let resolvedGroup = null;
     try {
+        const groupId = props.resolveGroup
+            ? await props.resolveGroup()
+            : props.groupId;
+        if (!groupId) throw Error("Enter a group name before converting.");
+        resolvedGroup = groupId;
         const form = new FormData();
         form.append("document", file.value);
-        form.append("group_id", props.groupId);
+        form.append("group_id", groupId);
         for (const key of ["template", "appearance", "primary", "accent"])
             form.append(key, settings.value[key]);
         const asset = await api("/studio/word-slides", "POST", form);
@@ -114,7 +126,10 @@ async function convert() {
         emit("created", asset);
         await poll();
     } catch (e) {
-        error.value = e.message;
+        error.value =
+            !hadGroup && resolvedGroup
+                ? `The group was saved. Retry will use the same group. ${e.message}`
+                : e.message;
     } finally {
         working.value = false;
     }
@@ -229,7 +244,7 @@ async function save() {
 <template>
     <section class="word-editor" aria-label="Word presentation editor">
         <div class="field-row">
-            <h3>Create slides from Word</h3>
+            <h3>Create slides from DOCX</h3>
             <button
                 class="text-button"
                 :disabled="working || checking"
@@ -241,6 +256,9 @@ async function save() {
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <form v-if="!current" @submit.prevent="convert">
+            <p v-if="!groupId" class="field-help">
+                Enter a group name above. It will be saved when you convert.
+            </p>
             <label
                 >Word document<input
                     type="file"
@@ -504,7 +522,7 @@ textarea {
     width: 100%;
     min-height: 84px;
     box-sizing: border-box;
-    background: var(--ui-panel);
+    background: var(--ui-control, var(--cuepath-white));
     color: var(--ui-ink);
     border: 1px solid var(--ui-border);
     border-radius: 6px;
