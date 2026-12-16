@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\AuthPresentation;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,8 @@ class PublicContentSeeder extends Seeder
             }
             $this->insert('page', $slug, $data);
         }
+        $this->insert('page', AuthPresentation::SLUG, ['title' => 'Authentication screens',
+            'indexable' => false, 'follow_links' => false, 'auth_images' => []]);
         $faqs = [
             ['Does editing a slide change what the audience sees?', 'Preparation and live output are separate. Check your next cue in Preview and explicitly send it to Live when you are ready.'],
             ['Can I control CuePath from my phone?', 'Yes. Sign in to the browser companion to open content, upload a file, navigate pages and send announcements. You can also pair with a workspace operator.'],

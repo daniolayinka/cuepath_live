@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\AuthPresentation;
 use App\LandingContent;
 use App\StaffAccess;
 use Illuminate\Foundation\Http\FormRequest;
@@ -30,6 +31,11 @@ class SaveContentRequest extends FormRequest
         if ($kind === 'faq') {
             return [...$rules, 'answer' => ['required', 'string', 'max:10000'], 'placements' => ['required', 'array', 'min:1', 'max:4'],
                 'placements.*' => ['required', 'distinct', Rule::in(['home', 'features', 'pricing', 'blog'])], 'sort_order' => ['required', 'integer', 'between:0,100000']];
+        }
+
+        if ($kind === 'page' && $entry?->slug === AuthPresentation::SLUG) {
+            return [...$rules, ...app(AuthPresentation::class)->rules(), 'slug' => ['required', Rule::in([AuthPresentation::SLUG])],
+                'indexable' => ['required', 'boolean', 'declined'], 'follow_links' => ['required', 'boolean', 'declined']];
         }
 
         return [...$rules,
