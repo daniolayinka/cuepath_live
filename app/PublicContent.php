@@ -47,6 +47,7 @@ class PublicContent
     /** @param array<string, mixed> $data */
     public function validateDestination(array $data, ?stdClass $entry = null): void
     {
+        app(AuthPresentation::class)->validateImages($data);
         if (! empty($data['canonical_url'])) {
             $url = parse_url($data['canonical_url']);
             $base = parse_url(config('customer.public_url'));
