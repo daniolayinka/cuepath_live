@@ -11,7 +11,7 @@ Prepared 8 December 2026; branch handover updated 11 December 2026. This is a de
 - Laravel 13 / Inertia 3 / Vue 3 / Vite. Runtime and package versions must be checked from the lockfiles and environment before adding dependencies.
 - Public production host: `https://cuepathlive.com`; customer application: `https://app.cuepathlive.com`. Local equivalents: `https://cuepath.test` and `https://app.cuepath.test`.
 - Domain separation is controlled by `config/customer.php` and `SeparatePublicSite`. Keep public content on the public host and customer operations on the app host.
-- For all page styling, use the shared [brand tokens](../resources/css/brand-tokens.css) and [brand guidelines](BRAND-GUIDELINES.md); do not invent substitute palettes.
+- For all page styling, use the shared [brand tokens](../../../resources/css/brand-tokens.css) and [brand guidelines](../../BRAND-GUIDELINES.md); do not invent substitute palettes.
 - Preserve the approved CP/play logo, CuePath Display headings, navy/lime/periwinkle palette, Light/Dark/Aurora themes, existing studio column widths, and separate Preview/Live workflow.
 - Never run `migrate:fresh`. Use reviewed, additive migrations with a backup and a rollback plan.
 

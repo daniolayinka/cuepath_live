@@ -86,4 +86,4 @@ Playwright uses an installed Chrome by default. It may be configured for Playwri
 
 ## Feature planning
 
-[CuePath Connect](connect/README.md) documents the planned browser-based feature for Communities, Meetings and the Community Feed. These product names are adopted. The pack covers the single stable Community Feed into the studio, implementation proposals, unresolved engineering gaps, monitoring and acceptance gates; it is not a claim that Connect is implemented or deployed.
+[CuePath Connect](https://github.com/daniolayinka/cuepath_live/tree/connect-v1/docs/features/connect) documents the planned browser-based feature for Communities, Meetings and the Community Feed. These product names are adopted. The pack covers the single stable Community Feed into the studio, implementation proposals, unresolved engineering gaps, monitoring and acceptance gates; it is not a claim that Connect is implemented or deployed.
