@@ -1,0 +1,300 @@
+{
+  "status": "paused-preservation-only; incomplete shared integration; not a runnable or deployable Connect branch",
+  "date": "2026-12-16",
+  "base_commit": "c4b07a57db93efe1599ab3e040d1854af63f394b",
+  "source_checkout": "/Users/dataphytefoundation/Herd/cuepath",
+  "source_branch": "connect-v1",
+  "preserved_sources": [
+    {
+      "source": "app/ConnectAccess.php",
+      "archive": "docs/features/connect/preserved-source/app/ConnectAccess.php",
+      "sha256": "8442ccb667d965503b0dce3fb1c180b13e1d870ed11c9014e637f8df5085234b"
+    },
+    {
+      "source": "app/ConnectMedia.php",
+      "archive": "docs/features/connect/preserved-source/app/ConnectMedia.php",
+      "sha256": "4365aba6b553e26dda657ffad4bbd80b12a65f0616f6d25858c8d1774f7c9a82"
+    },
+    {
+      "source": "app/ConnectProduction.php",
+      "archive": "docs/features/connect/preserved-source/app/ConnectProduction.php",
+      "sha256": "2251de6e5eee96d6b81a93326be6b88fd083a3b098d6a13e1bf1097017deb3e8"
+    },
+    {
+      "source": "app/Console/Commands/ReconcileConnectMeetings.php",
+      "archive": "docs/features/connect/preserved-source/app/Console/Commands/ReconcileConnectMeetings.php",
+      "sha256": "e4a06c6bf8422a7c49c9f19b870485bcf74ecc39f11c2dea8e8a4aaa1100fecc"
+    },
+    {
+      "source": "app/Http/Controllers/ConnectAuthController.php",
+      "archive": "docs/features/connect/preserved-source/app/Http/Controllers/ConnectAuthController.php",
+      "sha256": "cda396bd782215cfc4088b15b17d0d157e238be4ddee938c92449fc906c208bb"
+    },
+    {
+      "source": "app/Http/Controllers/ConnectController.php",
+      "archive": "docs/features/connect/preserved-source/app/Http/Controllers/ConnectController.php",
+      "sha256": "37f7a47f1597a7426c7b9b3064d61a98e7cc74acfbab49a598414bad421b53c0"
+    },
+    {
+      "source": "app/Http/Controllers/ConnectProductionController.php",
+      "archive": "docs/features/connect/preserved-source/app/Http/Controllers/ConnectProductionController.php",
+      "sha256": "ace8de20aa8c6b175bc6c9c4dff6fc8e7bbeac7b7130ea28ad44e1fdc3a7188c"
+    },
+    {
+      "source": "app/Http/Middleware/EnsureConnectAccess.php",
+      "archive": "docs/features/connect/preserved-source/app/Http/Middleware/EnsureConnectAccess.php",
+      "sha256": "d2c4d82ac220fcfda600004780ab82acde22176a9bee342b0b8a6e5c426af45d"
+    },
+    {
+      "source": "config/connect.php",
+      "archive": "docs/features/connect/preserved-source/config/connect.php",
+      "sha256": "17dbef32daecce693074b9f4a12ad55a8be160f155d2652b4093a72cb8aacbd6"
+    },
+    {
+      "source": "connect-media.mjs",
+      "archive": "docs/features/connect/preserved-source/connect-media.mjs",
+      "sha256": "dc65f4ecb708032b246458eec87f091aa7ab94c18c129d3dd3d7ade33289bd80"
+    },
+    {
+      "source": "database/migrations/2026_12_13_022521_create_connect_communities_and_meetings.php",
+      "archive": "docs/features/connect/preserved-source/database/migrations/2026_12_13_022521_create_connect_communities_and_meetings.php",
+      "sha256": "fd11a71216c4b85e100430e242e13c9189c0e270116f1be9b6d040cad79cb0f0"
+    },
+    {
+      "source": "resources/css/connect.css",
+      "archive": "docs/features/connect/preserved-source/resources/css/connect.css",
+      "sha256": "10c6e70b803d2250535f0062dfac81300931377686f4eedfb39af898fefad61a"
+    },
+    {
+      "source": "resources/views/connect-output.blade.php",
+      "archive": "docs/features/connect/preserved-source/resources/views/connect-output.blade.php",
+      "sha256": "919006630baf7cf971905ede00da44100f1815dbcf211344f4a408a5ebb0e9a8"
+    },
+    {
+      "source": "tests/Feature/ConnectAuthTest.php",
+      "archive": "docs/features/connect/preserved-source/tests/Feature/ConnectAuthTest.php",
+      "sha256": "e3f2dcf805c8a369f73c890624d984a75025df1559658a639a35a9bf74a8ba09"
+    },
+    {
+      "source": "tests/Feature/ConnectWorkflowTest.php",
+      "archive": "docs/features/connect/preserved-source/tests/Feature/ConnectWorkflowTest.php",
+      "sha256": "2e7f9468fad327a6f42048040e8db64298ea485fe3b911b31315c0ab246c9693"
+    },
+    {
+      "source": "app/Models/ConnectCommunity.php",
+      "archive": "docs/features/connect/preserved-source/app/Models/ConnectCommunity.php",
+      "sha256": "d24685cf97e5f5ec16dbd773804c86e4a7fd5472ce8dce181710b97160b1f8e0"
+    },
+    {
+      "source": "app/Models/ConnectMeeting.php",
+      "archive": "docs/features/connect/preserved-source/app/Models/ConnectMeeting.php",
+      "sha256": "18aa6ea433e5134c3efc534a5444c22f1a52de173204f4a6f7fa08589ba710ec"
+    },
+    {
+      "source": "app/Models/ConnectMembership.php",
+      "archive": "docs/features/connect/preserved-source/app/Models/ConnectMembership.php",
+      "sha256": "600926c7df790856c32c99c0e2537251128f310dabff25271fa300c02a96d5e9"
+    },
+    {
+      "source": "app/Models/ConnectParticipation.php",
+      "archive": "docs/features/connect/preserved-source/app/Models/ConnectParticipation.php",
+      "sha256": "9c8cb58f7ede603a6dab4680c8de16e0d4d73e1a72294a635e277bea82899e2b"
+    },
+    {
+      "source": "app/Models/ConnectProductionCommand.php",
+      "archive": "docs/features/connect/preserved-source/app/Models/ConnectProductionCommand.php",
+      "sha256": "9ed92679e5692f01839f942e6e344f51486e528b76a6f3835fafbf8cd15c30bd"
+    },
+    {
+      "source": "app/Notifications/ConnectPasswordReset.php",
+      "archive": "docs/features/connect/preserved-source/app/Notifications/ConnectPasswordReset.php",
+      "sha256": "1d66ff31173d220078fd40e85248fb7e9d00b467759cb288d4fe2988b5851c4d"
+    },
+    {
+      "source": "app/Notifications/ConnectVerification.php",
+      "archive": "docs/features/connect/preserved-source/app/Notifications/ConnectVerification.php",
+      "sha256": "c3399a708ee83c253bbf319579a669dd84191398554872ec89124ca004b76561"
+    },
+    {
+      "source": "resources/js/Components/ConnectPlayer.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Components/ConnectPlayer.vue",
+      "sha256": "5adce486ce3b76e6b0243b58c12edef66ee850a95c9b629fce88e4e92fbeb377"
+    },
+    {
+      "source": "resources/js/Components/ConnectShell.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Components/ConnectShell.vue",
+      "sha256": "57b0cca9911dad8fa45e6d5b9c575abfd80cb95f444b289836776e1e20a27956"
+    },
+    {
+      "source": "resources/js/Components/ConnectStudioPanel.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Components/ConnectStudioPanel.vue",
+      "sha256": "7e430eecc8889bfec0891efae9de2296bd87a4745c90d2d3e78bda315e647e83"
+    },
+    {
+      "source": "resources/js/Pages/ConnectAuth.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Pages/ConnectAuth.vue",
+      "sha256": "890441e8b5a1b19acc6b85344c3be771db55b225c75762e5a3b4589da87c50d3"
+    },
+    {
+      "source": "resources/js/Pages/ConnectCommunity.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Pages/ConnectCommunity.vue",
+      "sha256": "71d69c3b10180d5e2b5eda8b7eb25a2ab3964466d995c6c9b7f3730a33598554"
+    },
+    {
+      "source": "resources/js/Pages/ConnectCompositor.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Pages/ConnectCompositor.vue",
+      "sha256": "00f14ead81d92208de76da79cd4eb0fd8c1aa214a03ecc184cce8db5fd59f16c"
+    },
+    {
+      "source": "resources/js/Pages/ConnectHome.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Pages/ConnectHome.vue",
+      "sha256": "fdc4ae1a5f4d30b9b5c6c9cc35851346a2b70a2b683ea531718b564679e46cf5"
+    },
+    {
+      "source": "resources/js/Pages/ConnectManage.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Pages/ConnectManage.vue",
+      "sha256": "5af8d8333915491f9a25581ddea4d28391831720d25fd2c94c69da98393b2d95"
+    },
+    {
+      "source": "resources/js/Pages/ConnectMeeting.vue",
+      "archive": "docs/features/connect/preserved-source/resources/js/Pages/ConnectMeeting.vue",
+      "sha256": "e389abd6b3e62764e58c4806487ca32ce23c1c9d4bd7ae0a93b16058224d75d8"
+    }
+  ],
+  "shared_files_not_copied": [
+    {
+      "source": "routes/web.php",
+      "sha256_at_inventory": "bbc8dd68aa1864c93e8ad67dc7ea4f880f429f999a2b2c9e98da7de53366ca64"
+    },
+    {
+      "source": "routes/console.php",
+      "sha256_at_inventory": "6b676d03ed865596d4fa2ecdc4b64832f982c021c44e51843afb990c60261a1a"
+    },
+    {
+      "source": "bootstrap/app.php",
+      "sha256_at_inventory": "23b679db28396f034a498b07e1c05720974658b08ee0246d7f77185f228652a8"
+    },
+    {
+      "source": "app/Models/StudioState.php",
+      "sha256_at_inventory": "af6cc3dae397112cf629d9f57d2b90699d1a170734372e593575eb1d51076951"
+    },
+    {
+      "source": "app/PlanCatalog.php",
+      "sha256_at_inventory": "a70ffdf909b1e8228c1b5a1696a846a468cb0a3e3d55e1109c38fb04d7fe4a7a"
+    },
+    {
+      "source": "app/WorkspaceAccess.php",
+      "sha256_at_inventory": "51e4eafdb9dee1a6ac4276a372999bf87c895e72d950fdd858f5898284a96eda"
+    },
+    {
+      "source": "app/PreviewComposition.php",
+      "sha256_at_inventory": "53f7a3749f18c8e4528cf0b9f8c33a68cc33fd45aa12e08109929f90016274c4"
+    },
+    {
+      "source": "app/Http/Middleware/CustomerSecurityHeaders.php",
+      "sha256_at_inventory": "be9a16344e5db494f792befd159134d16967fb375a833f255684ad716d003b01"
+    },
+    {
+      "source": "app/Http/Middleware/HandleInertiaRequests.php",
+      "sha256_at_inventory": "bccc605cd13c5359c1043a2d191c414b2e1be8a1c7a78b4172a79640ae0ec324"
+    },
+    {
+      "source": "resources/js/Pages/Studio.vue",
+      "sha256_at_inventory": "976fb6de83132532a2bffce4c341719889323de635413bd659f870acba75e27e"
+    },
+    {
+      "source": "resources/js/Pages/Output.vue",
+      "sha256_at_inventory": "e8c2795f4840354698df946a116db624a1dc44e01495f36924e540d8e206c0de"
+    },
+    {
+      "source": "resources/js/Pages/Projector.vue",
+      "sha256_at_inventory": "33724af593876d17358d5d8d1f994827057c354b7bf1d13160140fff3fe0f600"
+    },
+    {
+      "source": "resources/js/Components/GraphicStage.vue",
+      "sha256_at_inventory": "c66351b2f080d7c1f6248ded1b3487c674f6b933844ebf079b34d727d95e4d7c"
+    },
+    {
+      "source": "package.json",
+      "sha256_at_inventory": "42d157f749f7f5a7cfac429bcd23349fd2ea7c4620e0b23fa7bbc37601e4cfc8"
+    },
+    {
+      "source": "package-lock.json",
+      "sha256_at_inventory": "b02490b37cfd39fc4000da7184a8959886702fc54468bc3d2050d3146853660c"
+    },
+    {
+      "source": "phpunit.xml",
+      "sha256_at_inventory": "88ea7964ce77b4c7c93bdf9d397d08b2e38573bcfd54afdbb1512f6ffc0f4f09"
+    },
+    {
+      "source": ".env.example",
+      "sha256_at_inventory": "a023255fa3389660836debb27b3d488da309f0cf89266c12d056f870f5c4bd5b"
+    },
+    {
+      "source": "routes/live-inputs.php",
+      "sha256_at_inventory": "bb8488e2d7ffc86adf647f1c76be52d771746f70034b3969e249a65ca5aed720"
+    },
+    {
+      "source": "routes/studio-audio.php",
+      "sha256_at_inventory": "e53eca20ba337bc8cc810857b05714da9fc51d5081d0a006bec916497b85e8a9"
+    },
+    {
+      "source": "app/Http/Controllers/LivePictureController.php",
+      "sha256_at_inventory": "8ee645ba481cd2dd99cf9683890a40c694159d2223d4a4dc2fce97ed861ad3ca"
+    },
+    {
+      "source": "app/Http/Controllers/StudioAudioController.php",
+      "sha256_at_inventory": "108ba163231dcf760996ebecf2c74a9010bad0448c71c048c2cdf497323955e3"
+    }
+  ],
+  "specifications": [
+    {
+      "source": "docs/features/connect/00-agreements-and-decisions.md",
+      "archive": "docs/features/connect/historical-specifications/00-agreements-and-decisions.md",
+      "original_sha256": "94b356aa330863b45fec9204810894c0a0e99d0b6e6456cd0727da376612f012",
+      "archived_sha256": "0aaf3066fcb50a67f194341fb9f1dc29bd90fad38e3fc8dfe7d8be76b153c3c5"
+    },
+    {
+      "source": "docs/features/connect/01-product-and-experience.md",
+      "archive": "docs/features/connect/historical-specifications/01-product-and-experience.md",
+      "original_sha256": "e6bed2f48dcfde5ac8d6173a03defb5b7bdc76b89fe9e76a6570c899bddb6662",
+      "archived_sha256": "98c41b517ef1c4024b5d4314473269161a6a7e096706ac99ee8d0b38cb338547"
+    },
+    {
+      "source": "docs/features/connect/02-technical-architecture.md",
+      "archive": "docs/features/connect/historical-specifications/02-technical-architecture.md",
+      "original_sha256": "fb6936841f0b344f6c137e732385bad7fa2c4584fd691c9314faef1801307049",
+      "archived_sha256": "2ff9cf8073c40c18e04f238472106bd01c4c551a7758b3e0ff4cad91f94de7db"
+    },
+    {
+      "source": "docs/features/connect/03-implementation-plan.md",
+      "archive": "docs/features/connect/historical-specifications/03-implementation-plan.md",
+      "original_sha256": "148e1214bc8a29aaa8bb278713eddb1e36a9917e8b777f9f2eb1bd3f2a734bb6",
+      "archived_sha256": "18d53e000ea3ccf2cefb3c624402b7ce354ed42cfa70426b65995e2565f11b69"
+    },
+    {
+      "source": "docs/features/connect/04-gaps-and-monitoring.md",
+      "archive": "docs/features/connect/historical-specifications/04-gaps-and-monitoring.md",
+      "original_sha256": "ac22838d3f2d4032a9148c5cfe48addd3e7889f54b8193a6f9797a87067d4a7f",
+      "archived_sha256": "c169b081508396bce7d66e12e3d0d5b669c5c88a8b8e171274acbb951a0364b8"
+    },
+    {
+      "source": "docs/features/connect/05-acceptance-and-decisions.md",
+      "archive": "docs/features/connect/historical-specifications/05-acceptance-and-decisions.md",
+      "original_sha256": "4a6811107afec050e8d2d26f86e349c13585836944fbdf80ce7cf6fe38271883",
+      "archived_sha256": "ae0909ab585681c8229050332c8b99d7a218ea428fc5939a7bd325c3167e94e2"
+    },
+    {
+      "source": "docs/features/connect/06-sources-and-baseline.md",
+      "archive": "docs/features/connect/historical-specifications/06-sources-and-baseline.md",
+      "original_sha256": "cc0d3b0277263470b8710dc7a0c50c05016160c18a137de15ac0c58c22bc3abe",
+      "archived_sha256": "463aaa0fb9c6dc9e954914475d8b620939bedcf07a6e9bddc22db302cfc5a345"
+    },
+    {
+      "source": "docs/features/connect/README.md",
+      "archive": "docs/features/connect/historical-specifications/README.md",
+      "original_sha256": "c03679273bac2a6655365079baad26b00eb38fd03524be30d80ba74a9b091a31",
+      "archived_sha256": "9c08af0342d6399d87972e45ab9315d9fc20c8aadc595ce442ad87913637825c"
+    }
+  ]
+}
