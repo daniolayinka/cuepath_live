@@ -16,7 +16,7 @@ Excluded: `.env`, credentials, database contents/backups, generated builds, depe
 
 The source checkout remains `/Users/dataphytefoundation/Herd/cuepath`, on occupied branch `connect-v1`. That branch name currently covers a mixed dirty checkout; it does not represent completed isolation. It has not been switched, reset, stashed, cleaned or committed by this preservation operation. The separate worktree is `/Users/dataphytefoundation/.codex/worktrees/connect-archive/cuepath`, branch `codex/connect-v1-preserved-20261216`.
 
-The manifest inventories 21 shared files by path and hash without copying them. Connect integration in these files remains ONLY in the shared dirty checkout and needs an owner-coordinated extraction before a runnable Connect branch can be reconstructed:
+The original manifest inventories 21 shared files by path and hash without copying them. The additional `mixed-hooks/connect-integration.patch` preserves reviewed Connect-specific changes for 19 shared paths; `mixed-hooks/manifest.json` records both sides by hash. It is an archive-only forward patch and has not been applied. A reverse-apply check against the original checkout passed. Generic PreviewComposition changes and the dependency lockfile remain Studio-owned/external. A runnable Connect branch still requires owner-coordinated reconstruction:
 
 | Shared surface | Connect-specific handoff | Studio-owned portion to retain |
 | --- | --- | --- |
@@ -40,3 +40,11 @@ Do not check out `connect-v1` in a second worktree or use force options to bypas
 Historical local evidence from this chat: 23 Connect/Auth tests (161 assertions), a production build, Community-page browser checks and generated-media LiveKit Programme/contributor/self-free-return/off-air checks passed. They were not rerun as acceptance of this archive. Existing specification statements that still say LiveKit credentials or media proof are missing are historical and stale. No deployed/shipped Connect behaviour or global capacity is established.
 
 This operation verifies source hashes, archive contents, syntax and scoped Git staging only. A functional application build/test is not claimed: shared runtime integration was intentionally not copied. No runtime service was stopped, no database command was run, and no deployment, merge or push was performed.
+
+## Consolidation onto the existing Connect branch
+
+The user rejected the extra preservation branch as unnecessary and required prior permission before any future branch creation. The extra branch was an implementation choice to work around an occupied checkout, not a requirement imposed on the user. No further branch or tag is created for consolidation.
+
+The useful preservation history is to be fast-forwarded onto existing `connect-v1` using only the archive paths. The mixed-hook patch adds no Main audio, Live Inputs, generic transport or shared dependency implementation as Connect-owned work. The original checkpoint commit `26524c3` remains in that history. The existing archive worktree is detached at the consolidated commit; the redundant preservation branch can then be deleted non-forcibly once its tip is an ancestor of `connect-v1`. The earlier archive tag remains unchanged.
+
+`connect-v1` is paused preservation work and must never be merged/cherry-picked into `version-1.1`. The latter is the existing integration branch for accepted Studio/admin/product features. Shared-root source files remain unchanged by this archive operation; their ongoing separation belongs to the integration owner. No runtime removal, shutdown, deployment, data change or database reset is part of this consolidation.

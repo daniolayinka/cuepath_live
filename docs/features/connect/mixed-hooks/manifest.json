@@ -1,0 +1,113 @@
+{
+  "status": "archive-only forward patch; not applied; shared Studio dependencies external",
+  "direction": "forward restores Connect hooks; reverse removes only listed Connect hooks from the inventoried shared source",
+  "files": [
+    {
+      "path": "routes/web.php",
+      "with_connect_sha256": "bbc8dd68aa1864c93e8ad67dc7ea4f880f429f999a2b2c9e98da7de53366ca64",
+      "without_connect_sha256": "9b556abf0ffb3a31035f19c479c2810a3c6fb38add2a3d414a9642f6db451a7f"
+    },
+    {
+      "path": "routes/console.php",
+      "with_connect_sha256": "6b676d03ed865596d4fa2ecdc4b64832f982c021c44e51843afb990c60261a1a",
+      "without_connect_sha256": "754984168a53933047266bdf5baf151871301255e6e323285b32806f98936cb5"
+    },
+    {
+      "path": "bootstrap/app.php",
+      "with_connect_sha256": "23b679db28396f034a498b07e1c05720974658b08ee0246d7f77185f228652a8",
+      "without_connect_sha256": "86afa29785d445ca71418efaf0fceb1282aa715d0ef68eb78da0b97cdc3d0678"
+    },
+    {
+      "path": "app/PlanCatalog.php",
+      "with_connect_sha256": "a70ffdf909b1e8228c1b5a1696a846a468cb0a3e3d55e1109c38fb04d7fe4a7a",
+      "without_connect_sha256": "df0078d8ad500a04590cd6a8dea7e6bb50aaaaed319a370b4e931998aa93a4fa"
+    },
+    {
+      "path": "app/WorkspaceAccess.php",
+      "with_connect_sha256": "51e4eafdb9dee1a6ac4276a372999bf87c895e72d950fdd858f5898284a96eda",
+      "without_connect_sha256": "afb0502639b87da9b2548847f34fe282ca1f7c1d28dc57a99f40a18c7441605e"
+    },
+    {
+      "path": "app/Models/StudioState.php",
+      "with_connect_sha256": "af6cc3dae397112cf629d9f57d2b90699d1a170734372e593575eb1d51076951",
+      "without_connect_sha256": "dc701ae4d759e7f8662728340cd17924683e08c79289b9daa287b1bedb2a9a6f"
+    },
+    {
+      "path": "app/Http/Middleware/CustomerSecurityHeaders.php",
+      "with_connect_sha256": "be9a16344e5db494f792befd159134d16967fb375a833f255684ad716d003b01",
+      "without_connect_sha256": "e820b5767051724b2f3bdf7770a3344110222dabe8a61355329835628a33a421"
+    },
+    {
+      "path": "app/Http/Middleware/HandleInertiaRequests.php",
+      "with_connect_sha256": "bccc605cd13c5359c1043a2d191c414b2e1be8a1c7a78b4172a79640ae0ec324",
+      "without_connect_sha256": "8ffd94f9f8c001606818c0caa5d3daac469241b3921fa07f3e1cbda499a3940a"
+    },
+    {
+      "path": "app/Http/Controllers/LivePictureController.php",
+      "with_connect_sha256": "8ee645ba481cd2dd99cf9683890a40c694159d2223d4a4dc2fce97ed861ad3ca",
+      "without_connect_sha256": "8adbca3024123dff2cb732f8bba33c8a037e9a0a88253107691e1a742a160f02"
+    },
+    {
+      "path": "app/Http/Controllers/StudioAudioController.php",
+      "with_connect_sha256": "108ba163231dcf760996ebecf2c74a9010bad0448c71c048c2cdf497323955e3",
+      "without_connect_sha256": "050fd7f041bb29036d2cf5c124be5676278fafa9429cd0ff2bb59cff38bf7048"
+    },
+    {
+      "path": "routes/live-inputs.php",
+      "with_connect_sha256": "bb8488e2d7ffc86adf647f1c76be52d771746f70034b3969e249a65ca5aed720",
+      "without_connect_sha256": "7f8c51f8e7ea08d223ead924e5cca8eeb6cda1887b0033ea63a2eb02b26aed2c"
+    },
+    {
+      "path": "routes/studio-audio.php",
+      "with_connect_sha256": "e53eca20ba337bc8cc810857b05714da9fc51d5081d0a006bec916497b85e8a9",
+      "without_connect_sha256": "b20f637257ba15a4c23719103804d566a4bdb75cfe3c64bd2c2fbb3d80422e4b"
+    },
+    {
+      "path": "resources/js/Pages/Output.vue",
+      "with_connect_sha256": "e8c2795f4840354698df946a116db624a1dc44e01495f36924e540d8e206c0de",
+      "without_connect_sha256": "09e361945aae95f700df64996d9e42c48685ab8fcedda3ae77739fb17f54f79e"
+    },
+    {
+      "path": "resources/js/Pages/Projector.vue",
+      "with_connect_sha256": "33724af593876d17358d5d8d1f994827057c354b7bf1d13160140fff3fe0f600",
+      "without_connect_sha256": "fa20a5b3217143005e5dd9464a2d30a3dc09f6fb172492a9ce01363a19b37e53"
+    },
+    {
+      "path": "resources/js/Components/GraphicStage.vue",
+      "with_connect_sha256": "c66351b2f080d7c1f6248ded1b3487c674f6b933844ebf079b34d727d95e4d7c",
+      "without_connect_sha256": "214a14218c197806b13d73e01a47a77b9c340b9e6f03d7f30c3d7665acb67f37"
+    },
+    {
+      "path": "resources/js/Pages/Studio.vue",
+      "with_connect_sha256": "976fb6de83132532a2bffce4c341719889323de635413bd659f870acba75e27e",
+      "without_connect_sha256": "510d0b6a8197b1ed1da875f042a245e892f108b0ab2e3fd0d644c634bf8149f2"
+    },
+    {
+      "path": "package.json",
+      "with_connect_sha256": "42d157f749f7f5a7cfac429bcd23349fd2ea7c4620e0b23fa7bbc37601e4cfc8",
+      "without_connect_sha256": "b23acf27e56ea540fbd4ab62b5350827e972a9818ef5bf03804fb896212849c5"
+    },
+    {
+      "path": "phpunit.xml",
+      "with_connect_sha256": "88ea7964ce77b4c7c93bdf9d397d08b2e38573bcfd54afdbb1512f6ffc0f4f09",
+      "without_connect_sha256": "87bade5ee59f960ea9f7b1e528340a9da0c1245cee7286016b4b50e24f8f2811"
+    },
+    {
+      "path": ".env.example",
+      "with_connect_sha256": "a023255fa3389660836debb27b3d488da309f0cf89266c12d056f870f5c4bd5b",
+      "without_connect_sha256": "6ea1ba0a1c0592ba698eea93e58e5269a9872eedf4737b75f13777f09ed5f85f"
+    }
+  ],
+  "excluded_as_studio_owned": [
+    "app/PreviewComposition.php",
+    "package-lock.json",
+    "StudioPictureTransport",
+    "StudioAudioTransport",
+    "Live Inputs",
+    "Main audio",
+    "clip controls",
+    "local listening",
+    "transcription",
+    "all shared SDKs/provider settings"
+  ]
+}

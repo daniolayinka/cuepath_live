@@ -1,0 +1,559 @@
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -11,6 +11,9 @@
+ use App\Http\Controllers\BillingController;
+ use App\Http\Controllers\CampaignTrackingController;
+ use App\Http\Controllers\CompanionController;
++use App\Http\Controllers\ConnectAuthController;
++use App\Http\Controllers\ConnectController;
++use App\Http\Controllers\ConnectProductionController;
+ use App\Http\Controllers\CustomerAuthController;
+ use App\Http\Controllers\CustomerPreferencesController;
+ use App\Http\Controllers\DocumentController;
+@@ -29,6 +32,7 @@
+ use App\Http\Controllers\TickerController;
+ use App\Http\Controllers\TranscriptController;
+ use App\Http\Middleware\EnsureAdminSession;
++use App\Http\Middleware\EnsureConnectAccess;
+ use App\Http\Middleware\EnsureCustomerOnboarding;
+ use App\Http\Middleware\EnsurePlanAccess;
+ use App\Http\Middleware\EnsureStaffAccess;
+@@ -239,6 +243,59 @@
+
+ Route::post('/webhooks/elastic-email', ElasticEmailWebhookController::class)->middleware('throttle:600,1')->name('webhooks.elastic-email');
+
++// Connect uses shared account identity with its own member onboarding and workspace-scoped management.
++Route::prefix('connect')->name('connect.')->group(function (): void {
++    Route::get('/login', [ConnectAuthController::class, 'show'])->name('login');
++    Route::get('/register', [ConnectAuthController::class, 'show'])->name('register');
++    Route::middleware(['guest', 'throttle:6,1'])->group(function (): void {
++        Route::post('/login', [ConnectAuthController::class, 'login']);
++        Route::post('/register', [ConnectAuthController::class, 'register']);
++        Route::post('/forgot-password', [ConnectAuthController::class, 'forgot']);
++        Route::post('/reset-password', [ConnectAuthController::class, 'reset']);
++    });
++    Route::get('/forgot-password', [ConnectAuthController::class, 'forgotForm'])->name('password.request');
++    Route::get('/reset-password/{token}', [ConnectAuthController::class, 'resetForm'])->name('password.reset');
++    Route::middleware('auth')->group(function (): void {
++        Route::get('/verify-email', [ConnectAuthController::class, 'verification'])->name('verification.notice');
++        Route::get('/verify-email/{id}/{hash}', [ConnectAuthController::class, 'verify'])->middleware(['signed:relative', 'throttle:verification-links'])->name('verification.verify');
++        Route::post('/email/verification-notification', [ConnectAuthController::class, 'resend'])->middleware('throttle:verification-emails');
++        Route::post('/logout', [ConnectAuthController::class, 'logout'])->name('logout');
++    });
++    Route::post('/media/events', [ConnectProductionController::class, 'event'])->middleware('throttle:600,1');
++    Route::middleware([EnsureConnectAccess::class])->group(function (): void {
++        Route::get('/', [ConnectController::class, 'index'])->name('home');
++        Route::get('/communities/{community:slug}', [ConnectController::class, 'community'])->name('community');
++        Route::post('/communities/{community:slug}/join', [ConnectController::class, 'joinCommunity'])->middleware('throttle:20,1');
++        Route::get('/meetings/{meeting}', [ConnectController::class, 'meeting'])->name('meeting');
++        Route::get('/meetings/{meeting}/state', [ConnectController::class, 'state']);
++        Route::middleware('throttle:120,1')->group(function (): void {
++            Route::post('/meetings/{meeting}/join', [ConnectController::class, 'joinMeeting']);
++            Route::post('/meetings/{meeting}/heartbeat', [ConnectController::class, 'heartbeat']);
++            Route::post('/meetings/{meeting}/hand', [ConnectController::class, 'hand']);
++            Route::post('/meetings/{meeting}/ready', [ConnectController::class, 'ready']);
++            Route::post('/meetings/{meeting}/withdraw', [ConnectController::class, 'withdraw']);
++            Route::post('/meetings/{meeting}/leave', [ConnectController::class, 'leave']);
++            Route::post('/meetings/{meeting}/credentials', [ConnectProductionController::class, 'credentials']);
++        });
++    });
++});
++Route::prefix('studio/connect')->middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::class])->group(function (): void {
++    Route::get('/source', [ConnectController::class, 'source']);
++    Route::get('/', [ConnectController::class, 'manage'])->name('connect.manage');
++    Route::post('/communities', [ConnectController::class, 'createCommunity']);
++    Route::get('/communities/{community}/state', [ConnectController::class, 'managementState']);
++    Route::patch('/communities/{community}/members/{membership}', [ConnectController::class, 'membership']);
++    Route::post('/communities/{community}/meetings', [ConnectController::class, 'createMeeting']);
++    Route::post('/meetings/{meeting}/start', [ConnectController::class, 'start']);
++    Route::post('/meetings/{meeting}/end', [ConnectController::class, 'end']);
++    Route::post('/meetings/{meeting}/requests/{participant}', [ConnectController::class, 'approve']);
++    Route::post('/meetings/{meeting}/production', [ConnectProductionController::class, 'production']);
++});
++
++Route::post('/output/{token}/connect', [ConnectProductionController::class, 'feed'])->where('token', '[a-zA-Z0-9]{64}')->name('connect.feed');
++Route::get('/connect/render/{meeting}/{kind}', [ConnectProductionController::class, 'render'])->middleware('signed')->name('connect.render');
++Route::get('/connect/render-state/{meeting}', [ConnectProductionController::class, 'renderState'])->middleware('signed')->name('connect.render.state');
++
+ require __DIR__.'/live-inputs.php';
+
+ require __DIR__.'/studio-audio.php';
+--- a/routes/console.php
++++ b/routes/console.php
+@@ -15,6 +15,7 @@
+     $this->comment(Inspiring::quote());
+ })->purpose('Display an inspiring quote');
+
++Schedule::command('connect:reconcile')->everyMinute()->withoutOverlapping();
+
+ Schedule::command('studio-audio:reconcile')->everyMinute()->withoutOverlapping();
+
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -19,7 +19,7 @@
+         health: '/up',
+     )
+     ->withMiddleware(function (Middleware $middleware): void {
+-        $middleware->validateCsrfTokens(except: ['webhooks/squad', 'webhooks/campaign-events', 'webhooks/elastic-email', 'mail/unsubscribe/*']);
++        $middleware->validateCsrfTokens(except: ['connect/media/events', 'webhooks/squad', 'webhooks/campaign-events', 'webhooks/elastic-email', 'mail/unsubscribe/*']);
+         $middleware->append(SeparatePublicSite::class);
+         $middleware->append(CustomerSecurityHeaders::class);
+         $middleware->web(append: [EnsureActiveAccount::class, HandleInertiaRequests::class, OutputHeaders::class, RecordCustomerJourney::class]);
+--- a/app/PlanCatalog.php
++++ b/app/PlanCatalog.php
+@@ -6,7 +6,7 @@
+
+ class PlanCatalog
+ {
+-    public const FEATURES = ['song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'bible', 'team', 'companion', 'branding'];
++    public const FEATURES = ['song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'bible', 'team', 'companion', 'branding', 'connect'];
+
+     /** @return array<string, mixed> */
+     public function find(string $slug = 'paid'): array
+@@ -22,7 +22,7 @@
+
+         return ['slug' => 'paid', 'name' => 'CuePath Paid', 'monthly_amount' => (int) config('billing.prices.monthly'),
+             'annual_amount' => (int) config('billing.prices.annual'), 'storage_bytes' => (int) config('billing.storage_bytes'),
+-            'additional_members' => (int) config('billing.additional_members'), 'features' => self::FEATURES,
++            'additional_members' => (int) config('billing.additional_members'), 'features' => array_values(array_diff(self::FEATURES, ['connect'])),
+             'active' => true, 'public' => true, 'version' => 0];
+     }
+
+--- a/app/WorkspaceAccess.php
++++ b/app/WorkspaceAccess.php
+@@ -36,6 +36,9 @@
+
+     public function allows(User $user, string $feature): bool
+     {
++        if ($feature === 'connect') {
++            return $user->is_active && $this->owner($user)?->is_active && $this->paid($user) && (in_array($this->plan($user)['slug'], config('connect.premium_plan_slugs'), true) || in_array('connect', $this->plan($user)['features'], true));
++        }
+         if ($feature === 'bible' && ! config('billing.bible_enabled')) {
+             return false;
+         }
+@@ -99,7 +102,7 @@
+             'storage_limit_bytes' => $paid ? $this->storageLimit($user) : 0,
+             'storage_used_bytes' => $this->usedStorage($user),
+             'additional_members' => $paid ? $plan['additional_members'] : 0,
+-            'features' => collect(['song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'bible', 'team', 'companion'])->mapWithKeys(fn ($feature) => [$feature => $this->allows($user, $feature)])->all(),
++            'features' => collect(['song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'bible', 'team', 'companion', 'connect'])->mapWithKeys(fn ($feature) => [$feature => $this->allows($user, $feature)])->all(),
+         ];
+     }
+
+@@ -107,16 +110,19 @@
+     {
+         if ($user && (! $user->is_active || ! $this->owner($user)?->is_active)) {
+             $payload['entitlement'] = 'disabled';
+-            foreach (['snapshot', 'ticker', 'background', 'prepared_media', 'audio'] as $key) {
++            foreach (['snapshot', 'ticker', 'background', 'prepared_media', 'community_feed', 'audio'] as $key) {
+                 $payload[$key] = null;
+             }
+
+             return $payload;
+         }
++        if (! $user || ! $this->allows($user, 'connect')) {
++            $payload['community_feed'] = null;
++        }
+         if (! config('billing.enforce')) {
+             return $payload;
+         }
+-        $payload['entitlement'] = ($user && $this->paid($user) ? 'paid' : 'free').(config('billing.bible_enabled') ? '-bible' : '-no-bible').($user && $this->allows($user) ? '-connect' : '');
++        $payload['entitlement'] = ($user && $this->paid($user) ? 'paid' : 'free').(config('billing.bible_enabled') ? '-bible' : '-no-bible').($user && $this->allows($user, 'connect') ? '-connect' : '');
+         if (! $user || ! $user->is_active || (! $user->isOwner() && ! $this->paid($user))) {
+             $payload['entitlement'] = 'disabled';
+             $payload['snapshot'] = null;
+@@ -124,6 +130,7 @@
+             $payload['background'] = null;
+             $payload['prepared_media'] = null;
+             $payload['audio'] = null;
++            $payload['community_feed'] = null;
+
+             return $payload;
+         }
+--- a/app/Models/StudioState.php
++++ b/app/Models/StudioState.php
+@@ -21,7 +21,7 @@
+
+     protected function casts(): array
+     {
+-        return ['audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
++        return ['audio' => 'array', 'community_feed' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+     }
+
+     protected static function booted(): void
+@@ -32,6 +32,11 @@
+                     StudioInputSession::where('studio_state_id', $state->id)->update(['live_input_id' => null]);
+                 }
+             }
++        });
++        static::saving(function (self $state): void {
++            $snapshot = $state->snapshot;
++            abort_if($state->community_feed && $snapshot && ($snapshot['layout'] ?? 'full') === 'full' && ! ($snapshot['transparent'] ?? false),
++                409, 'Use a text layout that leaves Community Feed visible, or take the feed off air first.');
+         });
+     }
+
+@@ -59,6 +64,7 @@
+         $payload = $this->only('snapshot', 'ticker', 'revision', 'fade_ms', 'reduced_motion');
+         $payload['background'] = $this->mediaPayload($this->background);
+         $payload['prepared_media'] = $this->mediaPayload($this->prepared_media);
++        $payload['community_feed'] = $this->community_feed;
+         $payload['audio'] = app(StudioAudioSettings::class)->payload($this);
+
+         return app(WorkspaceAccess::class)->filterOutput(User::find($this->user_id), $payload);
+--- a/app/Http/Middleware/CustomerSecurityHeaders.php
++++ b/app/Http/Middleware/CustomerSecurityHeaders.php
+@@ -17,7 +17,7 @@
+     {
+         $response = $next($request);
+         $response->headers->set('X-Content-Type-Options', 'nosniff');
+-        $response->headers->set('Permissions-Policy', $request->is('/') ? 'camera=(self), geolocation=(), microphone=(self)' : 'camera=(), geolocation=(), microphone=(self)');
++        $response->headers->set('Permissions-Policy', $request->is('/', 'connect/meetings/*', 'connect/render/*', 'studio/connect*') ? 'camera=(self), geolocation=(), microphone=(self)' : 'camera=(), geolocation=(), microphone=(self)');
+         if (! $request->is('output/*', 'projector/*')) {
+             $response->headers->set('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'self'");
+             $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+@@ -28,7 +28,7 @@
+         if ($request->routeIs('public.*')) {
+             $response->headers->set('Cache-Control', 'no-store');
+         }
+-        if ($request->user() || $request->is('email-preferences/*', 'admin', 'admin/*', 'login', 'register', 'forgot-password', 'reset-password/*', 'verify-email*', 'auth/*', 'billing*', 'companion', 'studio/*')) {
++        if ($request->user() || $request->is('connect', 'connect/*', 'email-preferences/*', 'admin', 'admin/*', 'login', 'register', 'forgot-password', 'reset-password/*', 'verify-email*', 'auth/*', 'billing*', 'companion', 'studio/*')) {
+             $response->headers->set('Cache-Control', 'no-store, private');
+             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+         }
+--- a/app/Http/Middleware/HandleInertiaRequests.php
++++ b/app/Http/Middleware/HandleInertiaRequests.php
+@@ -13,6 +13,6 @@
+
+     public function share(Request $request): array
+     {
+-        return [...parent::share($request), 'publicSiteUrl' => config('customer.public_url'), 'adminUrl' => fn () => $request->user() && StaffAccess::allows($request->user(), 'admin.access') ? route('admin.index') : null, 'plan' => fn () => $request->user() && ! $request->user()->onboarding_required ? app(WorkspaceAccess::class)->summary($request->user()) : null, 'user' => fn () => $request->user() ? [...$request->user()->only('id', 'name', 'email'), 'is_owner' => $request->user()->isOwner(), 'workspace_id' => $request->user()->workspaceId()] : null];
++        return [...parent::share($request), 'publicSiteUrl' => config('customer.public_url'), 'adminUrl' => fn () => $request->user() && StaffAccess::allows($request->user(), 'admin.access') ? route('admin.index') : null, 'plan' => fn () => $request->user() && ! $request->user()->onboarding_required && ! $request->is('connect', 'connect/*') ? app(WorkspaceAccess::class)->summary($request->user()) : null, 'user' => fn () => $request->user() ? [...$request->user()->only('id', 'name', 'email'), 'is_owner' => $request->user()->isOwner(), 'workspace_id' => $request->user()->workspaceId()] : null];
+     }
+ }
+--- a/app/Http/Controllers/LivePictureController.php
++++ b/app/Http/Controllers/LivePictureController.php
+@@ -3,6 +3,7 @@
+ namespace App\Http\Controllers;
+
+ use App\Events\LiveStateChanged;
++use App\Models\ConnectMeeting;
+ use App\Models\LiveInput;
+ use App\Models\StudioInputSession;
+ use App\Models\StudioState;
+@@ -109,6 +110,13 @@
+         return $this->subscriber(StudioState::where('output_token', $token)->firstOrFail(), $transport);
+     }
+
++    public function render(ConnectMeeting $meeting, StudioPictureTransport $transport)
++    {
++        abort_unless($meeting->status === 'active', 410);
++
++        return $this->subscriber(StudioState::where('user_id', $meeting->studio_user_id)->firstOrFail(), $transport);
++    }
++
+     private function subscriber(StudioState $state, StudioPictureTransport $transport)
+     {
+         $user = User::find($state->user_id);
+--- a/app/Http/Controllers/StudioAudioController.php
++++ b/app/Http/Controllers/StudioAudioController.php
+@@ -3,6 +3,7 @@
+ namespace App\Http\Controllers;
+
+ use App\Events\LiveStateChanged;
++use App\Models\ConnectMeeting;
+ use App\Models\StudioAudioSession;
+ use App\Models\StudioState;
+ use App\Models\User;
+@@ -150,6 +151,13 @@
+         return $this->subscriber($state, $transport);
+     }
+
++    public function connectOutput(ConnectMeeting $meeting, StudioAudioTransport $transport)
++    {
++        abort_unless($meeting->status === 'active', 404);
++
++        return $this->subscriber(StudioState::where('user_id', $meeting->studio_user_id)->firstOrFail(), $transport);
++    }
++
+     private function subscriber(StudioState $state, StudioAudioTransport $transport)
+     {
+         $user = User::find($state->user_id);
+--- a/routes/live-inputs.php
++++ b/routes/live-inputs.php
+@@ -28,3 +28,4 @@
+ });
+
+ Route::get('/output/{token}/picture', [LivePictureController::class, 'output'])->where('token', '[a-zA-Z0-9]{64}')->middleware('throttle:120,1');
++Route::get('/connect/render-picture/{meeting}', [LivePictureController::class, 'render'])->middleware('signed')->name('connect.render.picture');
+--- a/routes/studio-audio.php
++++ b/routes/studio-audio.php
+@@ -14,3 +14,4 @@
+     Route::post('/clip-state', [StudioAudioController::class, 'observe'])->middleware('throttle:120,1');
+ });
+ Route::get('/output/{token}/audio', [StudioAudioController::class, 'output'])->where('token', '[a-zA-Z0-9]{64}')->middleware('throttle:120,1');
++Route::get('/connect/render-audio/{meeting}', [StudioAudioController::class, 'connectOutput'])->middleware('signed')->name('connect.render.audio');
+--- a/resources/js/Pages/Output.vue
++++ b/resources/js/Pages/Output.vue
+@@ -14,6 +14,7 @@
+     <main class="obs-output">
+         <GraphicStage
+             :audio="state?.audio"
++            :community-feed="state?.community_feed"
+             :output-token="token"
+             :snapshot="state?.snapshot"
+             :ticker="state?.ticker"
+--- a/resources/js/Pages/Projector.vue
++++ b/resources/js/Pages/Projector.vue
+@@ -53,6 +53,7 @@
+         <div ref="screen" class="projector-screen" @dblclick="enterFullscreen">
+             <GraphicStage
+                 :audio="state?.audio"
++                :community-feed="state?.community_feed"
+                 :output-token="token"
+                 :snapshot="state?.snapshot"
+                 :ticker="state?.ticker"
+--- a/resources/js/Components/GraphicStage.vue
++++ b/resources/js/Components/GraphicStage.vue
+@@ -4,7 +4,9 @@
+     onMounted,
+     onUnmounted,
+     computed,
++    defineAsyncComponent,
+ } from "vue";
++const ConnectPlayer = defineAsyncComponent(() => import("./ConnectPlayer.vue"));
+ import MainAudioReceiver from "./MainAudioReceiver.vue";
+ import LivePictureReceiver from "./LivePictureReceiver.vue";
+ import LiveInputPicture from "./LiveInputPicture.vue";
+@@ -16,6 +18,7 @@
+     audio: Object,
+     mainAudioEndpoint: String,
+     livePictureEndpoint: String,
++    communityFeed: Object,
+     outputToken: String,
+     snapshot: Object,
+     ticker: Object,
+@@ -125,6 +128,17 @@
+                 :input="localInput"
+                 @status="emit('input-status', $event)"
+             />
++            <div
++                v-if="communityFeed && outputToken"
++                class="community-feed-layer"
++            >
++                <ConnectPlayer
++                    :endpoint="`/output/${outputToken}/connect`"
++                    :refresh-key="communityFeed.participation_id"
++                    :quiet="quiet || !!audio?.programme_muted"
++                    :volume="audio?.programme_gain ?? 1"
++                />
++            </div>
+             <MainAudioReceiver
+                 v-if="
+                     audio?.main_active &&
+@@ -162,6 +176,11 @@
+ </template>
+
+ <style scoped>
++.community-feed-layer {
++    position: absolute;
++    inset: 0;
++    background: #0b1424;
++}
+ .graphic-layer {
+     pointer-events: none;
+     position: absolute;
+--- a/resources/js/Pages/Studio.vue
++++ b/resources/js/Pages/Studio.vue
+@@ -47,6 +47,7 @@
+     VolumeX,
+ } from "lucide-vue-next";
+ import TickerWorkspace from "../Components/TickerWorkspace.vue";
++import ConnectStudioPanel from "../Components/ConnectStudioPanel.vue";
+ import TeamMembers from "../Components/TeamMembers.vue";
+ import StudioAudioPanel from "../Components/StudioAudioPanel.vue";
+ import { useStudioAudio } from "../lib/use-studio-audio";
+@@ -248,6 +249,9 @@
+ }
+ const songEditing = ref(false);
+ const contentEditing = ref(false);
++const connectPanel = ref(null);
++const connectPrepared = ref(null);
++const connectOpen = ref(false);
+ const navigationGroups = [
+     { label: "Worship", keys: ["song", "bible"] },
+     { label: "Graphics", keys: ["lower_third", "excerpt", "ticker"] },
+@@ -1286,6 +1290,42 @@
+             return;
+         }
+     }
++    if (connectPrepared.value) {
++        const keys = [
++            "kind",
++            "name",
++            "subtitle",
++            "body",
++            "reference",
++            "template",
++            "layout",
++            "background",
++            "foreground",
++            "accent",
++            "logo_url",
++            "font_size",
++            "bold",
++            "italic",
++            "text_align",
++            "transparent",
++            "copyright",
++            "fums_token",
++        ];
++        const snapshot = preview.value
++            ? Object.fromEntries(
++                  Object.entries(preview.value).filter(([key]) =>
++                      keys.includes(key),
++                  ),
++              )
++            : null;
++        await run(() =>
++            connectPanel.value.publish({
++                snapshot,
++                composition: compositionPayload(),
++            }),
++        );
++        return;
++    }
+     await nextTick();
+     await run(async () => {
+         const next =
+@@ -1535,6 +1575,12 @@
+                     ></span
+                     >Transcribe
+                 </button>
++                <button
++                    class="connect-studio-toggle"
++                    @click="router.visit('/studio/connect')"
++                >
++                    Community
++                </button>
+             </nav>
+             <div class="top-actions">
+                 <button
+@@ -1596,6 +1642,9 @@
+                         >
+                             <Users :size="16" />Team members
+                         </button>
++                        <button @click="router.visit('/studio/connect')">
++                            Community
++                        </button>
+                         <button @click="router.visit('/companion')">
+                             Phone companion
+                         </button>
+@@ -1618,6 +1667,12 @@
+                 </details>
+             </div>
+         </header>
++        <ConnectStudioPanel
++            v-if="connectOpen || connectPrepared"
++            v-show="connectOpen"
++            ref="connectPanel"
++            @prepare="connectPrepared = $event"
++        />
+         <nav class="section-rail" aria-label="Content sections">
+             <div class="rail-sections">
+                 <button
+@@ -1710,6 +1765,9 @@
+                             "
+                         >
+                             <Users :size="16" />Team members
++                        </button>
++                        <button @click="router.visit('/studio/connect')">
++                            Community
+                         </button>
+                         <button @click="router.visit('/companion')">
+                             Phone companion
+@@ -2183,18 +2241,30 @@
+                         </h2>
+                         <div class="monitor-header-actions">
+                             <button
++                                :aria-expanded="connectOpen"
++                                @click="connectOpen = !connectOpen"
++                            >
++                                Community Feed
++                            </button>
++                            <button
+                                 class="primary"
+                                 :disabled="
+                                     busy ||
+-                                    (grouped && !entries.length) ||
+-                                    (kind === 'bible' && !bibleReady) ||
+-                                    (kind === 'transcribe' && !transcribeReady) ||
+-                                    (mediaActive && !mediaReady[kind]) ||
+-                                    (kind === 'ticker' && !tickerReady)
++                                    (!connectPrepared &&
++                                        ((grouped && !entries.length) ||
++                                            (kind === 'bible' && !bibleReady) ||
++                                            (kind === 'transcribe' &&
++                                                !transcribeReady) ||
++                                            (mediaActive &&
++                                                !mediaReady[kind]) ||
++                                            (kind === 'ticker' &&
++                                                !tickerReady)))
+                                 "
+                                 @click="publish()"
+                             >
+-                                Send Live
++                                Send Live{{
++                                    connectPrepared ? " · Community Feed" : ""
++                                }}
+                             </button>
+                         </div>
+                     </div>
+--- a/package.json
++++ b/package.json
+@@ -6,7 +6,8 @@
+         "dev": "vite",
+         "build": "vite build",
+         "test": "playwright test",
+-        "test:e2e": "playwright test"
++        "test:e2e": "playwright test",
++        "connect:media": "node --use-system-ca --env-file=.env connect-media.mjs"
+     },
+     "dependencies": {
+         "@inertiajs/vue3": "^3.11.0",
+--- a/phpunit.xml
++++ b/phpunit.xml
+@@ -24,6 +24,8 @@
+         <env name="BILLING_ENFORCEMENT_ENABLED" value="false"/>
+         <env name="BIBLE_ENABLED" value="true"/>
+         <env name="APP_ENV" value="testing"/>
++        <env name="CONNECT_MEDIA_URL" value="" force="true"/>
++        <env name="CONNECT_MEDIA_SECRET" value="" force="true"/>
+         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+         <env name="BCRYPT_ROUNDS" value="4"/>
+         <env name="BROADCAST_CONNECTION" value="null"/>
+--- a/.env.example
++++ b/.env.example
+@@ -128,9 +128,22 @@
+ ELASTIC_EMAIL_WEBHOOK_ID=
+
+
++# CuePath Connect: only explicit Connect entitlements / listed Premium plans create Communities.
++CONNECT_ENABLED=true
++CONNECT_PREMIUM_PLAN_SLUGS=premium
++# Five is development/testing only. Set production capacity after load/cost validation.
++CONNECT_PARTICIPANT_LIMIT=5
++CONNECT_MEDIA_URL=http://127.0.0.1:9009
++# Generate a random 32+ character secret shared by Laravel and the media worker.
++CONNECT_MEDIA_SECRET=
++CONNECT_APP_URL=https://app.cuepath.test
+ LIVEKIT_URL=
+ LIVEKIT_API_KEY=
+ LIVEKIT_API_SECRET=
++CONNECT_COMPOSITOR_MEETING_LIMIT=2
++CONNECT_CHROMIUM_CHANNEL=chrome
++CONNECT_COMPOSITOR_WIDTH=1280
++CONNECT_COMPOSITOR_HEIGHT=720
+
+ # Central audio controls. Main delivery remains an explicit production opt-in.
+ STUDIO_AUDIO_ENABLED=true
