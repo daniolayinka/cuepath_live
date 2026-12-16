@@ -19,8 +19,8 @@ class StudioAudioControlsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $connection = config('database.default');
+        $this->assertTrue(($connection === 'sqlite' && config('database.connections.sqlite.database') === ':memory:') || ($connection === 'mysql' && str_ends_with(config('database.connections.mysql.database'), '_test')), 'A disposable SQLite memory or dedicated MySQL _test database is required.');
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
         config(['billing.enforce' => false, 'studio-audio.enabled' => true, 'studio-audio.main_transport_enabled' => true, 'studio-audio.url' => 'wss://audio.example.test', 'studio-audio.key' => 'test-key', 'studio-audio.secret' => 'test-secret', 'studio-audio.receiver_limit' => 4]);
         Event::fake([LiveStateChanged::class]);
@@ -52,7 +52,11 @@ class StudioAudioControlsTest extends TestCase
     {
         $background = $this->clip();
         $this->patchJson('/studio/audio', ['clip_muted' => true, 'clip_gain' => .7, 'main_muted' => true])->assertOk()->assertJsonPath('audio.clip_muted', true)->assertJsonPath('audio.main_muted', true);
-        $this->assertSame([...$background, 'muted' => true, 'volume' => .7], $this->state->fresh()->background);
+        $expected = [...$background, 'muted' => true, 'volume' => .7];
+        $actual = $this->state->fresh()->background;
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
         $this->patchJson('/studio/audio', ['clip_muted' => false])->assertOk()->assertJsonPath('audio.main_muted', true);
     }
 

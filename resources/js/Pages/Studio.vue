@@ -2186,14 +2186,12 @@ onUnmounted(() => {
                                 class="primary"
                                 :disabled="
                                     busy ||
-                                    ((grouped && !entries.length) ||
-                                            (kind === 'bible' && !bibleReady) ||
-                                            (kind === 'transcribe' &&
-                                                !transcribeReady) ||
-                                            (mediaActive &&
-                                                !mediaReady[kind]) ||
-                                            (kind === 'ticker' &&
-                                                !tickerReady))
+                                    (grouped && !entries.length) ||
+                                    (kind === 'bible' && !bibleReady) ||
+                                    (kind === 'transcribe' &&
+                                        !transcribeReady) ||
+                                    (mediaActive && !mediaReady[kind]) ||
+                                    (kind === 'ticker' && !tickerReady)
                                 "
                                 @click="publish()"
                             >
@@ -2491,7 +2489,6 @@ onUnmounted(() => {
                     <GraphicStage
                         :audio="live?.audio"
                         @media-playback="studioAudio.observe"
-
                         :output-token="token"
                         :snapshot="live?.snapshot"
                         :quiet="audibleMonitor !== 'live'"

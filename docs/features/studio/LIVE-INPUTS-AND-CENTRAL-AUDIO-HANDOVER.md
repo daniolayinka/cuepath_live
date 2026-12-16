@@ -1,7 +1,7 @@
 # Live Inputs, central audio and transcription: implementation handover
 
-Prepared: 13 December 2026  
-Target: version 1.1 implementation agent  
+Prepared: 13 December 2026
+Target: version 1.1 implementation agent
 Status: product handover from ideation; this document does not claim implementation or media acceptance.
 
 ## Purpose and scope

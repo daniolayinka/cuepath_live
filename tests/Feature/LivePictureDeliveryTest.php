@@ -22,8 +22,8 @@ class LivePictureDeliveryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $connection = config('database.default');
+        $this->assertTrue(($connection === 'sqlite' && config('database.connections.sqlite.database') === ':memory:') || ($connection === 'mysql' && str_ends_with(config('database.connections.mysql.database'), '_test')), 'A disposable SQLite memory or dedicated MySQL _test database is required.');
         $this->artisan('migrate', ['--force' => true]);
         config(['billing.enforce' => false, 'live-inputs.enabled' => true, 'live-inputs.delivery_enabled' => true, 'live-inputs.prepared_limit' => 2, 'live-inputs.receiver_limit' => 4, 'studio-audio.url' => 'wss://picture.example.test', 'studio-audio.key' => 'test', 'studio-audio.secret' => 'test-secret']);
         Event::fake([LiveStateChanged::class]);

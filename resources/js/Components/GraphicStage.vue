@@ -1,10 +1,5 @@
 <script setup>
-import {
-    ref,
-    onMounted,
-    onUnmounted,
-    computed,
-} from "vue";
+import { ref, onMounted, onUnmounted, computed } from "vue";
 import MainAudioReceiver from "./MainAudioReceiver.vue";
 import LivePictureReceiver from "./LivePictureReceiver.vue";
 import LiveInputPicture from "./LiveInputPicture.vue";

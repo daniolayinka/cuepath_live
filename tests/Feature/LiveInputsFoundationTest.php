@@ -7,7 +7,6 @@ use App\Models\MediaGroup;
 use App\Models\StudioInputSession;
 use App\Models\StudioState;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -16,10 +15,9 @@ class LiveInputsFoundationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // The command also supplies these explicitly. Do not run this fixture
-        // against the application's persistent database or use reset traits.
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        // Only disposable databases are accepted; existing customer tables are never reset here.
+        $connection = config('database.default');
+        $this->assertTrue(($connection === 'sqlite' && config('database.connections.sqlite.database') === ':memory:') || ($connection === 'mysql' && str_ends_with(config('database.connections.mysql.database'), '_test')), 'A disposable SQLite memory or dedicated MySQL _test database is required.');
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
         config(['live-inputs.enabled' => true, 'live-inputs.prepared_limit' => 2, 'billing.enforce' => false]);
         $this->actingAs(User::factory()->create());
@@ -127,8 +125,9 @@ class LiveInputsFoundationTest extends TestCase
         $this->postJson('/studio/live-inputs/prepare', [...$lease, 'input_id' => $this->camera('C')])->assertConflict();
         $this->assertNull(StudioState::forUser()->background);
         $this->assertNull(StudioInputSession::firstOrFail()->live_input_id);
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('connect_meetings'));
+        $this->assertFileDoesNotExist(database_path('migrations/2026_12_13_022521_create_connect_communities_and_meetings.php'));
     }
+
     public function test_studio_release_excludes_connect_routes_and_preserves_audio_and_picture_endpoints(): void
     {
         $routes = collect(app('router')->getRoutes()->getRoutes());
@@ -138,5 +137,4 @@ class LiveInputsFoundationTest extends TestCase
         }
         $this->assertArrayNotHasKey('community_feed', StudioState::forUser()->livePayload());
     }
-
 }

@@ -66,3 +66,4 @@ tests/Proof/live-pictures/group-flow.mjs
 tests/Proof/live-pictures/router.php
 docs/features/studio/LIVE-INPUTS-V1.1-IMPLEMENTATION-LOG.md
 docs/features/studio/LIVE-INPUTS-AND-CENTRAL-AUDIO-HANDOVER.md
+tests/Unit/live-input-capture.test.js
