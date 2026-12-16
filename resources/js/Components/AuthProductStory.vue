@@ -1,5 +1,38 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
+const motionPaused = ref(false);
+const scenarios = [
+    {
+        image: "/marketing/landing/output-scripture.webp",
+        label: "Scripture",
+        alt: "A Scripture passage with its reference on the audience screen",
+    },
+    {
+        image: "/marketing/landing/studio-songs.webp",
+        label: "Lyrics",
+        alt: "CuePath song library and lyrics ready to present",
+    },
+    {
+        image: "/marketing/landing/output-speaker.webp",
+        label: "Speaker graphics",
+        alt: "A speaker name and role presented as a lower third",
+    },
+    {
+        image: "/marketing/landing/output-excerpt.webp",
+        label: "Excerpts",
+        alt: "A quotation prepared for the audience screen",
+    },
+    {
+        image: "/marketing/landing/studio-media.jpg",
+        label: "Media",
+        alt: "CuePath media library with video preview and playback controls",
+    },
+    {
+        image: "/marketing/landing/studio-documents.webp",
+        label: "Documents",
+        alt: "A document prepared in the CuePath studio",
+    },
+];
 const props = defineProps({ mode: { type: String, default: "login" } });
 const story = computed(
     () =>
@@ -32,31 +65,54 @@ const story = computed(
 </script>
 
 <template>
-    <aside class="auth-product-story" aria-labelledby="auth-story-title">
-        <p class="auth-eyebrow">
-            <span aria-hidden="true"></span> BROWSER-BASED PRESENTATION STUDIO
-        </p>
+    <aside
+        class="auth-product-story"
+        aria-labelledby="auth-story-title"
+        :class="{ 'motion-paused': motionPaused }"
+    >
+        <div class="scenario-wall">
+            <div v-for="column in 2" :key="column" class="scenario-column">
+                <div
+                    v-for="repeat in 2"
+                    :key="repeat"
+                    class="scenario-set"
+                    :aria-hidden="repeat === 2 ? 'true' : undefined"
+                >
+                    <figure
+                        v-for="scenario in scenarios.filter(
+                            (_, index) => index % 2 === column - 1,
+                        )"
+                        :key="scenario.label"
+                        class="scenario-card"
+                    >
+                        <img
+                            :src="scenario.image"
+                            :alt="repeat === 1 ? scenario.alt : ''"
+                            width="1460"
+                            height="808"
+                            decoding="async"
+                        />
+                        <figcaption>{{ scenario.label }}</figcaption>
+                    </figure>
+                </div>
+            </div>
+        </div>
+        <div class="auth-story-top">
+            <p class="auth-eyebrow">
+                <span aria-hidden="true"></span> FROM CUE TO SCREEN.
+            </p>
+            <button
+                type="button"
+                class="motion-control"
+                :aria-pressed="motionPaused"
+                @click="motionPaused = !motionPaused"
+            >
+                {{ motionPaused ? "Play motion" : "Pause motion" }}
+            </button>
+        </div>
         <div class="auth-story-copy">
             <h2 id="auth-story-title">{{ story.heading }}</h2>
             <p>{{ story.text }}</p>
-        </div>
-        <figure class="auth-studio-figure">
-            <img
-                class="auth-studio-screen"
-                :src="'/marketing/landing/studio-bible.jpg'"
-                alt="CuePath studio with Scripture prepared in Preview while the current passage remains Live"
-                width="1460"
-                height="808"
-                fetchpriority="high"
-            />
-            <figcaption>
-                <span class="preview-dot" aria-hidden="true"></span> Prepare in
-                Preview. Present on your terms.
-            </figcaption>
-        </figure>
-        <div class="auth-story-bottom">
-            <p>From cue to screen.</p>
-            <span>YOUR CONTENT. YOUR TIMING.</span>
         </div>
     </aside>
 </template>
@@ -64,107 +120,151 @@ const story = computed(
 <style scoped>
 .auth-product-story {
     position: sticky;
-    top: 0;
-    height: 100dvh;
-    min-height: 680px;
-    padding: clamp(36px, 4vw, 66px);
+    top: 12px;
+    height: calc(100dvh - 24px);
+    margin: 12px 0 12px 12px;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 18px;
     background: var(--cuepath-navy);
     color: var(--cuepath-white);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    overflow: hidden;
-    min-width: 0;
+    isolation: isolate;
     font-family: Inter, Arial, sans-serif;
+}
+.auth-product-story::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+        180deg,
+        var(--cuepath-navy) 0%,
+        transparent 24%,
+        transparent 40%,
+        var(--cuepath-navy) 85%
+    );
+    pointer-events: none;
+}
+.scenario-wall {
+    position: absolute;
+    inset: -22% -26% -30% -14%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    transform: rotate(-14deg);
+    z-index: 0;
+}
+.scenario-column {
+    align-self: start;
+    animation: scenario-drift 64s linear infinite;
+}
+.scenario-column:nth-child(2) {
+    margin-top: -120px;
+    animation-duration: 78s;
+    animation-direction: reverse;
+}
+.scenario-set {
+    display: grid;
+    gap: 18px;
+    padding-bottom: 18px;
+}
+.scenario-card {
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--cuepath-border-on-brand);
+    border-radius: 10px;
+    background: var(--cuepath-navy);
+    box-shadow: 0 12px 24px var(--cuepath-shadow);
+}
+.scenario-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1460 / 808;
+    object-fit: contain;
+}
+.scenario-card figcaption {
+    padding: 9px 14px;
+    font-size: 11px;
+    color: var(--cuepath-on-brand);
+}
+.auth-story-top {
+    z-index: 2;
+    position: absolute;
+    inset: 28px 28px auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
 }
 .auth-eyebrow {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
+    margin: 0;
     font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.13em;
-    color: var(--cuepath-on-brand-muted);
-    margin: 0 0 32px;
+    letter-spacing: 0.12em;
 }
-.auth-eyebrow > span {
+.auth-eyebrow span {
     width: 6px;
     height: 6px;
-    flex: none;
     border-radius: 50%;
     background: var(--cuepath-lime);
+}
+.motion-control {
+    border: 1px solid var(--cuepath-border-on-brand);
+    border-radius: 30px;
+    background: var(--cuepath-navy);
+    color: var(--cuepath-white);
+    font:
+        11px Inter,
+        sans-serif;
+    min-height: 36px;
+    padding: 8px 12px;
+    cursor: pointer;
+}
+.motion-control:focus-visible {
+    outline: 3px solid var(--cuepath-lime);
+    outline-offset: 3px;
+}
+.auth-story-copy {
+    z-index: 2;
+    position: absolute;
+    inset: auto clamp(28px, 4vw, 58px) 42px;
 }
 .auth-story-copy h2 {
     font:
-        700 var(--cuepath-type-section)/1.17 "CuePath Display",
+        700 clamp(24px, 2.4vw, 34px)/1.2 "CuePath Display",
         sans-serif;
     letter-spacing: -0.025em;
     white-space: pre-line;
-    margin: 0 0 22px;
+    margin: 0 0 14px;
 }
 .auth-story-copy > p {
     color: var(--cuepath-on-brand-muted);
-    font-size: 15px;
-    line-height: 1.8;
-    max-width: 490px;
-    margin: 0 0 36px;
-}
-.auth-studio-figure {
+    font-size: 14px;
+    line-height: 1.7;
+    max-width: 470px;
     margin: 0;
-    width: 100%;
 }
-.auth-studio-screen {
-    width: 100%;
-    height: auto;
-    display: block;
-    border: 1px solid var(--cuepath-border-on-brand);
-    border-radius: 10px;
-    box-shadow: 0 24px 50px var(--cuepath-shadow);
+.motion-paused .scenario-column,
+.auth-product-story:hover .scenario-column,
+.auth-product-story:focus-within .scenario-column {
+    animation-play-state: paused;
 }
-.auth-studio-figure figcaption {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 15px;
-    color: var(--cuepath-on-brand-muted);
-    font-size: 11px;
-}
-.preview-dot {
-    width: 5px;
-    height: 5px;
-    background: var(--cuepath-lime);
-    border-radius: 50%;
-}
-.auth-story-bottom {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    margin-top: 42px;
-    padding-top: 20px;
-    border-top: 1px solid var(--cuepath-border-on-brand);
-}
-.auth-story-bottom p {
-    margin: 0;
-    font-size: 13px;
-    color: var(--cuepath-on-brand-muted);
-}
-.auth-story-bottom > span {
-    color: var(--cuepath-on-brand-muted);
-    font-size: 9px;
-    letter-spacing: 0.1em;
-}
-@media (min-width: 1500px) {
-    .auth-studio-figure {
-        max-width: 760px;
+@keyframes scenario-drift {
+    to {
+        transform: translateY(-50%);
     }
 }
-@media (max-width: 1100px) {
-    .auth-product-story {
-        padding: 36px;
+@media (max-height: 700px) {
+    .auth-story-copy {
+        z-index: 2;
+        bottom: 28px;
     }
-    .auth-story-bottom > span {
-        display: none;
+    .auth-story-copy h2 {
+        font-size: 26px;
     }
 }
 @media (max-width: 900px) {
@@ -172,23 +272,12 @@ const story = computed(
         display: none;
     }
 }
-@media (max-height: 740px) and (min-width: 901px) {
-    .auth-product-story {
-        padding-top: 30px;
-        padding-bottom: 30px;
-        min-height: 630px;
+@media (prefers-reduced-motion: reduce) {
+    .scenario-column {
+        animation: none;
     }
-    .auth-eyebrow {
-        margin-bottom: 22px;
-    }
-    .auth-story-copy h2 {
-        font-size: var(--cuepath-type-section);
-    }
-    .auth-story-copy > p {
-        margin-bottom: 24px;
-    }
-    .auth-story-bottom {
-        margin-top: 24px;
+    .motion-control {
+        display: none;
     }
 }
 </style>
