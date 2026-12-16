@@ -12,6 +12,9 @@ import {
     CheckCircle2,
 } from "lucide-vue-next";
 const props = defineProps({
+    authPresentation: { type: Object, default: () => ({ images: {} }) },
+    presentationPreview: Boolean,
+    backUrl: { type: String, default: "" },
     publicSiteUrl: { type: String, default: "/" },
     mode: { type: String, default: "login" },
     errors: { type: Object, default: () => ({}) },
@@ -60,6 +63,7 @@ const hasPassword = computed(() =>
     ["login", "register", "reset"].includes(props.mode),
 );
 const submit = () => {
+    if (props.presentationPreview) return;
     const endpoint = {
         login: "/login",
         register: "/register",
@@ -91,7 +95,7 @@ const labels = {
                 type="font/woff2"
                 crossorigin="anonymous"
         /></Head>
-        <AuthProductStory :mode="mode" />
+        <AuthProductStory :mode="mode" :presentation="authPresentation" />
         <section class="auth-panel" aria-labelledby="auth-heading">
             <div class="auth-panel-top">
                 <a
@@ -100,11 +104,31 @@ const labels = {
                     aria-label="CuePath"
                     ><BrandLogo /><span>CuePath</span></a
                 >
-                <a class="auth-home-link" :href="publicSiteUrl"
-                    >Back to home <ArrowUpRight :size="14" aria-hidden="true"
+                <a
+                    class="auth-home-link"
+                    :href="
+                        presentationPreview && backUrl ? backUrl : publicSiteUrl
+                    "
+                    >{{
+                        presentationPreview && backUrl
+                            ? "Back to editor"
+                            : "Back to home"
+                    }}
+                    <ArrowUpRight :size="14" aria-hidden="true"
                 /></a>
             </div>
-            <div class="auth-form-area">
+            <p
+                v-if="presentationPreview"
+                class="auth-preview-note"
+                role="status"
+            >
+                Image preview — sign-in actions are disabled.
+            </p>
+            <div
+                class="auth-form-area"
+                :inert="presentationPreview"
+                :aria-disabled="presentationPreview || undefined"
+            >
                 <form :class="`auth-form-${mode}`" @submit.prevent="submit">
                     <p class="auth-form-eyebrow">
                         {{
@@ -125,7 +149,12 @@ const labels = {
                         }}
                     </p>
                     <template v-if="accountMode && googleEnabled">
-                        <a href="/auth/google" class="auth-google">
+                        <a
+                            :href="
+                                presentationPreview ? undefined : '/auth/google'
+                            "
+                            class="auth-google"
+                        >
                             <svg
                                 width="20"
                                 height="20"
@@ -157,6 +186,7 @@ const labels = {
                     </template>
                     <label v-if="mode === 'register'"
                         >Your name<input
+                            :disabled="presentationPreview"
                             v-model="form.name"
                             required
                             maxlength="100"
@@ -170,6 +200,7 @@ const labels = {
                             )
                         "
                         >Email address<input
+                            :disabled="presentationPreview"
                             v-model="form.email"
                             type="email"
                             required
@@ -181,6 +212,7 @@ const labels = {
                         >Password
                         <span class="auth-password-field">
                             <input
+                                :disabled="presentationPreview"
                                 v-model="form.password"
                                 aria-label="Password"
                                 :type="showPassword ? 'text' : 'password'"
@@ -222,6 +254,7 @@ const labels = {
                     </label>
                     <label v-if="['register', 'reset'].includes(mode)"
                         >Confirm password<input
+                            :disabled="presentationPreview"
                             v-model="form.password_confirmation"
                             :type="showPassword ? 'text' : 'password'"
                             required
@@ -239,6 +272,7 @@ const labels = {
                             font-weight: 400;
                         "
                         ><input
+                            :disabled="presentationPreview"
                             v-model="form.marketing_opt_in"
                             type="checkbox"
                             style="
@@ -264,6 +298,7 @@ const labels = {
                     </div>
                     <label v-if="mode === 'workspace'"
                         >Workspace name<input
+                            :disabled="presentationPreview"
                             v-model="form.workspace_name"
                             required
                             maxlength="100"
@@ -284,7 +319,10 @@ const labels = {
                             {{ error }}
                         </p>
                     </div>
-                    <button class="primary" :disabled="form.processing">
+                    <button
+                        class="primary"
+                        :disabled="form.processing || presentationPreview"
+                    >
                         {{ form.processing ? "Please wait…" : labels[mode]
                         }}<ArrowRight
                             v-if="!form.processing"
@@ -310,7 +348,9 @@ const labels = {
                         <button
                             type="button"
                             class="auth-signout"
-                            @click="router.post('/logout')"
+                            @click="
+                                !presentationPreview && router.post('/logout')
+                            "
                         >
                             Sign out
                         </button>
@@ -552,6 +592,14 @@ const labels = {
 .customer-auth .auth-panel :is(a, button):focus-visible {
     outline: 3px solid var(--cuepath-focus);
     outline-offset: 4px;
+}
+.auth-preview-note {
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--cuepath-border);
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.5;
 }
 .auth-footer {
     display: flex;
