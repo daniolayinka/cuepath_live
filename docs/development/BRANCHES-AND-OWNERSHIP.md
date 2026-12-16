@@ -24,7 +24,15 @@ Branch scope describes changes relative to the agreed baseline, not the entire i
 4. Accepted changes are merged into version-1.1. Rebuild final assets from integrated source; independent branch manifests are not the release build.
 5. Record tests, browser/provider/hardware checks, migrations/configuration requirements, unresolved risks and the exact release commit.
 6. After explicit release acceptance, merge the approved version-1.1 commit into main and verify the remote. Deploy the approved main commit through the agreed deployment process; a merge or push does not prove deployment.
-7. Update area branches from the accepted integration/release baseline before further work. Keep working copies clean and avoid force pushes. Future release branch names require approval.
+7. After user acceptance and Release integration, publish the exact accepted baseline commit. Coordinate non-force merges of that baseline into clean active owner branches before further work. Dirty branches require owner coordination and preservation of unfinished work before updating. Keep Connect excluded and do not distribute other unaccepted feature work. Future release branch names require approval.
+
+## Testing in the existing app
+
+A feature being ready for review does not mean the user has accepted it. Tell the user which existing branch contains the feature so they can test it until stable before accepting integration into the product release branch.
+
+When the user requests feature-branch testing in the existing app, coordinate an exclusive checkout handoff. Preserve unfinished changes, environment files, uploads, stashes and untracked references. If the requested branch is occupied in another worktree, its owner must preserve unfinished work, publish a clean checkpoint and detach that worktree before the existing app checkout switches to the branch. Never force the switch or silently overwrite files. Report the actual branch, commit and runtime requirements after switching.
+
+Do not create another review app, server or database without user permission. A dedicated feature queue worker required by the existing app is a separate runtime prerequisite; coordinate its scope and lifecycle. Testing a feature branch does not merge it into version-1.1 or main and does not authorise deployment. After explicit user acceptance, Release reviews and integrates the accepted commits, then publishes the pinned accepted baseline for coordinated owner-branch refresh. This is acceptance-driven coordination, not automatic synchronisation on every push.
 
 Connect commits must never enter version-1.1 or main ancestry. Do not merge connect-v1 just to obtain a generic transport change. Extract/review shared Studio-owned changes separately.
 
@@ -50,13 +58,13 @@ Only one agent may write a given checkout's index at a time. Do not share stagin
 
 | Branch | Current checkout |
 | --- | --- |
-| version-1.1 | /Users/dataphytefoundation/Herd/cuepath |
-| studio | /Users/dataphytefoundation/.codex/worktrees/studio-development/cuepath |
+| version-1.1 | Accepted integration branch; the shared app checkout temporarily runs studio for user testing. |
+| studio | /Users/dataphytefoundation/Herd/cuepath for user-requested testing; /Users/dataphytefoundation/.codex/worktrees/studio-development/cuepath is detached at the handoff checkpoint. |
 | admin | /Users/dataphytefoundation/.codex/worktrees/admin-release/cuepath |
 | website | /Users/dataphytefoundation/.codex/worktrees/marketing-release/cuepath |
 | connect-v1 | Preserved remote/local branch; archive checkout is detached. Do not resume without a product decision. |
 
-Worktree folder names can retain historical labels; the checked-out Git branch is authoritative. Do not switch the shared release checkout to an area branch. Renames do not change deployment settings or branch-protection rules automatically; verify host automation separately before release.
+Worktree folder names can retain historical labels; the checked-out Git branch is authoritative. Switch the shared app checkout to an area branch only through the user-requested testing handoff above. Renames do not change deployment settings or branch-protection rules automatically; verify host automation separately before release.
 
 ## Chat routing
 
