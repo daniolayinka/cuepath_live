@@ -9,6 +9,7 @@ import {
 } from "vue";
 import PdfPage from "./PdfPage.vue";
 import DocumentPage from "./DocumentPage.vue";
+import NativePresentation from "./NativePresentation.vue";
 import SlideshowLayer from "./SlideshowLayer.vue";
 import { loadYouTube, mediaPosition, shouldPlay } from "../lib/media";
 const props = defineProps({
@@ -39,6 +40,10 @@ const embedUrl = computed(() =>
         ? `https://www.youtube-nocookie.com/embed/${props.background.metadata.video_id}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}&playsinline=1&controls=0&rel=0`
         : props.background?.url,
 );
+function presentationReady() {
+    error.value = "";
+    emit("ready");
+}
 function playback(status) {
     if (props.background?.kind === "video")
         emit("playback", { playback_id: props.background.playback_id, status });
@@ -291,6 +296,14 @@ onBeforeUnmount(() => {
             alt=""
             @load="emit('ready')"
             @error="fail('The background image could not load.')"
+        />
+        <NativePresentation
+            :key="background.id + retryKey"
+            v-else-if="background.kind === 'presentation'"
+            :metadata="background.metadata"
+            :page="background.page || 1"
+            @ready="presentationReady"
+            @error="fail"
         />
         <DocumentPage
             v-else-if="background.kind === 'docx'"

@@ -80,8 +80,14 @@ class StudioState extends Model
             $media['url'] = route('output.media', ['token' => $this->output_token, 'mediaAsset' => $media['id']]);
         }
         foreach ($media['metadata']['slides'] ?? [] as $index => $slide) {
-            if ($slide['source'] === 'r2') {
+            if (($slide['source'] ?? null) === 'r2') {
                 $media['metadata']['slides'][$index]['url'] = route('output.media', ['token' => $this->output_token, 'mediaAsset' => $slide['id']]);
+            }
+        }
+
+        if (($media['kind'] ?? null) === 'presentation') {
+            foreach ($media['metadata']['assets'] ?? [] as $ref => $image) {
+                $media['metadata']['assets'][$ref]['url'] = route('output.word-image', ['token' => $this->output_token, 'mediaAsset' => $media['id'], 'ref' => $ref]);
             }
         }
 

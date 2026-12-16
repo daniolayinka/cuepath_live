@@ -1,8 +1,8 @@
-# Word to Slides: product handover and template ideation
+# Word to Slides: implementation handover
 
 Prepared: 16 December 2026. Owner: **Studio Development**, existing chat `01a26c0c-da2a-7800-bd9c-e0b40c67fa02`, branch `studio`.
 
-Status: **design and template ideation only**. The user will refine visual details and conversion rules with the implementation agent. Do not begin application code, install dependencies, run migrations or create a branch until implementation is explicitly authorised. This feature is separate from the pending audio acceptance and final v1 release.
+Status: **implemented on `studio`; release and live-service acceptance pending**. The user explicitly requested implementation after reviewing template samples. The user confirmed the heading mapping, 10 MB DOCX / 2 MB image limits and existing account logo. Image/slide count limits and any narrower list-depth policy remain pending; the earlier proposed 50 images / 200 slides / two list levels are not adopted defaults. No new dependencies, migrations or release integration are authorised by this status. This feature is separate from the pending audio acceptance and final v1 release.
 
 ## Intended experience
 
@@ -14,29 +14,29 @@ Use the existing Files/Documents section rather than another top-level content s
 
 The action label and exact review/editor arrangement remain design decisions. Show processing, ready and failed states. Saving, finishing conversion and switching templates must never automatically send anything Live. Preserve the existing document-upload/presentation flow; this new action creates structured slides rather than reproducing Word pages.
 
-## Two templates, five layouts
+## Two templates and shared layouts
 
-The user wants two selectable visual templates. Their names, colours, fonts and detailed appearance are not settled. They share the same content model and support these layouts:
+The reviewed sample approach retains two selectable visual templates: provisional **Editorial** (serif/open composition) and **Signal** (sans/structured composition). Colours come from account branding or conversion-local choices, with independent Light/Dark appearance. They share the same content model and support these layouts:
 
 | Layout | Content and use |
 | --- | --- |
-| Cover slide | Presentation title; subtitle/attribution only when present or supplied. Exact visual treatment is pending. |
+| Cover slide | Presentation title; subtitle/attribution only when present or supplied. Editorial/Signal cover treatments follow the reviewed samples. |
 | Content slide | Heading and paragraph content. |
 | Content and image | Text with an associated document image; choose the supported beside/above/below arrangement during ideation. |
 | Content and list | Introductory paragraph/subheading plus a related list. |
 | Lists | A list-focused slide with optional heading; preserve numbering and nesting within agreed limits. |
 
-These are five layout types inside each of the two templates, not five separate templates. Switching the visual template should preserve text, ordering and image associations. It may change available space; preview and review any resulting slide splits rather than silently losing content.
+The user subsequently requested **Cover with image**, supporting split and side-title background treatments, plus **Image background** with a centred title. These are layout choices within the same two templates, not additional templates. Switching the visual template should preserve text, ordering and image associations. It may change available space; preview and review any resulting slide splits rather than silently losing content.
 
 ## Content fidelity and breaks
 
 - Recognise Word's actual heading styles/outline structure, ordinary paragraphs and list structure. H1/H2/H3 are conceptual labels, not a requirement that Word contain HTML tags.
 - Preserve source order and wording. Do not introduce AI summarisation, rewriting or invented text.
 - Preserve basic emphasis where the supported slide style allows it.
-- Honour explicit author-controlled slide breaks using a mechanism to be agreed with the user.
+- Honour explicit Word page breaks and page-break-before paragraph properties.
 - Break overflowing content into continuation slides. Do not clip, discard text or keep shrinking it below an agreed readable minimum.
 - Keep headings with related content and keep list items together where practical. Explain cases that cannot fit.
-- Heading-to-slide rules are still pending. Earlier suggestions such as H1 section/H2 slide/H3 subheading or H1 new slide were proposals, not adopted requirements.
+- **Confirmed mapping:** first Heading 1 is the presentation title/cover; Heading 2 starts a new slide; Heading 3 stays a subheading. Later Heading 1 content is preserved in flow rather than silently becoming a new slide.
 
 Do not equate a maximum slide count with permission to drop material. If limits are exceeded, explain the issue and let the user revise the input/settings.
 
@@ -60,20 +60,17 @@ Store one saved presentation containing structured slide text, order/layout, the
 - Agree limits for upload/extracted size, image size/count, text length and slide count; measure CPU, peak memory, duration and final storage before making capacity promises.
 - Clean unused extracted assets after failed/cancelled conversions or deletion/replacement, respecting saved presentation and current Live references. Never delete an image still needed by an on-air snapshot.
 
-This handover does not select a conversion library, queue implementation or storage migration. Inspect existing facilities and reuse appropriate ones after implementation approval; no new service is assumed.
+Implementation reuses PHP ZIP/DOM, existing Laravel queues, MediaAsset and R2 storage. No new dependency, service, model or migration was added.
 
-## Next discussion with the user
+## Confirmed design and remaining choices
 
-Studio Development should refine these decisions with the user before coding:
-
-1. The two visual templates, showing the five layouts in each.
-2. H1/H2/H3 mapping, paragraph/list grouping and explicit break mechanism.
-3. Readable text sizes, overflow/continuation rules and supported list nesting.
-4. Image placement, captions and floating-image limitations.
-5. What the user can adjust during review and after saving; avoid expanding into a full PowerPoint editor.
-6. Initial treatment of tables, headers/footers and other unsupported elements, with clear warnings and no silent omission.
-
-Use representative DOCX examples to evaluate designs after rules are agreed. Do not ask the user to repeat the already settled scope, add an export button, retain the source for regeneration or create another top-level section.
+- Two reviewed sample approaches: Editorial and Signal, with seven shared layout options; Cover with image includes split and side-title-background treatments.
+- User colours come from existing workspace branding, or conversion-local Primary/Accent choices. Light/Dark is independent of Studio's screen theme.
+- The user clarified **existing account default logo, not profile DP**. Conversion freezes that logo; manual Refresh logo re-reads owner branding during review and affects Live only after another explicit Send Live.
+- Review supports text/title edits, template/appearance/colour/layout changes, image selection from extracted document assets, slide splitting and fit checking. It is not a full slide-design application.
+- Overflow is measured in the browser at the native 1920×1080 stage, then split into continuations while preserving runs/wording and Unicode graphemes. It does not shrink the presentation text. Fit checking yields between slides and can be cancelled; saving is disabled until the check succeeds.
+- Unsupported tables, charts, embedded/active objects, linked images, tracked changes, foot/endnotes and headers/footers currently stop conversion with an explanation; they are not silently omitted. Wider document support requires a separate scope decision.
+- Separate image/slide counts and narrower list-depth policy remain open. Existing technical package/text/pixel and media-page bounds are safety/compatibility ceilings, not adoption of the earlier proposed product limits.
 
 ## Acceptance boundary for later implementation
 
@@ -86,3 +83,30 @@ Use representative DOCX examples to evaluate designs after rules are agreed. Do 
 - Conversion resource measurements and concurrent-job behaviour are recorded separately from visual acceptance.
 
 Product Direction & Engineering Coordination retains scope and cross-area engineering oversight. Studio Development owns the feature and template tuning; Release Integration receives only accepted implementation commits. No merge into the pending v1 release is implied by this design handover.
+
+## Implementation checkpoint — 16 December 2026
+
+Implemented on Studio's existing branch/worktree:
+
+- Files group → **Create slides from Word** → template/colour choices → asynchronous conversion → review and fit → save → existing Preview/Send Live. Existing PDF/PPTX/plain DOCX upload paths remain available.
+- `WordSlideDocument` extracts source order, wording, direct emphasis, heading/list structure, captions and inline/floating image associations. Repeated images share a content-hash asset within the presentation. Floating placement is visibly marked for review. Text following an image continues on a later slide so the picture is not moved past that text.
+- `WordPresentation` composes the agreed heading structure and freezes owner branding. The native `presentation` / `native` MediaAsset contains structured JSON and image references; no source DOCX, PDF, PPTX or server-generated slide-image set is persisted.
+- GD/WebP optimisation scales supported images to a 1920 px longest edge where it reduces bytes; smaller originals and EXIF-oriented JPEGs are preserved to avoid enlarging files or changing orientation. Source embedded-image limit is 2 MB, independently of compressed DOCX size. GD/WebP availability must be checked on deployment.
+- The `documents` queue runs conversion under its own global conversion lock, separate from live/audio command locks; timeout is 60 seconds and the lock expires after 75 seconds. The lock explicitly uses the existing shared database cache store, so an operator/worker configured with process-local array cache cannot accidentally bypass the global conversion bound. At most one pending conversion per workspace is accepted. `sync`/deferred/background/null connections are rejected for this endpoint.
+- **Worker requirement:** a supported asynchronous queue driver and a dedicated documents worker, for example `php -d memory_limit=256M artisan queue:work --queue=documents --timeout=60 --memory=192`. The worker needs the same private temporary filesystem as the upload request, existing database/cache/R2 configuration (including the existing cache-lock table) and a retry/visibility timeout above the worker timeout. No running-app environment or worker configuration has been changed.
+- Successful conversion removes the temporary DOCX only after durable review metadata and used images are stored. Failure/cancellation removes temporary material and partial image objects. Scheduled `word-slides:cleanup` expires abandoned processing after 24 hours and retries failed/deleting image cleanup; the deployment scheduler must run.
+- Native JSON plus image bytes count against the existing workspace storage allowance. The library returns small native summaries and hydrates the selected deck, using a replacement revision marker rather than version history.
+- Authenticated image access is workspace-scoped. Public-output image access requires the token's committed/prepared native snapshot and matching workspace. No account email or profile data enters output. Saved edits/manual logo refresh cannot rewrite an existing on-air snapshot. Deletion is blocked while on air; deletion status prevents a concurrent Take from reviving a removed deck.
+
+### Evidence and limitations
+
+- PHP feature coverage includes the new extraction/conversion lifecycle, real database-queue worker command, approved size limits, quota accounting, cancellation/expiry cleanup, owner branding/manual refresh, immutable Live snapshots, public-image authorization and legacy media/document/entitlement regressions. Test storage is fake R2; this is not provider-delivery proof.
+- Headless Chromium tests build and mount the actual Vue components: both templates × seven layout options × Light/Dark (including both image-cover treatments), overflow preservation, Unicode/emphasis, safe text rendering, review/save gating, Files creation controls and shared output-layer page changes. Files HTTP responses are mocked in these component tests; this is not an authenticated full-app or actual OBS/projector acceptance run.
+- Representative screenshots were inspected locally. The test harness uses existing installed browsers via `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when the system Chrome launcher is unavailable. No browser/dependency installation was performed.
+- Small resource fixture: one synthetic 3000×1500 PNG, 2,165-byte compressed DOCX. Image reduced from 63,046 to 15,970 bytes; total saved deck/images 16,949 bytes. Local conversion ~272 ms / ~0.263 CPU seconds. Whole test PHP peak allocation ~64.5 MB; whole-process maximum RSS ~162 MB. These include synthetic/fake-storage constraints and do not establish worst-case capacity or sustained Programme/audio performance.
+- Outstanding release checks: real authenticated creation flow using the final release build, actual R2 signed-image delivery and logo serving, deployed worker/scheduler configuration, projector/OBS reception and representative complex/max-bound documents while live audio/video runs. Existing user content and running Programme were not changed to perform these checks.
+- This feature stays outside pending v1/audio acceptance until separately reviewed and accepted. No merge into `version-1.1`/`main` or deployment is implied.
+
+Validation commands use PHP 8.5 and installed Node 22.23.5. The focused PHP run covers `WordSlidesTest`, `WordPresentationWorkflowTest`, `DocumentPagesTest`, `MediaWorkflowTest` and `PlanAccessTest`; JavaScript/browser component coverage is `native-presentation.test.js` and `word-slide-style.test.js`. The production Vite compilation targets a temporary directory for this area check; Release Integration must rebuild its own final assets after acceptance.
+
+Focused final source verification: **53 PHP tests / 1,585 assertions**, **10 JavaScript/browser component tests**, Pint and Vite production compilation passed. Browser tests use mocked Files HTTP responses and PHP tests use fake R2; real provider/hardware/deployed acceptance remains pending as listed above.

@@ -14,7 +14,9 @@ use App\WorkspaceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -24,7 +26,13 @@ class MediaController extends Controller
 {
     public function index(Request $request, R2MediaStorage $storage): JsonResponse
     {
-        return response()->json(['assets' => MediaAsset::where('user_id', $request->user()->workspaceId())->latest()->get(), 'groups' => MediaGroup::where('user_id', $request->user()->workspaceId())->orderBy('name')->get(), 'cloud_ready' => $storage->configured(), 'max_upload_bytes' => config('media.max_upload_bytes'), 'library_limit_bytes' => app(WorkspaceAccess::class)->storageLimit($request->user())]);
+        return response()->json(['assets' => MediaAsset::where('user_id', $request->user()->workspaceId())->latest()->get()->map(function (MediaAsset $asset): MediaAsset {
+            if ($asset->kind === 'presentation') {
+                $asset->metadata = [...Arr::except($asset->metadata ?? [], ['slides', 'assets']), 'native_summary' => true];
+            }
+
+            return $asset;
+        }), 'groups' => MediaGroup::where('user_id', $request->user()->workspaceId())->orderBy('name')->get(), 'cloud_ready' => $storage->configured(), 'max_upload_bytes' => config('media.max_upload_bytes'), 'library_limit_bytes' => app(WorkspaceAccess::class)->storageLimit($request->user())]);
     }
 
     public function createGroup(Request $request): JsonResponse
@@ -74,7 +82,7 @@ class MediaController extends Controller
             return;
         }
         $kinds = match ($assetKind) {
-            'pdf', 'slides', 'docx' => ['file'],
+            'pdf', 'slides', 'docx', 'presentation' => ['file'],
             'image' => ['image', 'slideshow'],
             default => [$assetKind],
         };
@@ -149,6 +157,9 @@ class MediaController extends Controller
         $data = $request->validate(['asset_id' => ['required', 'uuid']]);
         $asset = MediaAsset::findOrFail($data['asset_id']);
         $this->authorizeAsset($request, $asset);
+        if ($asset->kind === 'presentation') {
+            app(WorkspaceAccess::class)->requireFeature($request->user(), 'file');
+        }
         abort_unless($asset->status === 'ready', 422);
         $background = app(MediaBackground::class)->forAsset($asset);
         $state = DB::transaction(function () use ($background): StudioState {
@@ -196,7 +207,7 @@ class MediaController extends Controller
     {
         $this->authorizeAsset($request, $mediaAsset);
         abort_unless($mediaAsset->source === 'r2', 422);
-        abort_if($mediaAsset->kind === 'docx' || isset($mediaAsset->metadata['original_format']), 422, 'Converted documents cannot be completed through the media upload endpoint.');
+        abort_if(in_array($mediaAsset->kind, ['docx', 'presentation'], true) || isset($mediaAsset->metadata['original_format']), 422, 'Converted documents cannot be completed through the media upload endpoint.');
         $metadata = $request->validate(['duration' => ['nullable', 'numeric', 'min:0', 'max:864000'], 'pages' => ['nullable', 'integer', 'between:1,2000']]);
         abort_unless($storage->verify($mediaAsset), 422, 'The upload is incomplete or its size/type differs. Retry the upload.');
         $mediaAsset->update(['status' => 'ready', 'metadata' => $metadata]);
@@ -207,7 +218,7 @@ class MediaController extends Controller
     public function metadata(Request $request, MediaAsset $mediaAsset): JsonResponse
     {
         $this->authorizeAsset($request, $mediaAsset);
-        if ($mediaAsset->kind === 'docx' || isset($mediaAsset->metadata['original_format'])) {
+        if (in_array($mediaAsset->kind, ['docx', 'presentation'], true) || isset($mediaAsset->metadata['original_format'])) {
             return response()->json($mediaAsset);
         }
         $data = $request->validate(['duration' => ['sometimes', 'numeric', 'min:0', 'max:864000'], 'pages' => ['sometimes', 'integer', 'between:1,2000']]);
@@ -246,12 +257,19 @@ class MediaController extends Controller
         $data = $request->validate(['asset_id' => ['required', 'uuid'], 'keep_graphics' => ['sometimes', 'boolean'], 'position' => ['sometimes', 'numeric', 'between:0,864000'], 'playing' => ['sometimes', 'boolean'], 'page' => ['sometimes', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
         $asset = MediaAsset::findOrFail($data['asset_id']);
         $this->authorizeAsset($request, $asset);
+        if ($asset->kind === 'presentation') {
+            app(WorkspaceAccess::class)->requireFeature($request->user(), 'file');
+        }
         abort_unless($asset->status === 'ready', 422, 'Finish uploading before sending this asset to Live.');
-        if (in_array($asset->kind, ['pdf', 'docx'], true) && isset($asset->metadata['pages'])) {
+        if (in_array($asset->kind, ['pdf', 'docx', 'presentation'], true) && isset($asset->metadata['pages'])) {
             abort_if(($data['page'] ?? 1) > $asset->metadata['pages'], 422, 'Choose an available PDF page.');
         }
         $background = app(MediaBackground::class)->forAsset($asset);
         $state = DB::transaction(function () use ($asset, $data, $background, $request): StudioState {
+            if ($asset->kind === 'presentation') {
+                User::whereKey($asset->user_id)->lockForUpdate()->firstOrFail();
+                abort_unless(MediaAsset::lockForUpdate()->find($asset->id)?->status === 'ready', 409, 'This presentation is no longer available.');
+            }
             $state = StudioState::forUser(lock: true);
             if (array_key_exists('keep_graphics', $data)) {
                 $state->snapshot = $data['keep_graphics'] && $state->snapshot
@@ -298,8 +316,8 @@ class MediaController extends Controller
                 $background['playing'] = $data['action'] === 'play';
             }
             if ($data['action'] === 'page') {
-                abort_unless(in_array($asset->kind, ['pdf', 'docx', 'slides', 'slideshow']), 422);
-                abort_if($data['page'] > ($asset->kind === 'slideshow' ? count($background['metadata']['slides']) : ($asset->metadata['pages'] ?? 2000)), 422);
+                abort_unless(in_array($asset->kind, ['pdf', 'docx', 'presentation', 'slides', 'slideshow']), 422);
+                abort_if($data['page'] > ($asset->kind === 'slideshow' ? count($background['metadata']['slides']) : ($background['metadata']['pages'] ?? 2000)), 422);
                 if ($asset->kind === 'slideshow') {
                     $background['position'] = ($data['page'] - 1) * $background['metadata']['interval'];
                 }
@@ -340,6 +358,20 @@ class MediaController extends Controller
     public function destroy(Request $request, MediaAsset $mediaAsset): JsonResponse
     {
         $this->authorizeAsset($request, $mediaAsset);
+        if ($mediaAsset->kind === 'presentation' && $mediaAsset->source === 'native') {
+            DB::transaction(function () use ($mediaAsset): void {
+                User::whereKey($mediaAsset->user_id)->lockForUpdate()->firstOrFail();
+                $current = MediaAsset::lockForUpdate()->findOrFail($mediaAsset->id);
+                abort_if(StudioState::where('background->id', $current->id)->exists(), 409, 'Stop this background before removing it.');
+                $current->update(['status' => 'deleting']);
+                StudioState::where('prepared_media->id', $current->id)->update(['prepared_media' => null, 'revision' => DB::raw('revision + 1')]);
+            });
+            abort_unless(Storage::disk('r2')->deleteDirectory('workspaces/'.$mediaAsset->user_id.'/presentations/'.$mediaAsset->id), 503, 'Image cleanup will be retried.');
+            File::deleteDirectory(storage_path('app/private/word-slides/'.$mediaAsset->id));
+            $mediaAsset->delete();
+
+            return response()->json(['ok' => true]);
+        }
         abort_if(StudioState::where('background->id', $mediaAsset->id)->exists(), 409, 'Stop this background before removing it.');
         foreach (MediaAsset::where('kind', 'slideshow')->get() as $slideshow) {
             abort_if(in_array($mediaAsset->id, $slideshow->metadata['image_ids'] ?? [], true), 409, 'Remove this image from its slideshow before deleting it.');

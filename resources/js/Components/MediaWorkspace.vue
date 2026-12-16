@@ -35,6 +35,45 @@ import { mediaPosition, slideshowIndex } from "../lib/media";
 import { optimiseImage } from "../lib/image-upload";
 import PdfPage from "./PdfPage.vue";
 import DocumentPage from "./DocumentPage.vue";
+import NativePresentation from "./NativePresentation.vue";
+import WordSlidesEditor from "./WordSlidesEditor.vue";
+const wordEditor = ref(false);
+async function openWord() {
+    try {
+        await ensureGroup();
+        selectedId.value = "";
+        await nextTick();
+        wordEditor.value = true;
+        emit("ready", false);
+    } catch (e) {
+        error.value = e.message;
+    }
+}
+function wordSaved(asset) {
+    assets.value = [
+        asset,
+        ...assets.value.filter((row) => row.id !== asset.id),
+    ];
+    selectedId.value = asset.id;
+    addingItem.value = false;
+    wordEditor.value = false;
+    pages.value = asset.metadata.pages;
+}
+function wordCancelled(id) {
+    assets.value = assets.value.filter((asset) => asset.id !== id);
+    selectedId.value = "";
+    wordEditor.value = false;
+    emit("preview", null);
+}
+function closeWord() {
+    wordEditor.value = false;
+    emit("preview", preview.value);
+}
+function wordCreated(asset) {
+    assets.value.unshift(asset);
+    selectedId.value = asset.id;
+    addingItem.value = false;
+}
 const props = defineProps({
     kind: String,
     previewFit: { type: String, default: "contain" },
@@ -352,7 +391,7 @@ const all = computed(() => assets.value);
 const sectionAssets = computed(() =>
     all.value.filter((a) =>
         props.kind === "file"
-            ? ["pdf", "slides", "docx"].includes(a.kind)
+            ? ["pdf", "slides", "docx", "presentation"].includes(a.kind)
             : ["video", "image", "slideshow"].includes(a.kind),
     ),
 );
@@ -380,7 +419,7 @@ const groupKey = computed(
 );
 function matchesKind(asset, type) {
     return type === "file"
-        ? ["pdf", "slides", "docx"].includes(asset.kind)
+        ? ["pdf", "slides", "docx", "presentation"].includes(asset.kind)
         : asset.kind === type;
 }
 const groupChoices = computed(() => [
@@ -389,7 +428,7 @@ const groupChoices = computed(() => [
             sectionAssets.value
                 .filter((a) => !a.group_id)
                 .map((a) =>
-                    ["pdf", "slides", "docx"].includes(a.kind)
+                    ["pdf", "slides", "docx", "presentation"].includes(a.kind)
                         ? "file"
                         : a.kind,
                 ),
@@ -627,7 +666,8 @@ const sourceUrl = computed(() =>
         : selected.value?.url,
 );
 const preview = computed(() =>
-    selected.value?.status === "ready"
+    selected.value?.status === "ready" &&
+    !selected.value.metadata?.native_summary
         ? {
               ...selected.value,
               keep_graphics: keepGraphics.value,
@@ -659,9 +699,30 @@ const preview = computed(() =>
           }
         : null,
 );
+watch(
+    () => selected.value?.metadata?.native_summary,
+    async (summary) => {
+        if (!summary || selected.value?.kind !== "presentation") return;
+        const id = selected.value.id;
+        try {
+            const asset = await api(`/studio/word-slides/${id}`);
+            if (selected.value?.id === id)
+                assets.value = assets.value.map((row) =>
+                    row.id === id ? asset : row,
+                );
+        } catch (e) {
+            error.value = e.message;
+        }
+    },
+    { immediate: true },
+);
 const ready = computed(
     () =>
-        !!selected.value && selected.value.status === "ready" && !working.value,
+        !!selected.value &&
+        selected.value.status === "ready" &&
+        !working.value &&
+        !wordEditor.value &&
+        !selected.value.metadata?.native_summary,
 );
 const pageNumbers = computed(() =>
     Array.from(
@@ -669,10 +730,16 @@ const pageNumbers = computed(() =>
         (_, i) => pageWindow.value + i + 1,
     ),
 );
-watch(preview, (value) => emit("preview", value), {
-    deep: true,
-    immediate: true,
-});
+watch(
+    preview,
+    (value) => {
+        if (!wordEditor.value) emit("preview", value);
+    },
+    {
+        deep: true,
+        immediate: true,
+    },
+);
 watch(ready, (value) => emit("ready", value), { immediate: true });
 watch(
     [
@@ -729,6 +796,7 @@ watch(
         }
         if (!id) return;
         const asset = selected.value;
+        if (asset.kind !== "presentation") wordEditor.value = false;
         editingItem.value = false;
         if (asset.kind === "slideshow" && slideshowDraft.value?.id !== id)
             editSlideshow(asset);
@@ -763,9 +831,15 @@ function clock(seconds) {
 function reconcile(previous, incoming) {
     const known = new Map(previous.map((row) => [row.id, row]));
     return incoming.map((row) =>
-        JSON.stringify(known.get(row.id)) === JSON.stringify(row)
+        row.kind === "presentation" &&
+        row.metadata?.native_summary &&
+        known.has(row.id) &&
+        known.get(row.id)?.updated_at === row.updated_at &&
+        known.get(row.id)?.metadata?.revision === row.metadata.revision
             ? known.get(row.id)
-            : row,
+            : JSON.stringify(known.get(row.id)) === JSON.stringify(row)
+              ? known.get(row.id)
+              : row,
     );
 }
 async function load(silent = false) {
@@ -1493,7 +1567,34 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     {{ livePlaying ? "Pause live" : "Play live" }}
                 </button>
             </div>
-            <div class="editor-scroll">
+            <div v-if="kind === 'file' && !groupDraft" class="media-toolbar">
+                <button class="secondary" :disabled="working" @click="openWord">
+                    Create slides from Word
+                </button>
+                <button
+                    v-if="selected?.kind === 'presentation'"
+                    class="text-button"
+                    @click="wordEditor = true"
+                >
+                    {{
+                        selected.status === "processing"
+                            ? "Conversion status"
+                            : "Review presentation"
+                    }}
+                </button>
+            </div>
+            <WordSlidesEditor
+                class="editor-scroll"
+                v-if="wordEditor"
+                :asset="selected?.kind === 'presentation' ? selected : null"
+                :group-id="groupId"
+                @created="wordCreated"
+                @cancelled="wordCancelled"
+                @saved="wordSaved"
+                @preview="emit('preview', $event)"
+                @close="closeWord"
+            />
+            <div v-else class="editor-scroll">
                 <p v-if="error" class="media-notice error" role="alert">
                     {{ error }}
                 </p>
@@ -1605,7 +1706,9 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                             ? `${asset.metadata.image_ids.length} images · Slideshow`
                                             : asset.source === "r2"
                                               ? "Uploaded file"
-                                              : "Public link"
+                                              : asset.source === "native"
+                                                ? `${asset.metadata.pages || 0} slides · ${asset.status === "review" ? "Needs review" : asset.status}`
+                                                : "Public link"
                                     }}</small>
                                 </span>
                             </div>
@@ -1975,7 +2078,12 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             sent live</label
                         ></template
                     >
-                    <template v-if="['pdf', 'docx'].includes(selected.kind)"
+                    <template
+                        v-if="
+                            ['pdf', 'docx', 'presentation'].includes(
+                                selected.kind,
+                            )
+                        "
                         ><div class="field-row">
                             <h3>Document pages</h3>
                             <span>{{ page }} / {{ pages }}</span>
@@ -1995,8 +2103,13 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                 :aria-label="`Preview page ${number}`"
                                 @click="page = number"
                             >
+                                <NativePresentation
+                                    v-if="selected.kind === 'presentation'"
+                                    :metadata="selected.metadata"
+                                    :page="number"
+                                />
                                 <DocumentPage
-                                    v-if="selected.kind === 'docx'"
+                                    v-else-if="selected.kind === 'docx'"
                                     :metadata="selected.metadata"
                                     :page="number"
                                 />
@@ -2160,7 +2273,11 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             </button>
                         </div>
                         <div
-                            v-if="['pdf', 'docx'].includes(selected.kind)"
+                            v-if="
+                                ['pdf', 'docx', 'presentation'].includes(
+                                    selected.kind,
+                                )
+                            "
                             class="field-row"
                         >
                             <button

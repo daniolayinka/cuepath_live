@@ -62,7 +62,7 @@ class WorkspaceAccess
 
     public function usedStorage(User $user): int
     {
-        return (int) MediaAsset::where('user_id', $user->workspaceId())->where('source', 'r2')->sum('size');
+        return (int) MediaAsset::where('user_id', $user->workspaceId())->whereIn('source', ['r2', 'native'])->sum('size');
     }
 
     public function requireSeat(User $owner, ?int $exceptMember = null, ?string $exceptInvitation = null): void

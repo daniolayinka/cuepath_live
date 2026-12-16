@@ -28,6 +28,7 @@ use App\Http\Controllers\StudioController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TickerController;
 use App\Http\Controllers\TranscriptController;
+use App\Http\Controllers\WordSlidesController;
 use App\Http\Middleware\EnsureAdminSession;
 use App\Http\Middleware\EnsureCustomerOnboarding;
 use App\Http\Middleware\EnsurePlanAccess;
@@ -147,6 +148,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class])->group(function () 
 Route::get('/output/{token}', [OutputController::class, 'show'])->where('token', '[a-zA-Z0-9]{64}')->name('output');
 Route::get('/projector/{token}', [ProjectorController::class, 'show'])->where('token', '[a-zA-Z0-9]{64}')->name('projector');
 Route::get('/output/{token}/state', [OutputController::class, 'state'])->where('token', '[a-zA-Z0-9]{64}')->name('output.state');
+Route::get('/output/{token}/word-slides/{mediaAsset}/images/{ref}', [WordSlidesController::class, 'output'])->where('token', '[a-zA-Z0-9]{64}')->where('ref', '[a-f0-9]{64}')->name('output.word-image');
 Route::get('/output/{token}/media/{mediaAsset}', [MediaController::class, 'output'])->where('token', '[a-zA-Z0-9]{64}')->name('output.media');
 Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::class])->group(function () {
     Route::get('/companion', [CompanionController::class, 'show'])->name('companion');
@@ -158,6 +160,11 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
         Route::delete('/pair/{pairing}', [CompanionController::class, 'revoke'])->whereUuid('pairing');
         Route::post('/control', [CompanionController::class, 'control'])->middleware('throttle:180,1');
     });
+    Route::get('/studio/word-slides/branding', [WordSlidesController::class, 'branding'])->name('studio.word-branding');
+    Route::post('/studio/word-slides', [WordSlidesController::class, 'store'])->middleware('throttle:6,1');
+    Route::get('/studio/word-slides/{mediaAsset}', [WordSlidesController::class, 'show']);
+    Route::put('/studio/word-slides/{mediaAsset}', [WordSlidesController::class, 'update']);
+    Route::get('/studio/word-slides/{mediaAsset}/images/{ref}', [WordSlidesController::class, 'image'])->where('ref', '[a-f0-9]{64}')->name('studio.word-image');
     Route::post('/studio/documents', [DocumentController::class, 'store'])->middleware('throttle:6,1');
     Route::patch('/studio/documents/{mediaAsset}/size', [DocumentController::class, 'resize']);
     Route::get('/studio/songs/import', [SongImportController::class, 'show'])->name('songs.import');

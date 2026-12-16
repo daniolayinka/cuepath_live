@@ -9,6 +9,9 @@ class MediaBackground
     public function forAsset(MediaAsset $asset): array
     {
         $metadata = $asset->metadata ?? [];
+        if ($asset->kind === 'presentation') {
+            $metadata = app(WordPresentation::class)->payload($asset);
+        }
         if ($asset->kind === 'slideshow') {
             $ids = $metadata['image_ids'] ?? [];
             $images = MediaAsset::where('user_id', $asset->user_id)->where('kind', 'image')->where('status', 'ready')->whereIn('id', $ids)->get()->keyBy('id');

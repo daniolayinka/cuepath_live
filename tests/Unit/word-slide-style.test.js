@@ -1,0 +1,84 @@
+import { splitOverflowSlide } from "../../resources/js/lib/word-slide-pagination.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+    slidePalette,
+    runsText,
+} from "../../resources/js/lib/word-slide-style.js";
+const lum = (hex) => {
+    const values = [1, 3, 5]
+        .map((index) => parseInt(hex.slice(index, index + 2), 16) / 255)
+        .map((value) =>
+            value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+        );
+    return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+};
+test("account colours keep readable text in both appearances, including extreme choices", () => {
+    for (const primary of [
+        "#0f2b6a",
+        "#ffffff",
+        "#000000",
+        "#ff00ff",
+        "#ffff00",
+        "#223344",
+    ]) {
+        for (const appearance of ["light", "dark"]) {
+            const settings = { primary, accent: "#9bb202", appearance };
+            const palette = slidePalette(settings);
+            const ink = lum(palette["--slide-ink"]),
+                paper = lum(palette["--slide-paper"]);
+            assert.ok(
+                (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05) >=
+                    4.5,
+            );
+            assert.deepEqual(settings, {
+                primary,
+                accent: "#9bb202",
+                appearance,
+            });
+            assert.equal(palette["--slide-accent"], "#9bb202");
+        }
+    }
+});
+test("invalid values cannot become CSS expressions", () => {
+    const palette = slidePalette({
+        primary: "url(https://example.test)",
+        accent: "var(--other)",
+    });
+    for (const [key, value] of Object.entries(palette))
+        assert.match(
+            value,
+            key === "--slide-overlay" ? /^\d+%$/ : /^#[0-9a-f]{6}$/,
+        );
+});
+test("reading slide text preserves unicode, whitespace and order", () => {
+    assert.equal(
+        runsText({
+            runs: [{ text: "Ẹ káàbọ̀. ", bold: true }, { text: "欢迎\nNext" }],
+        }),
+        "Ẹ káàbọ̀. 欢迎\nNext",
+    );
+});
+
+test("continuation preserves unicode graphemes, whitespace and emphasis", () => {
+    const original = "Ẹ káàbọ̀ 👨‍👩‍👧‍👦 欢迎 ";
+    const parts = splitOverflowSlide(
+        {
+            id: "a",
+            title: "",
+            layout: "content",
+            blocks: [{ type: "text", runs: [{ text: original, bold: true }] }],
+        },
+        "b",
+    );
+    assert.equal(
+        parts
+            .flatMap((slide) => slide.blocks)
+            .map(runsText)
+            .join(""),
+        original,
+    );
+    assert.ok(parts.every((slide) => slide.blocks[0].runs[0].bold));
+    const before = parts[0].blocks[0].runs[0].text;
+    assert.ok(!before.endsWith("\u200d"));
+});

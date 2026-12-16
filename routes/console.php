@@ -18,3 +18,5 @@ Artisan::command('inspire', function () {
 Schedule::command('studio-audio:reconcile')->everyMinute()->withoutOverlapping();
 
 Schedule::command('live-inputs:reconcile')->everyMinute()->withoutOverlapping();
+
+Schedule::command('word-slides:cleanup')->hourly()->withoutOverlapping();
