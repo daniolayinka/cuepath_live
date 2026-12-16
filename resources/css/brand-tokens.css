@@ -1,0 +1,77 @@
+/*
+ * CUEPATH BRAND COLOUR SOURCE OF TRUTH — approved navy / lime / periwinkle.
+ * All agents: use these tokens in new or edited UI. Do not substitute near-black
+ * for navy surfaces or introduce alternate navy/lime/periwinkle hex values.
+ * White and black are text/surface neutrals, not additional brand colours.
+ * Derived tints below are for borders, muted copy and interaction states only.
+ * Keep original product screenshots, logos and provider logos unchanged.
+ * See resources/AGENTS.md and docs/BRAND-GUIDELINES.md before styling pages.
+ */
+:root {
+    --cuepath-navy: #0f2b6a;
+    --cuepath-lime: #9bb202;
+    --cuepath-periwinkle: #8791c7;
+    --cuepath-white: #ffffff;
+    --cuepath-black: #101010;
+
+    --cuepath-ink: var(--cuepath-black);
+    --cuepath-ink-muted: color-mix(
+        in srgb,
+        var(--cuepath-black) 72%,
+        var(--cuepath-white)
+    );
+    --cuepath-on-brand: var(--cuepath-white);
+    --cuepath-on-brand-muted: color-mix(
+        in srgb,
+        var(--cuepath-white) 80%,
+        transparent
+    );
+    --cuepath-surface: var(--cuepath-white);
+    /* Explicitly approved product-demo background; use for both section and sticky stage. */
+    --cuepath-surface-demo: #f1f2f9;
+    --cuepath-surface-soft: color-mix(
+        in srgb,
+        var(--cuepath-periwinkle) 12%,
+        var(--cuepath-white)
+    );
+    --cuepath-border: color-mix(
+        in srgb,
+        var(--cuepath-periwinkle) 45%,
+        var(--cuepath-white)
+    );
+    --cuepath-border-on-brand: color-mix(
+        in srgb,
+        var(--cuepath-white) 24%,
+        transparent
+    );
+    --cuepath-focus: var(--cuepath-periwinkle);
+    --cuepath-focus-soft: color-mix(
+        in srgb,
+        var(--cuepath-periwinkle) 40%,
+        transparent
+    );
+    --cuepath-action-hover: color-mix(
+        in srgb,
+        var(--cuepath-lime) 90%,
+        var(--cuepath-white)
+    );
+    --cuepath-success-surface: color-mix(
+        in srgb,
+        var(--cuepath-lime) 15%,
+        var(--cuepath-white)
+    );
+    --cuepath-success-border: color-mix(
+        in srgb,
+        var(--cuepath-lime) 60%,
+        var(--cuepath-white)
+    );
+    --cuepath-shadow: color-mix(in srgb, var(--cuepath-black) 24%, transparent);
+    --cuepath-shadow-soft: color-mix(
+        in srgb,
+        var(--cuepath-navy) 10%,
+        transparent
+    );
+
+    /* Semantic validation feedback is not a brand accent. */
+    --cuepath-error: #ad2439;
+}

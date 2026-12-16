@@ -58,3 +58,14 @@ function submit() {
         </section>
     </main>
 </template>
+
+<style scoped>
+.auth-story h1 {
+    font-size: var(--cuepath-type-section);
+    line-height: 1.2;
+}
+.auth-panel h2 {
+    font-size: var(--cuepath-type-form-title);
+    line-height: 1.25;
+}
+</style>

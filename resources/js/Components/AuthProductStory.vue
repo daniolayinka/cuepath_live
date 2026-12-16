@@ -1,359 +1,194 @@
 <script setup>
-import { Mic, Link, FileText, ArrowLeft, ArrowRight } from "lucide-vue-next";
-import MarketingOutput from "./MarketingOutput.vue";
+import { computed } from "vue";
+const props = defineProps({ mode: { type: String, default: "login" } });
+const story = computed(
+    () =>
+        ({
+            register: {
+                heading: "Your next live\nmoment starts here.",
+                text: "Start with songs. Build your library. Prepare what comes next, on your own or with your team.",
+            },
+            forgot: {
+                heading: "Back to your\nnext live moment.",
+                text: "Your content and your workspace will be here when you return.",
+            },
+            reset: {
+                heading: "A fresh start.\nThe same workspace.",
+                text: "Choose a new password, then get back to preparing your next cue.",
+            },
+            verify: {
+                heading: "One step closer\nto your next cue.",
+                text: "Verify your email to continue setting up your presentation workspace.",
+            },
+            workspace: {
+                heading: "A home for\nyour next live moment.",
+                text: "Keep your songs, Scripture, graphics and media together in your own workspace.",
+            },
+        })[props.mode] ?? {
+            heading: "Prepare the next cue.\nKeep the moment steady.",
+            text: "Scripture, lyrics, slides and speaker graphics. Preview privately, then send it live when you are ready.",
+        },
+);
 </script>
+
 <template>
-    <section
-        class="auth-product-story"
-        aria-label="What you can present with CuePath"
-    >
-        <div class="auth-art-heading">
-            <span><i></i> Audience outputs · Live ready</span
-            ><small>From cue to screen.</small>
-        </div>
-        <div class="auth-feature-collage">
-            <div class="auth-program">
-                <MarketingOutput
-                    kind="speaker"
-                    image="/marketing/auth-speaker.jpg"
-                />
-                <div class="auth-ticker-sample">
-                    Refreshments are available in the foyer · The next session
-                    begins shortly
-                </div>
-            </div>
-            <div class="auth-output-pair">
-                <div class="auth-quote-sample">
-                    <span>EXCERPT SLIDE</span>
-                    <blockquote>
-                        “Small steps. Shared purpose. Lasting change.”
-                    </blockquote>
-                    <i></i>
-                </div>
-                <div class="auth-song-sample">
-                    <span>VERSE 1 <b>SONG</b></span>
-                    <p>
-                        A new day is rising<br />Hope is alive<br />We lift our
-                        voices<br />Together we shine
-                    </p>
-                    <i></i>
-                </div>
-            </div>
-            <div class="auth-supporting-output">
-                <div class="auth-transcript-sample">
-                    <strong>LIVE TRANSCRIPTION <Mic :size="15" /></strong
-                    ><small>Event microphone</small>
-                    <p>
-                        “Welcome everyone to the afternoon keynote. Please take
-                        your seats.”
-                    </p>
-                    <span>Review. Then send live.</span>
-                </div>
-                <div class="auth-media-sample">
-                    <strong>VIDEO & IMAGES</strong
-                    ><img
-                        :src="'/marketing/auth-hall.jpg'"
-                        alt=""
-                        loading="lazy"
-                    /><span
-                        ><Link :size="13" /> Upload or add a video link</span
-                    >
-                </div>
-                <div class="auth-document-sample">
-                    <strong><FileText :size="15" /> DOCUMENTS</strong
-                    ><small>PDF · PPTX · DOCX text</small>
-                    <div class="auth-remote-sample">
-                        <span>CUEPATH COMPANION</span><small>Live screen</small>
-                        <p>Your next moment.</p>
-                        <div>
-                            <span><ArrowLeft :size="15" /> Previous</span
-                            ><span>Next <ArrowRight :size="15" /></span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <p class="auth-art-caption">
-            Browser-based live-event presentation. Your content, your timing.
+    <aside class="auth-product-story" aria-labelledby="auth-story-title">
+        <p class="auth-eyebrow">
+            <span aria-hidden="true"></span> BROWSER-BASED PRESENTATION STUDIO
         </p>
-    </section>
+        <div class="auth-story-copy">
+            <h2 id="auth-story-title">{{ story.heading }}</h2>
+            <p>{{ story.text }}</p>
+        </div>
+        <figure class="auth-studio-figure">
+            <img
+                class="auth-studio-screen"
+                :src="'/marketing/landing/studio-bible.jpg'"
+                alt="CuePath studio with Scripture prepared in Preview while the current passage remains Live"
+                width="1460"
+                height="808"
+                fetchpriority="high"
+            />
+            <figcaption>
+                <span class="preview-dot" aria-hidden="true"></span> Prepare in
+                Preview. Present on your terms.
+            </figcaption>
+        </figure>
+        <div class="auth-story-bottom">
+            <p>From cue to screen.</p>
+            <span>YOUR CONTENT. YOUR TIMING.</span>
+        </div>
+    </aside>
 </template>
+
 <style scoped>
 .auth-product-story {
-    background: #0f2b6a;
-    color: #fff;
-    padding: 40px;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    min-height: 680px;
+    padding: clamp(36px, 4vw, 66px);
+    background: var(--cuepath-navy);
+    color: var(--cuepath-white);
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 42px;
-    min-width: 0;
     overflow: hidden;
+    min-width: 0;
     font-family: Inter, Arial, sans-serif;
 }
-.auth-art-heading {
+.auth-eyebrow {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 15px;
+    gap: 10px;
     font-size: 10px;
-    letter-spacing: 0.055em;
     font-weight: 600;
-    color: #d6dcf1;
+    letter-spacing: 0.13em;
+    color: var(--cuepath-on-brand-muted);
+    margin: 0 0 32px;
 }
-.auth-art-heading > span {
-    padding: 8px 12px;
-    border: 1px solid #8791c75c;
-    border-radius: 30px;
-    background: #26386a;
-    display: flex;
-    gap: 9px;
-    align-items: center;
-}
-.auth-art-heading i {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #c8dc3f;
+.auth-eyebrow > span {
+    width: 6px;
+    height: 6px;
     flex: none;
+    border-radius: 50%;
+    background: var(--cuepath-lime);
 }
-.auth-art-heading small {
-    font-size: 10px;
-    color: #b9c6ec;
-    letter-spacing: 0;
-}
-.auth-feature-collage {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-.auth-program {
-    border: 1px solid #8791c77a;
-    border-radius: 14px;
-    overflow: hidden;
-}
-.auth-program :deep(.marketing-name) {
-    left: 2.5%;
-    right: auto;
-    bottom: 3%;
-    border-top: 0;
-    border-left: 4px solid #b7cc14;
-    padding: 2% 3%;
-    border-radius: 7px;
-    max-width: 90%;
-    background: #0f2b6aed;
-}
-.auth-program :deep(.marketing-name strong) {
-    font-size: 3.6cqw;
-}
-.auth-program :deep(.marketing-name span) {
-    font-size: 2.3cqw;
-}
-.auth-ticker-sample {
-    white-space: nowrap;
-    overflow: hidden;
-    padding: 9px 15px;
-    background: #24366a;
-    color: #dbe1f7;
-    font-size: 10px;
-    letter-spacing: 0.02em;
-    border-top: 1px solid #8791c760;
-}
-.auth-output-pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
-}
-.auth-quote-sample,
-.auth-song-sample {
-    border-radius: 12px;
-    border: 1px solid #8791c75c;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    min-height: 175px;
-}
-.auth-quote-sample {
-    background: #fff;
-    color: #10204d;
-}
-.auth-output-pair span {
-    font-size: 10px;
-    letter-spacing: 0.04em;
-    color: #566d9e;
-}
-.auth-quote-sample blockquote {
+.auth-story-copy h2 {
     font:
-        600 clamp(17px, 1.6vw, 26px)/1.4 "Plus Jakarta Sans",
+        700 var(--cuepath-type-section)/1.17 "CuePath Display",
         sans-serif;
-    margin: 24px 0;
+    letter-spacing: -0.025em;
+    white-space: pre-line;
+    margin: 0 0 22px;
 }
-.auth-output-pair i {
-    width: 28px;
-    height: 4px;
-    background: #b4ca15;
-    border-radius: 2px;
-    margin-top: auto;
+.auth-story-copy > p {
+    color: var(--cuepath-on-brand-muted);
+    font-size: 15px;
+    line-height: 1.8;
+    max-width: 490px;
+    margin: 0 0 36px;
 }
-.auth-song-sample {
-    background: #22366a;
-}
-.auth-song-sample > span {
-    color: #c4d0f4;
-    display: flex;
-    justify-content: space-between;
-}
-.auth-song-sample b {
-    color: #c5d744;
-    font-weight: 600;
-}
-.auth-song-sample p {
-    font-size: clamp(14px, 1.3vw, 21px);
-    line-height: 1.65;
-    margin: 20px 0;
-}
-.auth-supporting-output {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-}
-.auth-supporting-output > div {
-    background: #f7f8ff;
-    color: #132651;
-    border: 1px solid #8791c780;
-    border-radius: 12px;
-    padding: 14px;
-    min-width: 0;
-    position: relative;
-}
-.auth-supporting-output strong {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-    font-size: 10px;
-    letter-spacing: 0.03em;
-    white-space: nowrap;
-}
-.auth-supporting-output small {
-    display: block;
-    color: #63708b;
-    font-size: 9px;
-    margin: 13px 0;
-}
-.auth-transcript-sample p {
-    padding: 9px;
-    background: #fff;
-    border-left: 3px solid #9db202;
-    border-radius: 5px;
-    font-size: 11px;
-    line-height: 1.6;
-    margin: 10px 0;
-}
-.auth-transcript-sample > span {
-    font-size: 9px;
-    color: #64708b;
-}
-.auth-media-sample > img {
-    width: 100%;
-    aspect-ratio: 16/10;
-    object-fit: cover;
-    display: block;
-    border-radius: 6px;
-    margin: 16px 0;
-}
-.auth-media-sample > span {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 9px;
-    color: #5c6884;
-    line-height: 1.5;
-}
-.auth-remote-sample {
-    background: #10234f;
-    color: #fff;
-    padding: 14px 9px 9px;
-    border: 3px solid #4c5b8b;
-    border-radius: 16px;
-    margin-top: 15px;
-    box-shadow: 0 5px 14px #0f2b6a20;
-}
-.auth-remote-sample > span {
-    font-size: 8px;
-    letter-spacing: 0.03em;
-}
-.auth-remote-sample > small {
-    font-size: 8px;
-    margin: 10px 0 7px;
-    color: #b4c1e5;
-}
-.auth-remote-sample > p {
-    font-size: 12px;
-    min-height: 42px;
-    display: grid;
-    place-items: center;
-    border: 1px solid #6675a555;
-    border-radius: 4px;
-    margin: 0 0 10px;
-    padding: 5px;
-    text-align: center;
-}
-.auth-remote-sample > div {
-    display: flex;
-    gap: 5px;
-}
-.auth-remote-sample > div > span {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    padding: 7px 4px;
-    background: #293e72;
-    border-radius: 4px;
-    font-size: 8px;
-    flex: 1;
-}
-.auth-remote-sample > div > span:last-child {
-    background: #9db202;
-    color: #10204d;
-    font-weight: 700;
-}
-.auth-art-caption {
-    font-size: 12px;
-    line-height: 1.6;
-    color: #cad4f2;
+.auth-studio-figure {
     margin: 0;
-    letter-spacing: 0.01em;
+    width: 100%;
 }
-@media (max-width: 1150px) {
-    .auth-product-story {
-        padding: 28px;
-        gap: 28px;
+.auth-studio-screen {
+    width: 100%;
+    height: auto;
+    display: block;
+    border: 1px solid var(--cuepath-border-on-brand);
+    border-radius: 10px;
+    box-shadow: 0 24px 50px var(--cuepath-shadow);
+}
+.auth-studio-figure figcaption {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 15px;
+    color: var(--cuepath-on-brand-muted);
+    font-size: 11px;
+}
+.preview-dot {
+    width: 5px;
+    height: 5px;
+    background: var(--cuepath-lime);
+    border-radius: 50%;
+}
+.auth-story-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 42px;
+    padding-top: 20px;
+    border-top: 1px solid var(--cuepath-border-on-brand);
+}
+.auth-story-bottom p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--cuepath-on-brand-muted);
+}
+.auth-story-bottom > span {
+    color: var(--cuepath-on-brand-muted);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+}
+@media (min-width: 1500px) {
+    .auth-studio-figure {
+        max-width: 760px;
     }
-    .auth-art-heading small {
+}
+@media (max-width: 1100px) {
+    .auth-product-story {
+        padding: 36px;
+    }
+    .auth-story-bottom > span {
         display: none;
     }
-    .auth-output-pair {
-        gap: 10px;
-    }
-    .auth-quote-sample,
-    .auth-song-sample {
-        padding: 15px;
-    }
-    .auth-supporting-output {
-        gap: 8px;
-    }
-    .auth-supporting-output > div {
-        padding: 10px;
-    }
-    .auth-supporting-output strong {
-        font-size: 8px;
-    }
 }
-@media (max-width: 850px) {
+@media (max-width: 900px) {
     .auth-product-story {
         display: none;
+    }
+}
+@media (max-height: 740px) and (min-width: 901px) {
+    .auth-product-story {
+        padding-top: 30px;
+        padding-bottom: 30px;
+        min-height: 630px;
+    }
+    .auth-eyebrow {
+        margin-bottom: 22px;
+    }
+    .auth-story-copy h2 {
+        font-size: var(--cuepath-type-section);
+    }
+    .auth-story-copy > p {
+        margin-bottom: 24px;
+    }
+    .auth-story-bottom {
+        margin-top: 24px;
     }
 }
 </style>
