@@ -62,9 +62,10 @@ class CustomerFunnel
                 ->whereNull('users.staff_role')->whereNull('users.account_owner_id')->where('registrations.event', 'registered')
                 ->whereColumn('registrations.visitor_id', 'landings.visitor_id')->whereColumn('registrations.occurred_at', '>=', 'landings.first_visit')->where('registrations.occurred_at', '<=', $until);
         })->count();
+        $sourceExpression = DB::connection()->getQueryGrammar()->wrap('visits.context->source');
         $sources = DB::query()->fromSub(clone $landings, 'landings')->join('customer_journey_events as visits', function ($join): void {
             $join->on('visits.visitor_id', '=', 'landings.visitor_id')->on('visits.occurred_at', '=', 'landings.first_visit')->where('visits.event', 'page_view');
-        })->selectRaw("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(visits.context, '$.source')), 'direct / unknown') AS source, COUNT(DISTINCT landings.visitor_id) AS visitors")
+        })->selectRaw("COALESCE({$sourceExpression}, ?) AS source, COUNT(DISTINCT landings.visitor_id) AS visitors", ['direct / unknown'])
             ->groupBy('source')->orderByDesc('visitors')->limit(10)->get();
 
         return ['from' => $from, 'until' => $until, 'days' => $days, 'steps' => $steps, 'sources' => $sources,

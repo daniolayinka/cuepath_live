@@ -75,6 +75,24 @@ class CustomerFunnelTest extends TestCase
         $this->assertSame(1, (int) collect($report['sources'])->firstWhere('source', 'newsletter')->visitors);
     }
 
+    public function test_sources_group_first_visits_as_unquoted_strings_and_count_distinct_visitors(): void
+    {
+        $visitor = (string) Str::uuid();
+        $this->landing($visitor, 15, ['page' => 'public.home', 'source' => 'newsletter']);
+        $this->landing($visitor, 15, ['page' => 'public.home', 'source' => 'newsletter']);
+        $this->landing($visitor, 12, ['page' => 'public.features', 'source' => 'later-source']);
+        $this->landing((string) Str::uuid(), 16, ['page' => 'public.home', 'source' => 'newsletter']);
+        $this->landing((string) Str::uuid(), 14, ['page' => 'pricing']);
+        $this->landing((string) Str::uuid(), 13, ['page' => 'public.blog', 'source' => 'partner "launch"']);
+
+        $report = app(CustomerFunnel::class)->report();
+        $sources = collect($report['sources'])->mapWithKeys(fn ($source): array => [$source->source => (int) $source->visitors])->all();
+        ksort($sources);
+
+        $this->assertSame(4, $report['visitors']);
+        $this->assertSame(['direct / unknown' => 1, 'newsletter' => 2, 'partner "launch"' => 1], $sources);
+    }
+
     public function test_cross_host_handoff_is_short_lived_signed_and_preserves_only_allowed_acquisition_tags(): void
     {
         config(['customer.separate_hosts' => true]);
