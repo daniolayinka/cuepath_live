@@ -1,3 +1,5 @@
+> Historical integration record: product-v1 is now website and admin-v1 is now admin. Commit IDs below remain unchanged. Current ownership: [Website & Marketing](../features/website/README.md).
+
 # Marketing integration handoff — 16 December 2026
 
 Existing branch: product-v1. No new branch, root-index changes, production publication or deployment.

@@ -1,3 +1,5 @@
+> Historical design/implementation record. Current scope is defined by [Product direction](../../product/DIRECTION.md) and [Studio ownership](README.md). Connect is paused; central audio and Live Inputs remain active. Original proposals and branch names below are retained as dated context.
+
 # Live Inputs, central audio and transcription: implementation handover
 
 Prepared: 13 December 2026
@@ -180,6 +182,6 @@ Report application tests, real-device/browser checks and remote-output checks se
 
 - [VDO.Ninja iframe API](https://docs.vdo.ninja/guides/iframe-api-documentation)
 - [Browser device capture and permission model](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
-- [Connect handover and current verification boundaries](../connect/README.md)
+- [Connect handover and current verification boundaries](https://github.com/daniolayinka/cuepath_live/tree/connect-v1/docs/features/connect)
 
 Validate provider and browser documentation against the chosen versions during implementation. This document carries the Studio discussion forward; it does not change Connect's agreed contribution or self-free audio rules.

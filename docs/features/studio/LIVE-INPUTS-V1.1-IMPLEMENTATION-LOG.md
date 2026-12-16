@@ -1,3 +1,5 @@
+> Historical design/implementation record. Current scope is defined by [Product direction](../../product/DIRECTION.md) and [Studio ownership](README.md). Connect is paused; central audio and Live Inputs remain active. Original proposals and branch names below are retained as dated context.
+
 # Version 1.1 Live Inputs and central Audio: implementation log
 
 Started: 13 December 2026. Branch: `connect-v1`. Status: bounded proof in progress; no feature release or media acceptance claimed.

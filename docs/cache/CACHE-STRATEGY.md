@@ -1,3 +1,5 @@
+> This document includes a dated cache/branch inspection. Historical branch tables are not the current branch map; use [Branch ownership](../development/BRANCHES-AND-OWNERSHIP.md) and [release evidence](../releases/README.md).
+
 # CuePath cache and Redis strategy
 
 Reviewed: 11 December 2026, Africa/Lagos. Status: proposed strategy, based on source review and limited public HTTP probes. This document does not change application configuration, Redis, Cloudways or Cloudflare.
