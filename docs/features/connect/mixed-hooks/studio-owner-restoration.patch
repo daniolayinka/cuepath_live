@@ -1,0 +1,288 @@
+--- a/app/Http/Controllers/LivePictureController.php
++++ b/app/Http/Controllers/LivePictureController.php
+@@ -3,6 +3,7 @@
+ namespace App\Http\Controllers;
+
+ use App\Events\LiveStateChanged;
++use App\Models\ConnectMeeting;
+ use App\Models\LiveInput;
+ use App\Models\StudioInputSession;
+ use App\Models\StudioState;
+@@ -109,6 +110,13 @@
+         return $this->subscriber(StudioState::where('output_token', $token)->firstOrFail(), $transport);
+     }
+
++    public function render(ConnectMeeting $meeting, StudioPictureTransport $transport)
++    {
++        abort_unless($meeting->status === 'active', 410);
++
++        return $this->subscriber(StudioState::where('user_id', $meeting->studio_user_id)->firstOrFail(), $transport);
++    }
++
+     private function subscriber(StudioState $state, StudioPictureTransport $transport)
+     {
+         $user = User::find($state->user_id);
+--- a/routes/live-inputs.php
++++ b/routes/live-inputs.php
+@@ -28,3 +28,4 @@
+ });
+
+ Route::get('/output/{token}/picture', [LivePictureController::class, 'output'])->where('token', '[a-zA-Z0-9]{64}')->middleware('throttle:120,1');
++Route::get('/connect/render-picture/{meeting}', [LivePictureController::class, 'render'])->middleware('signed')->name('connect.render.picture');
+--- a/app/Models/StudioState.php
++++ b/app/Models/StudioState.php
+@@ -21,7 +21,7 @@
+
+     protected function casts(): array
+     {
+-        return ['audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
++        return ['audio' => 'array', 'community_feed' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+     }
+
+     protected static function booted(): void
+@@ -32,6 +32,11 @@
+                     StudioInputSession::where('studio_state_id', $state->id)->update(['live_input_id' => null]);
+                 }
+             }
++        });
++        static::saving(function (self $state): void {
++            $snapshot = $state->snapshot;
++            abort_if($state->community_feed && $snapshot && ($snapshot['layout'] ?? 'full') === 'full' && ! ($snapshot['transparent'] ?? false),
++                409, 'Use a text layout that leaves Community Feed visible, or take the feed off air first.');
+         });
+     }
+
+@@ -59,6 +64,7 @@
+         $payload = $this->only('snapshot', 'ticker', 'revision', 'fade_ms', 'reduced_motion');
+         $payload['background'] = $this->mediaPayload($this->background);
+         $payload['prepared_media'] = $this->mediaPayload($this->prepared_media);
++        $payload['community_feed'] = $this->community_feed;
+         $payload['audio'] = app(StudioAudioSettings::class)->payload($this);
+
+         return app(WorkspaceAccess::class)->filterOutput(User::find($this->user_id), $payload);
+--- a/resources/js/Components/GraphicStage.vue
++++ b/resources/js/Components/GraphicStage.vue
+@@ -4,7 +4,9 @@
+     onMounted,
+     onUnmounted,
+     computed,
++    defineAsyncComponent,
+ } from "vue";
++const ConnectPlayer = defineAsyncComponent(() => import("./ConnectPlayer.vue"));
+ import MainAudioReceiver from "./MainAudioReceiver.vue";
+ import LivePictureReceiver from "./LivePictureReceiver.vue";
+ import LiveInputPicture from "./LiveInputPicture.vue";
+@@ -16,6 +18,7 @@
+     audio: Object,
+     mainAudioEndpoint: String,
+     livePictureEndpoint: String,
++    communityFeed: Object,
+     outputToken: String,
+     snapshot: Object,
+     ticker: Object,
+@@ -125,6 +128,17 @@
+                 :input="localInput"
+                 @status="emit('input-status', $event)"
+             />
++            <div
++                v-if="communityFeed && outputToken"
++                class="community-feed-layer"
++            >
++                <ConnectPlayer
++                    :endpoint="`/output/${outputToken}/connect`"
++                    :refresh-key="communityFeed.participation_id"
++                    :quiet="quiet || !!audio?.programme_muted"
++                    :volume="audio?.programme_gain ?? 1"
++                />
++            </div>
+             <MainAudioReceiver
+                 v-if="
+                     audio?.main_active &&
+--- a/resources/js/Pages/Output.vue
++++ b/resources/js/Pages/Output.vue
+@@ -14,7 +14,7 @@
+     <main class="obs-output">
+         <GraphicStage
+             :audio="state?.audio"
+-
++            :community-feed="state?.community_feed"
+             :output-token="token"
+             :snapshot="state?.snapshot"
+             :ticker="state?.ticker"
+--- a/resources/js/Pages/Projector.vue
++++ b/resources/js/Pages/Projector.vue
+@@ -53,7 +53,7 @@
+         <div ref="screen" class="projector-screen" @dblclick="enterFullscreen">
+             <GraphicStage
+                 :audio="state?.audio"
+-
++                :community-feed="state?.community_feed"
+                 :output-token="token"
+                 :snapshot="state?.snapshot"
+                 :ticker="state?.ticker"
+--- a/resources/js/Pages/Studio.vue
++++ b/resources/js/Pages/Studio.vue
+@@ -2558,7 +2558,7 @@
+                     <GraphicStage
+                         :audio="live?.audio"
+                         @media-playback="studioAudio.observe"
+-
++                        :community-feed="live?.community_feed"
+                         :output-token="token"
+                         :snapshot="live?.snapshot"
+                         :quiet="audibleMonitor !== 'live'"
+--- a/resources/js/Pages/Studio.vue
++++ b/resources/js/Pages/Studio.vue
+@@ -47,6 +47,7 @@
+     VolumeX,
+ } from "lucide-vue-next";
+ import TickerWorkspace from "../Components/TickerWorkspace.vue";
++import ConnectStudioPanel from "../Components/ConnectStudioPanel.vue";
+ import TeamMembers from "../Components/TeamMembers.vue";
+ import StudioAudioPanel from "../Components/StudioAudioPanel.vue";
+ import { useStudioAudio } from "../lib/use-studio-audio";
+@@ -248,6 +249,9 @@
+ }
+ const songEditing = ref(false);
+ const contentEditing = ref(false);
++const connectPanel = ref(null);
++const connectPrepared = ref(null);
++const connectOpen = ref(false);
+ const navigationGroups = [
+     { label: "Worship", keys: ["song", "bible"] },
+     { label: "Graphics", keys: ["lower_third", "excerpt", "ticker"] },
+@@ -1286,6 +1290,42 @@
+             return;
+         }
+     }
++    if (connectPrepared.value) {
++        const keys = [
++            "kind",
++            "name",
++            "subtitle",
++            "body",
++            "reference",
++            "template",
++            "layout",
++            "background",
++            "foreground",
++            "accent",
++            "logo_url",
++            "font_size",
++            "bold",
++            "italic",
++            "text_align",
++            "transparent",
++            "copyright",
++            "fums_token",
++        ];
++        const snapshot = preview.value
++            ? Object.fromEntries(
++                  Object.entries(preview.value).filter(([key]) =>
++                      keys.includes(key),
++                  ),
++              )
++            : null;
++        await run(() =>
++            connectPanel.value.publish({
++                snapshot,
++                composition: compositionPayload(),
++            }),
++        );
++        return;
++    }
+     await nextTick();
+     await run(async () => {
+         const next =
+@@ -1535,6 +1575,12 @@
+                     ></span
+                     >Transcribe
+                 </button>
++                <button
++                    class="connect-studio-toggle"
++                    @click="router.visit('/studio/connect')"
++                >
++                    Community
++                </button>
+             </nav>
+             <div class="top-actions">
+                 <button
+@@ -1596,6 +1642,9 @@
+                         >
+                             <Users :size="16" />Team members
+                         </button>
++                        <button @click="router.visit('/studio/connect')">
++                            Community
++                        </button>
+                         <button @click="router.visit('/companion')">
+                             Phone companion
+                         </button>
+@@ -1618,6 +1667,12 @@
+                 </details>
+             </div>
+         </header>
++        <ConnectStudioPanel
++            v-if="connectOpen || connectPrepared"
++            v-show="connectOpen"
++            ref="connectPanel"
++            @prepare="connectPrepared = $event"
++        />
+         <nav class="section-rail" aria-label="Content sections">
+             <div class="rail-sections">
+                 <button
+@@ -1710,6 +1765,9 @@
+                             "
+                         >
+                             <Users :size="16" />Team members
++                        </button>
++                        <button @click="router.visit('/studio/connect')">
++                            Community
+                         </button>
+                         <button @click="router.visit('/companion')">
+                             Phone companion
+@@ -2183,21 +2241,30 @@
+                         </h2>
+                         <div class="monitor-header-actions">
+                             <button
++                                :aria-expanded="connectOpen"
++                                @click="connectOpen = !connectOpen"
++                            >
++                                Community Feed
++                            </button>
++                            <button
+                                 class="primary"
+                                 :disabled="
+                                     busy ||
+-                                    ((grouped && !entries.length) ||
++                                    (!connectPrepared &&
++                                        ((grouped && !entries.length) ||
+                                             (kind === 'bible' && !bibleReady) ||
+                                             (kind === 'transcribe' &&
+                                                 !transcribeReady) ||
+                                             (mediaActive &&
+                                                 !mediaReady[kind]) ||
+                                             (kind === 'ticker' &&
+-                                                !tickerReady))
++                                                !tickerReady)))
+                                 "
+                                 @click="publish()"
+                             >
+-                                Send Live
++                                Send Live{{
++                                    connectPrepared ? " · Community Feed" : ""
++                                }}
+                             </button>
+                         </div>
+                     </div>
+--- a/tests/Feature/LiveInputsFoundationTest.php
++++ b/tests/Feature/LiveInputsFoundationTest.php
+@@ -126,7 +126,8 @@
+         }
+         $this->postJson('/studio/live-inputs/prepare', [...$lease, 'input_id' => $this->camera('C')])->assertConflict();
+         $this->assertNull(StudioState::forUser()->background);
++        $this->assertNull(StudioState::forUser()->community_feed);
+         $this->assertNull(StudioInputSession::firstOrFail()->live_input_id);
+-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('connect_meetings'));
++        $this->assertSame(0, DB::table('connect_meetings')->count());
+     }
+ }
