@@ -1,59 +1,50 @@
 <script setup>
 import { computed, ref } from "vue";
 import { Head } from "@inertiajs/vue3";
-import {
-    ArrowRight,
-    ArrowLeft,
-    Check,
-    Menu,
-    X,
-    Music2,
-    Quote,
-    Mic,
-    Upload,
-    Link as LinkIcon,
-    Smartphone,
-    FileText,
-    Play,
-    Monitor,
-    ChevronDown,
-} from "lucide-vue-next";
+import { ArrowRight, Check, Menu, X, Play, ChevronDown } from "lucide-vue-next";
 import BrandLogo from "../Components/BrandLogo.vue";
-import MarketingOutput from "../Components/MarketingOutput.vue";
-import MarketingStudioDemo from "../Components/MarketingStudioDemo.vue";
-const props = defineProps({ page: String, appUrl: String, prices: Object });
-const menuOpen = ref(false),
-    annual = ref(false),
-    mediaTab = ref("Images"),
-    documentPage = ref(0),
-    selectedParagraph = ref(0);
-const formats = [
+import PublicLanding from "../Components/PublicLanding.vue";
+import PublicSeo from "../Components/PublicSeo.vue";
+const props = defineProps({
+    page: String,
+    appUrl: String,
+    prices: Object,
+    defaultPaidPlan: Object,
+    content: Object,
+    seo: Object,
+    faqs: { type: Array, default: () => [] },
+    preview: Boolean,
+});
+const menuOpen = ref(false);
+const annual = ref(false);
+const activeScreen = ref(0);
+const screens = [
     {
-        id: "full",
-        label: "Fullscreen",
-        text: "Songs, slides and full-screen visuals.",
+        label: "Excerpts",
+        image: "/marketing/studio-excerpts.jpg",
+        alt: "CuePath studio with the excerpt library, a demonstration quote, Preview and Live monitors",
+        title: "Make the next moment your own.",
+        text: "Choose an excerpt, check the layout and prepare your next cue while the current screen stays live.",
     },
-    { id: "left", label: "Left half", text: "Keep your content on the left." },
     {
-        id: "right",
-        label: "Right half",
-        text: "Leave the action visible on the left.",
+        label: "Lower thirds",
+        image: "/marketing/studio-lower-thirds.jpg",
+        alt: "CuePath lower thirds workspace previewing a demonstration speaker introduction",
+        title: "Put a name to the moment.",
+        text: "Keep speaker names and roles together in reusable groups. Preview each introduction before sending it to the audience.",
     },
     {
-        id: "quarter",
-        label: "Lower quarter",
-        text: "Names, lyrics and speaker titles.",
+        label: "Documents",
+        image: "/marketing/studio-documents.jpg",
+        alt: "CuePath document workspace with a demonstration Word document, page thumbnails and output monitors",
+        title: "Bring your documents to the screen.",
+        text: "Present PDF and PowerPoint pages, or turn Word text into landscape slides. Browse the pages and choose what comes next.",
     },
 ];
-const documentPages = [
-    "A shared purpose.",
-    "Bring people together.",
-    "Make the next moment count.",
-];
-const paragraphs = [
-    "Every meaningful change begins with a shared commitment.",
-    "Welcome everyone to this afternoon’s community session.",
-];
+function selectScreen(index, event) {
+    activeScreen.value = (index + screens.length) % screens.length;
+    event.currentTarget.parentElement.children[activeScreen.value].focus();
+}
 const price = computed(() =>
     new Intl.NumberFormat("en-NG", {
         style: "currency",
@@ -64,102 +55,25 @@ const price = computed(() =>
             (annual.value ? 5000000 : 500000)) / 100,
     ),
 );
-const features = [
-    {
-        id: "lower-thirds",
-        kind: "speaker",
-        label: "Lower thirds",
-        title: "Introduce speakers without interrupting the stage.",
-        text: "Display names and roles as a clear lower-third overlay. Keep your event, image or video visible behind the introduction.",
-        note: "Amara Okafor — Event host",
-    },
-    {
-        id: "excerpts",
-        kind: "quote",
-        label: "Excerpts",
-        title: "Give your key statements room to land.",
-        text: "Present quotations, readings and takeaways with optional attribution. Choose a full-screen or side-by-side layout to suit the moment.",
-    },
-    {
-        id: "songs",
-        kind: "song",
-        label: "Songs",
-        title: "Your lyrics, ready for the next verse.",
-        text: "Keep a searchable song library, bookmark favourites and jump to a numbered slide. Preview first, then send it live when the moment is right.",
-        note: "Song presentation is free.",
-    },
-    {
-        id: "transcription",
-        kind: "transcript",
-        label: "Live transcription",
-        title: "Capture the words. Choose what goes live.",
-        text: "Select a microphone, review captured paragraphs and choose the words you want to display. You stay in control of what the audience sees.",
-    },
-    {
-        id: "ticker",
-        kind: "ticker",
-        label: "Ticker",
-        title: "Keep your announcements moving.",
-        text: "Run scrolling notices over your presentation. The ticker sits on top of the full-size output, keeping your main content in place.",
-    },
-    {
-        id: "media",
-        kind: "media",
-        label: "Video and images",
-        title: "Bring your media into the moment.",
-        text: "Upload video and images, add a supported video link, or group images into a slideshow. Prepare your media, check the preview and send it live.",
-    },
-    {
-        id: "documents",
-        kind: "document",
-        label: "Documents into slides",
-        title: "Your documents. Ready for the screen.",
-        text: "Present PDF and PowerPoint pages, or turn DOCX text into clean, paginated landscape pages. Adjust the text size and navigate from your phone.",
-        note: "DOCX imports text; original images and formatting are not preserved.",
-    },
-];
-const faqs = [
-    [
-        "Does editing a slide change what the audience sees?",
-        "Preparation and live output are separate. Check your next cue in Preview and explicitly send it to Live when you are ready.",
-    ],
-    [
-        "Can I control CuePath from my phone?",
-        "Yes. Sign in to the browser companion to open content, upload a file, navigate pages and send announcements. You can also pair with a workspace operator.",
-    ],
-    [
-        "What is included in the Free plan?",
-        "You can add, edit and present Songs for free. Other sections are visible as inactive previews. Paid unlocks the remaining studio features, except the deferred Bible integration.",
-    ],
-    [
-        "Which documents can I present?",
-        "PDF and PPTX files become presentation pages. DOCX text becomes readable landscape pages with adjustable text size. PowerPoint animations are rendered as static pages.",
-    ],
-    [
-        "How do projector and OBS outputs work?",
-        "Open your projector output on the presentation display, or add your private output link as an OBS browser source. Your studio controls what appears there.",
-    ],
-    [
-        "Does Paid renew automatically?",
-        "No. You purchase a month or a year of access and renew manually. CuePath does not automatically debit your card.",
-    ],
-];
 </script>
 
 <template>
-    <div class="public-site">
-        <Head
-            :title="
-                page === 'features'
-                    ? 'Features · CuePath'
-                    : 'CuePath · From cue to screen'
+    <PublicLanding v-if="page !== 'features'" v-bind="$props" />
+    <div v-else class="public-site">
+        <PublicSeo :seo="seo" />
+        <div
+            v-if="preview"
+            role="status"
+            style="
+                padding: 14px;
+                text-align: center;
+                background: #d4ef55;
+                color: #171d35;
             "
-            ><meta
-                name="description"
-                content="Prepare songs, documents, media and announcements. Preview every cue, then send it live to your projector or OBS—from your computer or phone." /><link
-                rel="stylesheet"
-                href="/marketing/fonts.css"
-        /></Head>
+        >
+            Private preview · saved draft
+        </div>
+        <Head><link rel="stylesheet" href="/marketing/fonts.css" /></Head>
         <a class="public-skip" href="#main-content">Skip to content</a>
         <header class="public-header">
             <div class="public-container nav-inner">
@@ -169,13 +83,11 @@ const faqs = [
                 <nav class="desktop-navigation" aria-label="Public navigation">
                     <a href="#features">Features</a
                     ><a href="#how-it-works">How it works</a
-                    ><a href="#pricing">Pricing</a>
+                    ><a href="#pricing">Pricing</a><a href="/blog">Blog</a>
                 </nav>
                 <div class="nav-actions">
-                    <a :href="appUrl + '/login'">Sign in</a
-                    ><a
-                        :href="appUrl + '/register'"
-                        class="public-button compact"
+                    <a :href="'/start/login'">Sign in</a
+                    ><a :href="'/start/register'" class="public-button compact"
                         >Start free</a
                     ><button
                         class="mobile-menu-toggle"
@@ -201,6 +113,7 @@ const faqs = [
                         ['Features', '#features'],
                         ['How it works', '#how-it-works'],
                         ['Pricing', '#pricing'],
+                        ['Blog', '/blog'],
                     ]"
                     :key="target"
                     :href="target"
@@ -213,269 +126,218 @@ const faqs = [
             <section class="public-hero">
                 <div class="public-container">
                     <div class="hero-heading">
-                        <p class="hero-pill">
-                            <span></span> Browser-based live presentation studio
-                        </p>
-                        <h1>From cue to screen.<br />Stay in control.</h1>
-                        <p class="hero-copy">
-                            Prepare songs, slides and media. Preview every
-                            moment, then send it live—from your computer or
-                            phone.
-                        </p>
-                        <div class="hero-actions">
-                            <a
-                                class="public-button"
-                                :href="appUrl + '/register'"
-                                >Start free <ArrowRight :size="17" /></a
-                            ><a
-                                class="public-button outline-light"
-                                href="#how-it-works"
-                                ><Play :size="16" /> See how it works</a
+                        <div>
+                            <p class="hero-pill">
+                                <span></span> YOUR LIVE PRESENTATION STUDIO
+                            </p>
+                            <h1 style="white-space: pre-line">
+                                {{
+                                    content?.hero_title ||
+                                    "From cue to screen.\nStay in control."
+                                }}
+                            </h1>
+                            <p class="hero-copy">
+                                {{
+                                    content?.hero_description ||
+                                    "Prepare songs, slides and media. Preview every moment, then send it live—from your computer or phone."
+                                }}
+                            </p>
+                            <div class="hero-actions">
+                                <a class="public-button" href="/start/register"
+                                    >Start free <ArrowRight :size="17"
+                                /></a>
+                                <a class="hero-secondary" href="#how-it-works"
+                                    ><Play :size="16" /> See how it works</a
+                                >
+                            </div>
+                            <p class="hero-footnote">
+                                Free for song presentation · Works in your
+                                browser
+                            </p>
+                        </div>
+                        <div class="hero-side-note">
+                            <span class="note-rule"></span>
+                            <p>
+                                A little preparation.<br />A smoother live
+                                moment.
+                            </p>
+                            <span
+                                >For worship, workshops<br />and everything on
+                                your stage.</span
                             >
                         </div>
                     </div>
-                    <MarketingStudioDemo />
+                    <figure class="studio-capture hero-capture">
+                        <img
+                            :src="'/marketing/studio-excerpts.jpg'"
+                            :alt="screens[0].alt"
+                            width="1460"
+                            height="808"
+                            fetchpriority="high"
+                        />
+                        <figcaption>
+                            <span><i></i> Inside CuePath</span
+                            ><span
+                                >Your library. Your preview. Your live
+                                screen.</span
+                            >
+                        </figcaption>
+                    </figure>
                 </div>
             </section>
             <section
                 id="how-it-works"
                 class="workflow public-container section-space"
             >
-                <p class="public-kicker">YOUR NEXT CUE, ON YOUR TERMS</p>
-                <h2>Prepare, preview, then send live.</h2>
-                <p class="section-intro">
-                    Get the next moment ready while the current one stays on
-                    screen. You decide when it changes.
-                </p>
+                <div class="section-heading-row">
+                    <div>
+                        <p class="public-kicker">ONE WORKFLOW, EVERY MOMENT</p>
+                        <h2>Ready before<br />the room is.</h2>
+                    </div>
+                    <p class="section-intro">
+                        Keep your next cue separate from what your audience
+                        sees. Prepare at your pace. Go live on your terms.
+                    </p>
+                </div>
                 <div class="workflow-grid">
                     <article
                         v-for="(step, i) in [
                             {
-                                title: 'Prepare',
-                                text: 'Add your songs, documents and media. Organise your content before the event.',
+                                title: 'Prepare your content',
+                                text: 'Bring songs, speaker names, quotes and media together in one place.',
                             },
                             {
-                                title: 'Preview',
-                                text: 'See the next slide or graphic before it reaches your audience.',
+                                title: 'Preview the next cue',
+                                text: 'Check your content and layout before the audience sees it.',
                             },
                             {
-                                title: 'Live',
-                                text: 'Send the selected cue to your screen at the right moment.',
+                                title: 'Send it live',
+                                text: 'One deliberate action puts your selected cue on the audience screen.',
                             },
                         ]"
                         :key="step.title"
                     >
-                        <span class="step-number">{{ i + 1 }}</span>
+                        <span class="step-number">0{{ i + 1 }}</span>
                         <h3>{{ step.title }}</h3>
                         <p>{{ step.text }}</p>
                     </article>
                 </div>
             </section>
-            <div id="features">
-                <section
-                    v-for="(feature, index) in features"
-                    :id="feature.id"
-                    :key="feature.id"
-                    class="feature-chapter"
-                    :class="{ 'chapter-tinted': index % 2 === 1 }"
-                >
-                    <div
-                        class="public-container feature-inner"
-                        :class="{ 'feature-reversed': index % 2 === 1 }"
-                    >
-                        <div class="feature-copy">
-                            <p class="public-kicker">
-                                {{ String(index + 1).padStart(2, "0") }} /
-                                {{ feature.label }}
-                            </p>
-                            <h2>{{ feature.title }}</h2>
-                            <p>{{ feature.text }}</p>
-                            <p v-if="feature.note" class="feature-note">
-                                <Check :size="15" />{{ feature.note }}
-                            </p>
+            <section id="features" class="product-gallery chapter-tinted">
+                <div class="public-container section-space">
+                    <div class="section-heading-row">
+                        <div>
+                            <p class="public-kicker">A CLOSER LOOK</p>
+                            <h2>
+                                The tools behind<br />your next live moment.
+                            </h2>
                         </div>
-                        <div class="feature-visual">
-                            <template v-if="feature.kind === 'transcript'"
-                                ><div class="transcript-demo">
-                                    <div class="demo-section-heading">
-                                        <span
-                                            ><Mic :size="17" /> Event
-                                            microphone</span
-                                        ><span class="captured-label"
-                                            >Captured paragraphs</span
-                                        >
-                                    </div>
-                                    <button
-                                        v-for="(paragraph, i) in paragraphs"
-                                        :key="paragraph"
-                                        :aria-pressed="selectedParagraph === i"
-                                        @click="selectedParagraph = i"
-                                    >
-                                        {{ paragraph
-                                        }}<Check
-                                            v-if="selectedParagraph === i"
-                                            :size="16"
-                                        />
-                                    </button>
-                                    <p class="demo-caption">
-                                        Select a paragraph to preview it.
-                                    </p>
-                                    <div
-                                        class="paragraph-preview"
-                                        aria-live="polite"
-                                    >
-                                        {{ paragraphs[selectedParagraph] }}
-                                    </div>
-                                </div></template
-                            >
-                            <template v-else-if="feature.kind === 'media'"
-                                ><div class="media-demo">
-                                    <div
-                                        class="media-demo-tabs"
-                                        aria-label="Media demonstration"
-                                    >
-                                        <button
-                                            v-for="tab in [
-                                                'Images',
-                                                'Video links',
-                                                'Slideshow',
-                                            ]"
-                                            :key="tab"
-                                            :aria-pressed="mediaTab === tab"
-                                            @click="mediaTab = tab"
-                                        >
-                                            {{ tab }}
-                                        </button>
-                                    </div>
-                                    <div
-                                        v-if="mediaTab === 'Video links'"
-                                        class="video-url-demo"
-                                    >
-                                        <LinkIcon :size="16" /><span
-                                            >https://example.com/event-video</span
-                                        >
-                                    </div>
-                                    <MarketingOutput kind="media" />
-                                    <p class="demo-caption">
-                                        <Upload :size="14" />
-                                        {{
-                                            mediaTab === "Video links"
-                                                ? "Add a supported video URL in your studio."
-                                                : mediaTab === "Slideshow"
-                                                  ? "Group images and set your slideshow playback."
-                                                  : "Upload images and video from your computer or phone."
-                                        }}
-                                    </p>
-                                </div></template
-                            >
-                            <template v-else-if="feature.kind === 'document'"
-                                ><div class="document-demo">
-                                    <div class="document-toolbar">
-                                        <span
-                                            ><FileText :size="15" /> Gathering
-                                            notes.docx</span
-                                        ><span
-                                            >Page {{ documentPage + 1 }} of
-                                            3</span
-                                        >
-                                    </div>
-                                    <div
-                                        class="document-page"
-                                        aria-live="polite"
-                                    >
-                                        <small>COMMUNITY GATHERING</small>
-                                        <h3>
-                                            {{ documentPages[documentPage] }}
-                                        </h3>
-                                        <p>
-                                            {{
-                                                [
-                                                    "Work together. Support each other. Make a positive impact.",
-                                                    "Every voice has a place. Every contribution makes a difference.",
-                                                    "Prepare with care. Share with confidence.",
-                                                ][documentPage]
-                                            }}
-                                        </p>
-                                    </div>
-                                    <div class="document-controls">
-                                        <span>Landscape text pages</span
-                                        ><button
-                                            aria-label="Previous document page"
-                                            :disabled="documentPage === 0"
-                                            @click="documentPage--"
-                                        >
-                                            <ArrowLeft :size="17" /></button
-                                        ><button
-                                            aria-label="Next document page"
-                                            :disabled="documentPage === 2"
-                                            @click="documentPage++"
-                                        >
-                                            <ArrowRight :size="17" />
-                                        </button>
-                                    </div>
-                                </div>
-                                <div class="file-types">
-                                    <span>PDF</span><span>PPTX</span
-                                    ><span>DOCX → text pages</span>
-                                </div></template
-                            >
-                            <template v-else-if="feature.kind === 'quote'"
-                                ><div class="excerpt-formats">
-                                    <MarketingOutput
-                                        kind="quote"
-                                    /><MarketingOutput
-                                        kind="quote"
-                                        layout="left"
-                                    /></div
-                            ></template>
-                            <MarketingOutput
-                                v-else
-                                :kind="feature.kind"
-                                class="feature-output"
+                        <p class="section-intro">
+                            A single studio for your content and your output.
+                            Explore actual screens from the working app.
+                        </p>
+                    </div>
+                    <div
+                        class="screen-tabs"
+                        role="tablist"
+                        aria-label="Explore studio screens"
+                    >
+                        <button
+                            v-for="(screen, index) in screens"
+                            :id="'screen-tab-' + index"
+                            :key="screen.label"
+                            role="tab"
+                            :aria-selected="activeScreen === index"
+                            aria-controls="studio-screen"
+                            :tabindex="activeScreen === index ? 0 : -1"
+                            @click="activeScreen = index"
+                            @keydown.right.prevent="
+                                selectScreen(activeScreen + 1, $event)
+                            "
+                            @keydown.left.prevent="
+                                selectScreen(activeScreen - 1, $event)
+                            "
+                            @keydown.home.prevent="selectScreen(0, $event)"
+                            @keydown.end.prevent="
+                                selectScreen(screens.length - 1, $event)
+                            "
+                        >
+                            {{ screen.label }}
+                        </button>
+                    </div>
+                    <div
+                        id="studio-screen"
+                        role="tabpanel"
+                        :aria-labelledby="'screen-tab-' + activeScreen"
+                        tabindex="0"
+                    >
+                        <figure class="studio-capture">
+                            <img
+                                :src="screens[activeScreen].image"
+                                :alt="screens[activeScreen].alt"
+                                width="1460"
+                                height="808"
+                                loading="lazy"
                             />
+                        </figure>
+                        <div class="screen-description">
+                            <h3>{{ screens[activeScreen].title }}</h3>
+                            <p>{{ screens[activeScreen].text }}</p>
                         </div>
                     </div>
-                </section>
-            </div>
-            <section class="format-section chapter-tinted">
-                <div class="public-container section-space">
-                    <p class="public-kicker">1920 × 1080 / 16:9 CANVAS</p>
-                    <h2>Four formats. One full-size screen.</h2>
-                    <p class="section-intro">
-                        Give each moment the space it needs. Your content
-                        changes position while the audience canvas stays intact.
-                    </p>
-                    <div class="format-grid">
-                        <article v-for="format in formats" :key="format.id">
-                            <MarketingOutput kind="quote" :layout="format.id" />
-                            <h3>{{ format.label }}</h3>
-                            <p>{{ format.text }}</p>
+                    <div class="capability-grid">
+                        <article>
+                            <span>01 / WORSHIP</span>
+                            <h3>Keep the words flowing.</h3>
+                            <p>
+                                A searchable song library, saved favourites and
+                                numbered slides. Song presentation is free.
+                            </p>
+                        </article>
+                        <article>
+                            <span>02 / MEDIA</span>
+                            <h3>Make space for more.</h3>
+                            <p>
+                                Bring video, images and slideshows into your
+                                presentation, with a separate preview before you
+                                send.
+                            </p>
+                        </article>
+                        <article>
+                            <span>03 / LIVE WORDS</span>
+                            <h3>Let every message land.</h3>
+                            <p>
+                                Review transcribed paragraphs before displaying
+                                them, and use a scrolling ticker for
+                                announcements.
+                            </p>
                         </article>
                     </div>
                 </div>
             </section>
             <section class="companion-section public-container section-space">
                 <div>
-                    <p class="public-kicker">PHONE COMPANION</p>
-                    <h2>Run the room<br />from your pocket.</h2>
+                    <p class="public-kicker">THE PHONE COMPANION</p>
+                    <h2>Your next cue.<br />Within reach.</h2>
                     <p class="section-intro">
-                        Open content, upload a file, move between pages and send
-                        a quick announcement. Sign in on your phone, or pair
-                        with your workspace operator.
+                        Keep the live screen in view while you move around the
+                        room. Open your library, upload content and prepare a
+                        quick announcement from your phone.
                     </p>
                     <a :href="appUrl + '/companion'" class="public-text-link"
                         >Open the companion <ArrowRight :size="17"
                     /></a>
+                    <p class="companion-note">Included with Paid Studio.</p>
                 </div>
-                <div class="companion-visual">
+                <figure class="real-companion">
                     <img
-                        :src="'/marketing/companion-phone.jpg'"
-                        alt="CuePath phone companion with live-screen preview and large Previous and Next controls"
-                        loading="lazy"
+                        :src="'/marketing/companion-real.jpg'"
+                        alt="Actual CuePath mobile companion showing the connected output, live document screen and presentation controls"
                         width="390"
                         height="844"
-                    /><MarketingOutput kind="song" />
-                </div>
+                        loading="lazy"
+                    />
+                </figure>
             </section>
             <section id="pricing" class="pricing-section chapter-tinted">
                 <div class="public-container section-space">
@@ -495,7 +357,25 @@ const faqs = [
                                 :aria-pressed="annual"
                                 @click="annual = true"
                             >
-                                Yearly <small>Save ₦10,000</small>
+                                Yearly
+                                <small
+                                    v-if="
+                                        (prices?.monthly || 0) * 12 >
+                                        (prices?.annual || 0)
+                                    "
+                                    >Save
+                                    {{
+                                        new Intl.NumberFormat("en-NG", {
+                                            style: "currency",
+                                            currency: "NGN",
+                                            maximumFractionDigits: 0,
+                                        }).format(
+                                            ((prices?.monthly || 0) * 12 -
+                                                (prices?.annual || 0)) /
+                                                100,
+                                        )
+                                    }}</small
+                                >
                             </button>
                         </div>
                     </div>
@@ -521,15 +401,17 @@ const faqs = [
                                 </li>
                             </ul>
                             <a
-                                :href="appUrl + '/register'"
+                                :href="'/start/register'"
                                 class="public-button secondary-button"
                                 >Start free</a
                             >
                         </article>
                         <article class="public-plan paid-plan">
                             <div class="paid-plan-heading">
-                                <h3>Paid Studio</h3>
-                                <span>Full studio</span>
+                                <h3>
+                                    {{ defaultPaidPlan?.name || "Paid Studio" }}
+                                </h3>
+                                <span>Paid access</span>
                             </div>
                             <p class="plan-price">
                                 {{ price
@@ -542,22 +424,36 @@ const faqs = [
                             </p>
                             <ul>
                                 <li>
-                                    <Check :size="18" />All seven presentation
-                                    features
+                                    <Check :size="18" />Tools included in
+                                    {{ defaultPaidPlan?.name || "Paid" }}
+                                </li>
+                                <li
+                                    v-if="
+                                        defaultPaidPlan?.features.includes(
+                                            'companion',
+                                        ) || !defaultPaidPlan
+                                    "
+                                >
+                                    <Check :size="18" />Phone companion
                                 </li>
                                 <li>
-                                    <Check :size="18" />Phone companion and
-                                    shared workspace
+                                    <Check :size="18" />{{
+                                        (
+                                            (defaultPaidPlan?.storage_bytes ||
+                                                2000000000) / 1e9
+                                        ).toFixed(0)
+                                    }}
+                                    GB of media storage
                                 </li>
                                 <li>
-                                    <Check :size="18" />2 GB of media storage
-                                </li>
-                                <li>
-                                    <Check :size="18" />Owner plus two
+                                    <Check :size="18" />Owner plus
+                                    {{
+                                        defaultPaidPlan?.additional_members ?? 2
+                                    }}
                                     additional teammates
                                 </li>
                             </ul>
-                            <a :href="appUrl + '/billing'" class="public-button"
+                            <a :href="'/start/billing'" class="public-button"
                                 >Get Paid Studio <ArrowRight :size="17" /></a
                             ><small class="renewal-note"
                                 >Renew manually. No automatic card
@@ -571,16 +467,17 @@ const faqs = [
                 </div>
             </section>
             <section
+                v-if="faqs.length"
                 id="faq"
                 class="faq-section public-container section-space"
             >
                 <h2>Frequently asked questions</h2>
                 <div class="faq-list">
-                    <details v-for="[question, answer] in faqs" :key="question">
+                    <details v-for="faq in faqs" :key="faq.id">
                         <summary>
-                            {{ question }}<ChevronDown :size="19" />
+                            {{ faq.title }}<ChevronDown :size="19" />
                         </summary>
-                        <p>{{ answer }}</p>
+                        <p style="white-space: pre-wrap">{{ faq.answer }}</p>
                     </details>
                 </div>
             </section>
@@ -592,7 +489,7 @@ const faqs = [
                         Your content, your timing, your moment. Open CuePath and
                         prepare with confidence.
                     </p>
-                    <a class="public-button" :href="appUrl + '/register'"
+                    <a class="public-button" :href="'/start/register'"
                         >Start free <ArrowRight :size="18"
                     /></a>
                 </div>
@@ -613,7 +510,7 @@ const faqs = [
             <nav aria-label="Help links">
                 <strong>Help</strong
                 ><a href="#faq">Frequently asked questions</a
-                ><a :href="appUrl + '/login'">Sign in</a
+                ><a :href="'/start/login'">Sign in</a
                 ><a :href="appUrl + '/forgot-password'">Account recovery</a>
             </nav>
             <p class="footer-bottom">
@@ -664,11 +561,11 @@ const faqs = [
     font-family: "CuePath Display", "Plus Jakarta Sans", sans-serif;
     font-weight: 700;
     letter-spacing: -0.015em;
-    font-size: clamp(28px, 3vw, 40px);
+    font-size: var(--cuepath-type-section);
     margin: 0 0 20px;
 }
 .public-site h3 {
-    font-size: 21px;
+    font-size: var(--cuepath-type-card-title);
     margin: 0 0 12px;
 }
 .public-site p {
@@ -780,7 +677,9 @@ const faqs = [
 .public-skip:focus {
     top: 10px;
 }
-.public-hero h1 { color: #fff; }
+.public-hero h1 {
+    color: #fff;
+}
 .public-hero {
     padding: 68px 0 76px;
     background: var(--navy);
@@ -813,7 +712,7 @@ const faqs = [
 .public-site h1 {
     font-family: "CuePath Display", "Plus Jakarta Sans", sans-serif;
     font-weight: 700;
-    font-size: clamp(38px, 4.5vw, 60px);
+    font-size: var(--cuepath-type-page-title);
     line-height: 1.14;
     margin: 0 0 24px;
     letter-spacing: -0.015em;
@@ -879,305 +778,6 @@ const faqs = [
 .chapter-tinted {
     background: var(--pale);
 }
-.feature-chapter {
-    scroll-margin-top: 90px;
-}
-.feature-inner {
-    display: grid;
-    grid-template-columns: 5fr 6fr;
-    gap: 70px;
-    align-items: center;
-    padding-block: 80px;
-    min-height: 430px;
-}
-.feature-copy > p:not(.public-kicker) {
-    font-size: 15px;
-    color: var(--muted);
-    line-height: 1.8;
-}
-.feature-copy h2 {
-    font-size: clamp(27px, 2.4vw, 35px);
-}
-.feature-reversed .feature-copy {
-    order: 2;
-}
-.feature-reversed .feature-visual {
-    order: 1;
-}
-.feature-visual {
-    min-width: 0;
-}
-.feature-note {
-    display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    background: #f0f2f8;
-    border-radius: 6px;
-    padding: 8px 12px;
-    font-size: 12px !important;
-    max-width: max-content;
-    margin-top: 20px !important;
-}
-.feature-note svg {
-    flex: none;
-    margin-top: 3px;
-    color: #687700;
-}
-.feature-output {
-    border: 7px solid var(--navy);
-    border-radius: 10px;
-    box-shadow: 0 6px 14px #0f2b6a12;
-}
-.excerpt-formats {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-}
-.excerpt-formats > .marketing-output {
-    border: 6px solid var(--navy);
-    border-radius: 9px;
-}
-.transcript-demo,
-.media-demo,
-.document-demo {
-    background: #fff;
-    border: 1px solid #e0e3ee;
-    border-radius: 12px;
-    overflow: hidden;
-    padding: 20px;
-}
-.demo-section-heading {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 11px;
-    color: #40527d;
-    margin-bottom: 20px;
-}
-.demo-section-heading > span:first-child {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 600;
-}
-.captured-label {
-    font-size: 10px;
-    background: #f2f3f9;
-    padding: 4px 7px;
-    border-radius: 20px;
-}
-.transcript-demo > button {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    padding: 13px;
-    border: 1px solid #e1e4ef;
-    border-left: 3px solid transparent;
-    background: #f5f6fb;
-    text-align: left;
-    color: #65708b;
-    font-size: 13px;
-    line-height: 1.6;
-    margin-bottom: 10px;
-    border-radius: 5px;
-}
-.transcript-demo > button[aria-pressed="true"] {
-    border-left-color: var(--lime);
-    color: var(--navy);
-    background: #f3f5e9;
-}
-.transcript-demo > button svg {
-    flex: none;
-}
-.demo-caption {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 12px 0 0 !important;
-    font-size: 11px !important;
-    color: #64708b !important;
-}
-.paragraph-preview {
-    background: var(--navy);
-    color: #fff;
-    padding: 24px;
-    margin-top: 15px;
-    font-weight: 600;
-    border-radius: 5px;
-    min-height: 100px;
-    display: grid;
-    place-items: center;
-    text-align: center;
-}
-.media-demo-tabs {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 16px;
-}
-.media-demo-tabs button {
-    background: #f2f3f9;
-    border: 1px solid #e4e6f0;
-    border-radius: 6px;
-    padding: 8px 12px;
-    color: #40527d;
-    font-size: 11px;
-}
-.media-demo-tabs button[aria-pressed="true"] {
-    background: var(--navy);
-    color: #fff;
-}
-.video-url-demo {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    font-size: 11px;
-    padding: 10px;
-    background: #f2f3f9;
-    margin-bottom: 15px;
-    overflow-wrap: anywhere;
-}
-.media-demo .marketing-output {
-    border-radius: 5px;
-}
-.document-demo {
-    padding: 0;
-    border: 6px solid var(--navy);
-}
-.document-toolbar {
-    display: flex;
-    justify-content: space-between;
-    padding: 13px 17px;
-    font-size: 10px;
-    border-bottom: 1px solid #edf0f6;
-    color: #64708b;
-}
-.document-toolbar > span:first-child {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-}
-.document-page {
-    aspect-ratio: 16/9;
-    padding: 9%;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-}
-.document-page > small {
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    color: #6f7891;
-    margin-bottom: 15px;
-}
-.document-page h3 {
-    font-size: clamp(18px, 2vw, 27px);
-}
-.document-page > p {
-    font-size: 14px;
-    line-height: 1.8;
-    margin: 0;
-    max-width: 390px;
-}
-.document-controls {
-    display: flex;
-    gap: 7px;
-    align-items: center;
-    padding: 10px 16px;
-    border-top: 1px solid #edf0f6;
-    font-size: 10px;
-    color: #64708b;
-}
-.document-controls > span {
-    margin-right: auto;
-}
-.document-controls button {
-    display: grid;
-    place-items: center;
-    padding: 8px;
-    border: 0;
-    border-radius: 5px;
-    background: var(--lime);
-    color: var(--navy);
-}
-.document-controls button:disabled {
-    background: #f1f3f8;
-    color: #9ca5ba;
-    cursor: default;
-}
-.file-types {
-    display: flex;
-    gap: 7px;
-    margin-top: 12px;
-}
-.file-types span {
-    font-size: 10px;
-    background: #e9ecf7;
-    color: #40527d;
-    border-radius: 25px;
-    padding: 3px 9px;
-}
-.format-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 20px;
-    margin-top: 36px;
-}
-.format-grid article {
-    padding: 12px;
-    background: #fff;
-    border-radius: 10px;
-}
-.format-grid .marketing-output {
-    border-radius: 5px;
-}
-.format-grid h3 {
-    font:
-        700 15px Inter,
-        sans-serif;
-    letter-spacing: 0;
-    margin: 15px 0 7px;
-}
-.format-grid p {
-    font-size: 12px;
-    color: var(--muted);
-    margin: 0;
-}
-.companion-section {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 70px;
-    align-items: center;
-}
-.public-text-link,
-.pricing-details {
-    display: inline-flex;
-    gap: 10px;
-    align-items: center;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--navy);
-}
-.companion-visual {
-    display: flex;
-    align-items: center;
-    gap: 22px;
-    min-width: 0;
-}
-.companion-visual > img {
-    width: 34%;
-    height: auto;
-    border: 5px solid #122449;
-    border-radius: 18px;
-    box-shadow: 0 10px 25px #0f2b6a20;
-}
-.companion-visual > .marketing-output {
-    width: 64%;
-    border: 6px solid var(--navy);
-    border-radius: 9px;
-}
 .pricing-heading {
     text-align: center;
     max-width: 780px;
@@ -1227,7 +827,7 @@ const faqs = [
 }
 .plan-price {
     font:
-        700 42px/1.3 "Plus Jakarta Sans",
+        700 var(--cuepath-type-price)/1.3 "Plus Jakarta Sans",
         sans-serif;
     letter-spacing: -0.04em;
     margin: 0 0 18px !important;
@@ -1403,24 +1003,11 @@ const faqs = [
     .public-container {
         padding-inline: 24px;
     }
-    .feature-inner {
-        gap: 35px;
-    }
     .desktop-navigation {
         gap: 20px;
     }
     .companion-section {
         gap: 35px;
-    }
-    .feature-inner {
-        min-height: 370px;
-        padding-block: 65px;
-    }
-    .document-page > p {
-        font-size: 12px;
-    }
-    .companion-visual {
-        gap: 12px;
     }
 }
 @media (max-width: 760px) {
@@ -1454,7 +1041,7 @@ const faqs = [
         padding: 45px 0;
     }
     .public-site h1 {
-        font-size: 40px;
+        font-size: var(--cuepath-type-page-title);
     }
     .hero-copy {
         font-size: 16px;
@@ -1475,24 +1062,9 @@ const faqs = [
     .section-space {
         padding-block: 58px;
     }
-    .feature-inner,
     .companion-section {
         grid-template-columns: 1fr;
         gap: 30px;
-    }
-    .feature-reversed .feature-copy,
-    .feature-reversed .feature-visual {
-        order: unset;
-    }
-    .feature-inner {
-        padding-block: 55px;
-    }
-    .feature-copy h2 {
-        max-width: 520px;
-    }
-    .format-grid {
-        grid-template-columns: 1fr 1fr;
-        gap: 14px;
     }
     .pricing-grid {
         grid-template-columns: 1fr;
@@ -1507,9 +1079,6 @@ const faqs = [
     }
     .public-footer > div {
         grid-column: 1/-1;
-    }
-    .companion-visual {
-        max-width: 540px;
     }
     .closing-section {
         padding: 55px 10px;
@@ -1529,22 +1098,321 @@ const faqs = [
         padding: 9px;
     }
     .public-site h1 {
-        font-size: 35px;
+        font-size: var(--cuepath-type-page-title);
     }
     .hero-pill {
         font-size: 9px;
     }
-    .format-grid {
-        gap: 10px;
-    }
-    .format-grid article {
-        padding: 9px;
-    }
-    .excerpt-formats {
-        gap: 10px;
-    }
     .public-button {
         padding: 13px 18px;
+    }
+}
+.public-hero {
+    background: #f0f2f8;
+    color: var(--navy);
+    padding: 66px 0 54px;
+}
+.public-hero h1 {
+    color: var(--navy);
+    font-size: var(--cuepath-type-page-title);
+}
+.hero-heading {
+    display: grid;
+    grid-template-columns: 1fr 260px;
+    gap: 70px;
+    max-width: none;
+    text-align: left;
+    align-items: center;
+    margin-bottom: 46px;
+}
+.hero-pill {
+    color: #4c5c7b;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+}
+.hero-copy {
+    color: #566078;
+    max-width: 640px;
+    margin: 0 0 25px !important;
+    font-size: 17px;
+}
+.hero-actions {
+    justify-content: flex-start;
+    gap: 26px;
+    align-items: center;
+}
+.hero-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.hero-footnote {
+    margin: 16px 0 0 !important;
+    font-size: 11px;
+    color: #626b80;
+}
+.hero-side-note {
+    border-left: 1px solid #cdd2e2;
+    padding-left: 30px;
+}
+.note-rule {
+    display: block;
+    width: 30px;
+    height: 4px;
+    background: var(--lime);
+    margin-bottom: 23px;
+}
+.hero-side-note p {
+    font-size: 20px;
+    line-height: 1.5;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+}
+.hero-side-note > span:last-child {
+    color: #697187;
+    font-size: 12px;
+    line-height: 1.8;
+}
+.studio-capture {
+    margin: 0;
+    border: 1px solid #c9cede;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 20px 60px #16244d12;
+}
+.studio-capture img {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+.hero-capture {
+    border: 7px solid #14234b;
+}
+.hero-capture figcaption {
+    background: #14234b;
+    color: #c9d2eb;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 15px 8px;
+    font-size: 11px;
+}
+.hero-capture figcaption > span:first-child {
+    color: white;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.hero-capture i {
+    width: 6px;
+    height: 6px;
+    background: #bfd337;
+    border-radius: 50%;
+}
+.section-heading-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 55px;
+    margin-bottom: 36px;
+}
+.section-heading-row h2 {
+    margin-bottom: 0;
+}
+.section-heading-row .section-intro {
+    max-width: 370px;
+    margin-bottom: 0;
+    font-size: 14px;
+}
+.workflow-grid {
+    gap: 36px;
+}
+.workflow-grid article {
+    background: white;
+    padding: 26px 0 0;
+    border: 0;
+    border-top: 1px solid #d8ddeb;
+    border-radius: 0;
+}
+.step-number {
+    background: transparent;
+    color: #73800e;
+    width: auto;
+    height: auto;
+    font-size: 13px;
+    margin-bottom: 18px;
+}
+.workflow-grid article:last-child .step-number {
+    background: transparent;
+    color: #73800e;
+}
+.workflow-grid h3 {
+    font-size: var(--cuepath-type-card-title);
+}
+.product-gallery {
+    background: #f5f6fa;
+}
+.screen-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid #d3d8e7;
+}
+.screen-tabs button {
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: #667088;
+    padding: 14px 22px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.screen-tabs button[aria-selected="true"] {
+    color: var(--navy);
+    border-bottom-color: var(--lime);
+}
+.screen-description {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 45px;
+    padding-block: 30px 45px;
+}
+.screen-description h3 {
+    font-size: var(--cuepath-type-card-title);
+}
+.screen-description p {
+    font-size: 14px;
+    color: var(--muted);
+    margin: 0;
+}
+.capability-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-top: 1px solid #d3d8e7;
+    padding-top: 35px;
+    gap: 40px;
+}
+.capability-grid span {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: #67740e;
+}
+.capability-grid h3 {
+    font-size: var(--cuepath-type-card-title);
+    margin-top: 15px;
+}
+.capability-grid p {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 0;
+}
+.companion-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 90px;
+}
+.companion-section .section-intro {
+    max-width: 430px;
+}
+.public-text-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    border-bottom: 1px solid #a6b533;
+    padding-bottom: 6px;
+}
+.companion-note {
+    font-size: 11px;
+    color: #6b7385;
+    margin: 15px 0 0 !important;
+}
+.real-companion {
+    margin: 0 auto;
+    width: 270px;
+    border: 7px solid #14234b;
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: 0 24px 50px #14234b20;
+}
+.real-companion img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+@media (max-width: 900px) {
+    .hero-heading {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+    .hero-side-note {
+        display: none;
+    }
+    .companion-section {
+        gap: 40px;
+    }
+}
+@media (max-width: 760px) {
+    .public-hero {
+        padding-top: 42px;
+    }
+    .hero-heading {
+        margin-bottom: 32px;
+    }
+    .hero-copy {
+        font-size: 15px;
+    }
+    .hero-capture {
+        border-width: 4px;
+        border-radius: 7px;
+    }
+    .hero-capture figcaption {
+        font-size: 9px;
+        padding: 9px;
+    }
+    .hero-capture figcaption > span:last-child {
+        display: none;
+    }
+    .section-heading-row {
+        display: block;
+        margin-bottom: 25px;
+    }
+    .section-heading-row .section-intro {
+        margin-top: 20px;
+    }
+    .workflow-grid {
+        gap: 24px;
+    }
+    .workflow-grid article {
+        padding: 20px 0 0;
+    }
+    .screen-description {
+        grid-template-columns: 1fr;
+        gap: 5px;
+        padding-block: 23px 30px;
+    }
+    .screen-tabs button {
+        padding: 12px 14px;
+        font-size: 12px;
+    }
+    .capability-grid {
+        grid-template-columns: 1fr;
+        gap: 25px;
+    }
+    .companion-section {
+        grid-template-columns: 1fr;
+        gap: 35px;
+    }
+    .real-companion {
+        width: 250px;
     }
 }
 @media (prefers-reduced-motion: reduce) {
