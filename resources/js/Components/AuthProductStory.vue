@@ -1,11 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
 import {
-    BookOpen,
-    Music2,
-    UserRound,
-    Mic,
-    Video,
     Camera,
     Link2,
     AudioLines,
@@ -27,120 +22,68 @@ const altFor = (key, fallback) => {
         ? image.alt || fallback
         : fallback;
 };
-const selected = ref(0);
-const inputType = ref(0);
-const ready = ref({});
-const scenarioDefaults = [
+const motionPaused = ref(false);
+const defaults = [
     {
         key: "scripture",
         label: "Scripture",
-        icon: BookOpen,
         image: "/marketing/landing/output-scripture.webp",
         alt: "A Scripture passage prepared for the audience screen",
-        title: "Give every passage room to speak.",
-        text: "Find a passage. Prepare the next verse. Choose when it goes live.",
     },
     {
         key: "lyrics",
         label: "Lyrics",
-        icon: Music2,
         image: "/marketing/landing/studio-songs.webp",
-        alt: "The CuePath song library with lyrics ready in Preview",
-        title: "Stay with the song.",
-        text: "Keep your lyrics ready and move to the next verse on your terms.",
+        alt: "CuePath song library and lyrics ready in Preview",
     },
     {
         key: "live_graphics",
         label: "Live Graphics",
-        icon: UserRound,
         image: "/marketing/landing/output-speaker.webp",
         alt: "A speaker name and role presented as a lower third",
-        title: "Make every introduction count.",
-        text: "Prepare names and roles, then give each speaker their moment.",
     },
     {
         key: "transcription",
         label: "Live transcription",
-        icon: Mic,
         image: "/marketing/landing/studio-transcription.jpg",
-        alt: "CuePath transcription audio setup with a saved transcript and text in Preview",
-        title: "Turn spoken words into the next cue.",
-        text: "Capture supported audio, review the words and choose what to present.",
+        alt: "CuePath transcription audio setup and saved transcript",
     },
-    {
-        key: "live_inputs",
-        label: "Live Inputs",
-        icon: Video,
-        title: "Your sources. One clear workflow.",
-        text: "Bring a picture beneath your graphics. Manage Main audio separately.",
-    },
-];
-const scenarios = computed(() =>
-    scenarioDefaults.map((scenario) => ({
-        ...scenario,
-        image: imageFor(scenario.key, scenario.image),
-        alt: altFor(scenario.key, scenario.alt),
-    })),
-);
-const inputDefaults = [
     {
         key: "capture_card",
         label: "Capture card",
         icon: Camera,
         source: "Camera / capture card",
-        middle: "Preview picture",
         destination: "Live background",
-        text: "Prepare a compatible camera or capture device as a background beneath your graphics.",
+        text: "Preview the picture. Keep your graphics above it.",
     },
     {
         key: "remote_link",
         label: "Remote link",
         icon: Link2,
         source: "VDO.Ninja receiver",
-        middle: "Preview picture",
         destination: "Live background",
-        text: "Bring in a supported VDO.Ninja receiver link. Keep graphics above the picture.",
+        text: "A supported remote receiver, ready for Preview.",
     },
     {
         key: "audio_input",
         label: "Audio input",
         icon: AudioLines,
         source: "Mic / sound card",
-        middle: "Main audio",
-        destination: "Programme audio",
-        text: "Select Main audio independently of the picture. Local Listen stays separate from Programme.",
+        destination: "Main audio",
+        text: "Programme audio and local Listen stay separate.",
     },
 ];
-const inputs = computed(() =>
-    inputDefaults.map((input) => ({
-        ...input,
-        image: imageFor(input.key),
-        alt: altFor(input.key, `${input.label} in CuePath`),
+const cards = computed(() =>
+    defaults.map((card) => ({
+        ...card,
+        image: imageFor(card.key, card.image),
+        alt: altFor(card.key, card.alt || `${card.label} in CuePath`),
     })),
 );
-const current = computed(() => scenarios.value[selected.value]);
-const source = computed(() => inputs.value[inputType.value]);
-const showSourceImage = computed(
-    () => !!source.value.image && ready.value[source.value.image],
-);
-const selectScenario = (index) => {
-    selected.value = index;
-};
-const moveScenario = (event, index) => {
-    const keys = {
-        ArrowRight: (index + 1) % scenarios.value.length,
-        ArrowLeft:
-            (index + scenarios.value.length - 1) % scenarios.value.length,
-        Home: 0,
-        End: scenarios.value.length - 1,
-    };
-    if (!(event.key in keys)) return;
-    event.preventDefault();
-    selectScenario(keys[event.key]);
-    event.currentTarget.parentElement
-        .querySelectorAll('[role="tab"]')
-        [selected.value].focus();
-};
+const rows = computed(() => [
+    cards.value.filter((_, index) => index % 2 === 0),
+    cards.value.filter((_, index) => index % 2 === 1),
+]);
 const story = computed(
     () =>
         ({
@@ -172,173 +115,76 @@ const story = computed(
 </script>
 
 <template>
-    <aside class="auth-product-story" aria-labelledby="auth-story-title">
-        <p class="auth-eyebrow">
-            <span aria-hidden="true"></span> FROM CUE TO SCREEN.
-        </p>
+    <aside
+        class="auth-product-story"
+        aria-labelledby="auth-story-title"
+        :class="{ 'motion-paused': motionPaused }"
+    >
+        <div class="image-wall">
+            <div
+                v-for="(row, rowIndex) in rows"
+                :key="rowIndex"
+                class="image-rail"
+            >
+                <div
+                    v-for="repeat in 2"
+                    :key="repeat"
+                    class="image-set"
+                    :aria-hidden="repeat === 2 ? 'true' : undefined"
+                >
+                    <figure
+                        v-for="card in row"
+                        :key="card.key"
+                        class="image-card"
+                    >
+                        <img
+                            v-if="card.image"
+                            :src="card.image"
+                            :alt="repeat === 1 ? card.alt : ''"
+                            width="1460"
+                            height="808"
+                            decoding="async"
+                            @error="failed[card.image] = true"
+                        />
+                        <div v-else class="source-card">
+                            <component
+                                :is="card.icon"
+                                :size="32"
+                                aria-hidden="true"
+                            />
+                            <strong>{{ card.source }}</strong>
+                            <span class="source-destination"
+                                ><ArrowRight
+                                    :size="14"
+                                    aria-hidden="true"
+                                /><Monitor :size="16" aria-hidden="true" />{{
+                                    card.destination
+                                }}</span
+                            >
+                            <p>{{ card.text }}</p>
+                        </div>
+                        <figcaption>{{ card.label }}</figcaption>
+                    </figure>
+                </div>
+            </div>
+        </div>
+        <div class="auth-story-top">
+            <p class="auth-eyebrow">
+                <span aria-hidden="true"></span> FROM CUE TO SCREEN.
+            </p>
+            <button
+                type="button"
+                class="motion-control"
+                :aria-pressed="motionPaused"
+                @click="motionPaused = !motionPaused"
+            >
+                {{ motionPaused ? "Play motion" : "Pause motion" }}
+            </button>
+        </div>
         <div class="auth-story-copy">
             <h2 id="auth-story-title">{{ story.heading }}</h2>
-            <p>Prepare privately. Present when you are ready.</p>
+            <p>{{ story.text }}</p>
         </div>
-        <ol class="cue-workflow" aria-label="The CuePath workflow">
-            <li><span>01</span> Prepare</li>
-            <li><span>02</span> Preview</li>
-            <li><span>03</span> Live</li>
-        </ol>
-        <div class="cue-demo">
-            <div class="cue-screen-top">
-                <span
-                    ><Monitor :size="14" aria-hidden="true" /> Explore your next
-                    cue</span
-                ><span>{{ String(selected + 1).padStart(2, "0") }} / 05</span>
-            </div>
-            <div
-                class="cue-stage"
-                id="auth-cue-panel"
-                role="tabpanel"
-                :aria-labelledby="`auth-cue-${selected}`"
-                tabindex="0"
-            >
-                <template
-                    v-for="(scenario, index) in scenarios"
-                    :key="scenario.label"
-                >
-                    <img
-                        v-if="scenario.image"
-                        :src="scenario.image"
-                        :alt="index === selected ? scenario.alt : ''"
-                        :aria-hidden="index !== selected"
-                        :class="{
-                            'cue-visible':
-                                selected === index && ready[scenario.image],
-                        }"
-                        width="1460"
-                        height="808"
-                        decoding="async"
-                        @load="ready[scenario.image] = true"
-                        @error="failed[scenario.image] = true"
-                    />
-                </template>
-                <div
-                    v-if="selected < 4 && !ready[current.image]"
-                    class="cue-loading"
-                    role="status"
-                >
-                    {{
-                        failed[current.image]
-                            ? "This example is unavailable. Choose another scenario."
-                            : "Preparing this example…"
-                    }}
-                </div>
-                <template v-for="(input, index) in inputs" :key="input.key">
-                    <img
-                        v-if="input.image"
-                        class="cue-source-image"
-                        :key="input.image"
-                        :src="input.image"
-                        :alt="
-                            selected === 4 && inputType === index
-                                ? input.alt
-                                : ''
-                        "
-                        :aria-hidden="selected !== 4 || inputType !== index"
-                        :class="{
-                            'cue-visible':
-                                selected === 4 &&
-                                inputType === index &&
-                                ready[input.image],
-                        }"
-                        width="1460"
-                        height="808"
-                        decoding="async"
-                        @load="ready[input.image] = true"
-                        @error="failed[input.image] = true"
-                    />
-                </template>
-                <div
-                    class="input-routing"
-                    :class="{
-                        'cue-visible': selected === 4 && !showSourceImage,
-                    }"
-                    :aria-hidden="selected !== 4 || showSourceImage"
-                >
-                    <p class="routing-eyebrow">SOURCE ROUTING</p>
-                    <div class="routing-path">
-                        <div>
-                            <component
-                                :is="source.icon"
-                                :size="28"
-                                aria-hidden="true"
-                            /><strong>{{ source.source }}</strong>
-                        </div>
-                        <ArrowRight :size="18" aria-hidden="true" />
-                        <div>
-                            <Monitor :size="28" aria-hidden="true" /><strong>{{
-                                source.middle
-                            }}</strong>
-                        </div>
-                        <ArrowRight :size="18" aria-hidden="true" />
-                        <div class="routing-destination">
-                            <component
-                                :is="inputType === 2 ? AudioLines : Video"
-                                :size="28"
-                                aria-hidden="true"
-                            /><strong>{{ source.destination }}</strong>
-                        </div>
-                    </div>
-                    <p class="routing-detail">{{ source.text }}</p>
-                </div>
-                <div
-                    class="input-choices"
-                    v-if="selected === 4"
-                    role="group"
-                    aria-label="Live input sources"
-                >
-                    <button
-                        v-for="(input, index) in inputs"
-                        :key="input.label"
-                        type="button"
-                        :aria-pressed="inputType === index"
-                        @click="inputType = index"
-                    >
-                        <component
-                            :is="input.icon"
-                            :size="14"
-                            aria-hidden="true"
-                        />{{ input.label }}
-                    </button>
-                </div>
-            </div>
-            <div
-                class="cue-selector"
-                role="tablist"
-                aria-label="Explore CuePath scenarios"
-            >
-                <button
-                    v-for="(scenario, index) in scenarios"
-                    :key="scenario.label"
-                    type="button"
-                    role="tab"
-                    :id="`auth-cue-${index}`"
-                    aria-controls="auth-cue-panel"
-                    :aria-selected="selected === index"
-                    :tabindex="selected === index ? 0 : -1"
-                    @click="selectScenario(index)"
-                    @keydown="moveScenario($event, index)"
-                >
-                    <component
-                        :is="scenario.icon"
-                        :size="18"
-                        aria-hidden="true"
-                    /><span>{{ scenario.label }}</span>
-                </button>
-            </div>
-        </div>
-        <div class="cue-description" aria-live="polite" aria-atomic="true">
-            <h3>{{ current.title }}</h3>
-            <p>{{ current.text }}</p>
-        </div>
-        <p class="auth-story-foot">Your content. Your timing.</p>
     </aside>
 </template>
 
@@ -348,14 +194,113 @@ const story = computed(
     top: 0;
     height: 100dvh;
     min-width: 0;
-    padding: clamp(24px, 3vw, 42px);
+    margin: 0;
+    border-radius: 0;
+    overflow: hidden;
+    isolation: isolate;
     background: var(--cuepath-navy);
     color: var(--cuepath-white);
+    font-family: Inter, Arial, sans-serif;
+}
+.auth-product-story::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(
+        180deg,
+        var(--cuepath-navy) 0%,
+        transparent 22%,
+        transparent 42%,
+        var(--cuepath-navy) 88%
+    );
+}
+.image-wall {
+    position: absolute;
+    top: 90px;
+    left: -100px;
     display: flex;
     flex-direction: column;
-    justify-content: flex-start;
     gap: 18px;
-    font-family: Inter, Arial, sans-serif;
+}
+.image-rail {
+    display: flex;
+    width: max-content;
+    animation: auth-pan 80s linear infinite;
+}
+.image-rail:nth-child(2) {
+    animation-duration: 95s;
+    animation-direction: reverse;
+    margin-left: -150px;
+}
+.image-set {
+    display: flex;
+    gap: 18px;
+    padding-right: 18px;
+}
+.image-card {
+    flex: none;
+    width: clamp(310px, 31vw, 450px);
+    margin: 0;
+    background: var(--cuepath-navy);
+    border: 1px solid var(--cuepath-border-on-brand);
+    border-radius: 0;
+    overflow: hidden;
+}
+.image-card > img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1460 / 808;
+    object-fit: contain;
+}
+.image-card figcaption {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 8px 14px;
+    font-size: 11px;
+    color: var(--cuepath-on-brand-muted);
+}
+.source-card {
+    aspect-ratio: 1460 / 808;
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+.source-card > svg {
+    color: var(--cuepath-lime);
+}
+.source-card strong {
+    font-size: 16px;
+    font-weight: 500;
+}
+.source-destination {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--cuepath-on-brand-muted);
+}
+.source-card p {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--cuepath-on-brand-muted);
+    text-align: center;
+}
+.auth-story-top {
+    position: absolute;
+    inset: 32px 34px auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    z-index: 2;
 }
 .auth-eyebrow {
     display: flex;
@@ -365,7 +310,6 @@ const story = computed(
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.13em;
-    color: var(--cuepath-on-brand-muted);
 }
 .auth-eyebrow span {
     width: 6px;
@@ -373,281 +317,63 @@ const story = computed(
     background: var(--cuepath-lime);
     border-radius: 50%;
 }
+.motion-control {
+    min-height: 36px;
+    padding: 8px 12px;
+    border: 1px solid var(--cuepath-border-on-brand);
+    border-radius: 0;
+    background: var(--cuepath-navy);
+    color: var(--cuepath-white);
+    font:
+        11px Inter,
+        sans-serif;
+    cursor: pointer;
+}
+.motion-control:focus-visible {
+    outline: 3px solid var(--cuepath-lime);
+    outline-offset: 3px;
+}
+.auth-story-copy {
+    position: absolute;
+    inset: auto clamp(28px, 4vw, 58px) 48px;
+    z-index: 2;
+}
 .auth-story-copy h2 {
-    margin: 0 0 10px;
+    margin: 0 0 16px;
     font:
         700 clamp(25px, 2.4vw, 34px)/1.2 "CuePath Display",
         sans-serif;
     white-space: pre-line;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
 }
 .auth-story-copy p {
     margin: 0;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--cuepath-on-brand-muted);
-}
-.cue-workflow {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    gap: 22px;
-}
-.cue-workflow li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-}
-.cue-workflow li:not(:last-child)::after {
-    content: "";
-    width: clamp(12px, 2vw, 34px);
-    height: 1px;
-    margin-left: 8px;
-    background: var(--cuepath-border-on-brand);
-}
-.cue-workflow span {
-    color: var(--cuepath-lime);
-    font-size: 10px;
-}
-.cue-demo {
-    border: 1px solid var(--cuepath-border-on-brand);
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 18px 40px var(--cuepath-shadow);
-    flex: 1;
-    min-height: 250px;
-    display: flex;
-    flex-direction: column;
-}
-.cue-screen-top {
-    flex: none;
-    display: flex;
-    justify-content: space-between;
-    padding: 12px 16px;
-    gap: 12px;
-    font-size: 10px;
-    color: var(--cuepath-on-brand-muted);
-}
-.cue-screen-top > span:first-child {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.cue-stage {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    background: var(--cuepath-navy);
-    isolation: isolate;
-}
-.cue-stage > img,
-.input-routing {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    opacity: 0;
-    transition: opacity 280ms ease-in-out;
-    pointer-events: none;
-}
-.cue-stage > img.cue-source-image {
-    height: calc(100% - 54px);
-}
-.cue-stage > .cue-visible {
-    opacity: 1;
-}
-.input-routing.cue-visible {
-    pointer-events: auto;
-}
-.cue-loading {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    color: var(--cuepath-on-brand-muted);
-    font-size: 12px;
-}
-.cue-selector {
-    flex: none;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    border-top: 1px solid var(--cuepath-border-on-brand);
-}
-.cue-selector button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding: 14px 5px;
-    border: 0;
-    border-bottom: 3px solid transparent;
-    background: transparent;
-    color: var(--cuepath-on-brand-muted);
-    cursor: pointer;
-    font:
-        11px/1.35 Inter,
-        sans-serif;
-    text-align: center;
-}
-.cue-selector button[aria-selected="true"] {
-    color: var(--cuepath-lime);
-    background: color-mix(in srgb, var(--cuepath-periwinkle) 14%, transparent);
-    border-bottom-color: var(--cuepath-lime);
-}
-.cue-selector button:hover {
-    background: color-mix(in srgb, var(--cuepath-periwinkle) 18%, transparent);
-}
-.cue-description {
-    min-height: 61px;
-}
-.cue-description h3 {
-    margin: 0 0 6px;
-    font:
-        600 14px/1.4 Inter,
-        sans-serif;
-}
-.cue-description p {
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.65;
-    color: var(--cuepath-on-brand-muted);
     max-width: 500px;
-}
-.input-routing {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: clamp(10px, 2vw, 24px);
-    padding: 20px 20px 64px;
-}
-.routing-eyebrow {
-    margin: 0;
-    color: var(--cuepath-periwinkle);
-    font-size: 9px;
-    letter-spacing: 0.15em;
-}
-.routing-path {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    width: 100%;
-}
-.routing-path > div {
-    display: flex;
-    align-items: center;
-    flex-direction: column;
-    gap: 14px;
-    width: 28%;
-    max-width: 150px;
-    padding: 20px 8px;
-    border: 1px solid var(--cuepath-border-on-brand);
-    border-radius: 12px;
-}
-.routing-path strong {
-    font-size: 11px;
-    font-weight: 500;
-    text-align: center;
-}
-.routing-path > svg {
-    flex: none;
-    color: var(--cuepath-periwinkle);
-}
-.routing-path .routing-destination {
-    border-color: var(--cuepath-lime);
-    color: var(--cuepath-lime);
-}
-.routing-detail {
-    margin: 0;
-    max-width: 440px;
-    font-size: 11px;
-    line-height: 1.65;
-    text-align: center;
+    font-size: 14px;
+    line-height: 1.75;
     color: var(--cuepath-on-brand-muted);
 }
-.input-choices {
-    position: absolute;
-    bottom: 12px;
-    left: 12px;
-    right: 12px;
-    z-index: 2;
-    background: var(--cuepath-navy);
-    justify-content: center;
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
+.motion-paused .image-rail,
+.image-wall:hover .image-rail {
+    animation-play-state: paused;
 }
-.input-choices button {
-    border: 1px solid var(--cuepath-border-on-brand);
-    background: transparent;
-    color: var(--cuepath-white);
-    padding: 9px 12px;
-    border-radius: 30px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font:
-        11px Inter,
-        sans-serif;
-    min-height: 36px;
-}
-.input-choices button[aria-pressed="true"] {
-    background: var(--cuepath-lime);
-    color: var(--cuepath-ink);
-    border-color: var(--cuepath-lime);
-}
-.auth-story-foot {
-    margin: 0;
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--cuepath-on-brand-muted);
-}
-:is(button, .cue-stage):focus-visible {
-    outline: 3px solid var(--cuepath-periwinkle);
-    outline-offset: -4px;
-}
-@media (min-width: 1500px) {
-    .cue-demo {
-        max-width: 750px;
+@keyframes auth-pan {
+    to {
+        transform: translateX(-50%);
     }
 }
-@media (max-height: 760px) and (min-width: 901px) {
-    .auth-product-story {
-        gap: 14px;
-        padding-block: 22px;
+@media (max-height: 700px) {
+    .image-wall {
+        top: 78px;
+    }
+    .image-card {
+        width: 340px;
+    }
+    .auth-story-copy {
+        bottom: 28px;
     }
     .auth-story-copy h2 {
         font-size: 26px;
-    }
-    .auth-story-foot {
-        display: none;
-    }
-    .cue-description {
-        min-height: 52px;
-    }
-    .cue-selector button {
-        padding-block: 10px;
-    }
-}
-@media (max-width: 1100px) {
-    .cue-workflow {
-        gap: 12px;
-    }
-    .cue-workflow li {
-        font-size: 11px;
-        gap: 6px;
-    }
-    .cue-selector button {
-        font-size: 10px;
-    }
-    .routing-path {
-        gap: 6px;
     }
 }
 @media (max-width: 900px) {
@@ -656,9 +382,11 @@ const story = computed(
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .cue-stage > img,
-    .input-routing {
-        transition: none;
+    .image-rail {
+        animation: none;
+    }
+    .motion-control {
+        display: none;
     }
 }
 </style>
