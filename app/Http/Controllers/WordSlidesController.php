@@ -30,7 +30,7 @@ class WordSlidesController extends Controller
     {
         app(WorkspaceAccess::class)->requireFeature($request->user(), 'file');
         abort_unless($storage->configured(), 503, 'Connect document storage before converting.');
-        $connection = config('queue.default');
+        $connection = config('word-slides.queue_connection');
         abort_unless(in_array(config('queue.connections.'.$connection.'.driver'), ['database', 'redis', 'sqs', 'beanstalkd'], true), 503, 'Word conversion needs an asynchronous documents queue and a running worker.');
         $data = $request->validate([
             'document' => ['required', 'file', 'extensions:docx', 'max:'.config('word-slides.max_upload_kb')],

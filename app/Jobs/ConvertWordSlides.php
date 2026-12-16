@@ -29,6 +29,7 @@ class ConvertWordSlides implements ShouldQueue
 
     public function __construct(public string $assetId, public int $workspaceId)
     {
+        $this->onConnection(config('word-slides.queue_connection'));
         $this->onQueue(config('word-slides.queue'));
     }
 

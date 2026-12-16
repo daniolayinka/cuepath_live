@@ -30,7 +30,7 @@ class WordPresentationWorkflowTest extends TestCase
     {
         parent::setUp();
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
-        config(['billing.enforce' => true, 'queue.default' => 'database', 'filesystems.disks.r2.key' => 'test', 'filesystems.disks.r2.secret' => 'test', 'filesystems.disks.r2.bucket' => 'test', 'filesystems.disks.r2.endpoint' => 'https://storage.example.test']);
+        config(['billing.enforce' => true, 'queue.default' => 'sync', 'word-slides.queue_connection' => 'database', 'filesystems.disks.r2.key' => 'test', 'filesystems.disks.r2.secret' => 'test', 'filesystems.disks.r2.bucket' => 'test', 'filesystems.disks.r2.endpoint' => 'https://storage.example.test']);
         Storage::fake('r2');
         Event::fake([LiveStateChanged::class]);
     }
@@ -140,9 +140,9 @@ class WordPresentationWorkflowTest extends TestCase
         $user = User::factory()->create(['paid_until' => now()->addMonth()]);
         $group = MediaGroup::create(['user_id' => $user->id, 'name' => 'Owner', 'kind' => 'file']);
         $data = ['document' => $this->file(false), 'group_id' => $group->id, 'template' => 'signal', 'appearance' => 'light', 'primary' => '#123456', 'accent' => '#abcdef'];
-        config(['queue.default' => 'sync']);
+        config(['word-slides.queue_connection' => 'sync']);
         $this->actingAs($user)->postJson('/studio/word-slides', $data)->assertStatus(503);
-        config(['queue.default' => 'database']);
+        config(['word-slides.queue_connection' => 'database']);
         $this->actingAs(User::factory()->create())->postJson('/studio/word-slides', $data)->assertForbidden();
         $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth()]))->postJson('/studio/word-slides', $data)->assertUnprocessable();
         $this->assertSame(0, MediaAsset::count());
@@ -228,17 +228,37 @@ class WordPresentationWorkflowTest extends TestCase
         $this->assertSame('review', $this->convert($asset)->status);
     }
 
-    public function test_database_queue_worker_performs_conversion_and_cleans_temporary_source(): void
+    public function test_word_database_queue_performs_conversion_while_app_default_stays_synchronous(): void
     {
         $owner = User::factory()->create(['paid_until' => now()->addMonth()]);
         $asset = $this->begin($owner);
         $this->assertSame('processing', $asset->status);
+        $this->assertSame('sync', config('queue.default'));
+        $this->assertDatabaseHas('jobs', ['queue' => 'documents']);
+        $job = new ConvertWordSlides($asset->id, $asset->user_id);
+        $this->assertSame('database', $job->connection);
+        $this->assertSame('documents', $job->queue);
         $started = hrtime(true);
         $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'documents', '--once' => true, '--stop-when-empty' => true, '--timeout' => 60])->assertSuccessful();
         $this->assertSame('review', $asset->fresh()->status);
         $this->assertDatabaseCount('jobs', 0);
+        $this->assertSame('sync', config('queue.default'));
         $this->assertDirectoryDoesNotExist(storage_path('app/private/word-slides/'.$asset->id));
         $this->assertLessThan(60000, (hrtime(true) - $started) / 1000000);
+    }
+
+    public function test_invalid_word_connections_cannot_fall_back_to_the_app_queue(): void
+    {
+        $owner = User::factory()->create(['paid_until' => now()->addMonth()]);
+        $group = MediaGroup::create(['user_id' => $owner->id, 'name' => 'Documents', 'kind' => 'file']);
+        $data = ['document' => $this->file(false), 'group_id' => $group->id, 'template' => 'signal', 'appearance' => 'light', 'primary' => '#123456', 'accent' => '#abcdef'];
+        foreach (['sync', 'missing-connection', 'null', 'deferred', 'background'] as $connection) {
+            config(['word-slides.queue_connection' => $connection]);
+            $this->actingAs($owner)->postJson('/studio/word-slides', $data)->assertStatus(503);
+        }
+        $this->assertSame('sync', config('queue.default'));
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('media_assets', 0);
     }
 
     public function test_image_access_is_scoped_to_workspace_and_committed_output_snapshot(): void
