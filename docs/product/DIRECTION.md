@@ -18,7 +18,7 @@ Picture changes must not silently replace the selected Main audio input. Camera/
 
 Connect Communities, Meetings, participation, contributor queues, private cues, Community Feed and self-free return routing are paused. Preserve their source and restoration patches on connect-v1; never merge that branch into the supported release.
 
-Built-in Programme recording and direct streaming are outside current scope. Users can use OBS and their chosen distribution/meeting platforms. DOCX-to-editable-slide authoring remains a future proposal, distinct from existing document presentation. Native Windows/macOS/Android/iOS packaging is not the current delivery plan.
+Built-in Programme recording and direct streaming are outside current scope. Users can use OBS and their chosen distribution/meeting platforms. [Word to Slides](../features/studio/WORD-TO-SLIDES-HANDOVER.md) is assigned to Studio Development for template ideation: convert DOCX into CuePath slides using two templates, without PowerPoint download, permanent source retention or regeneration. It is not yet implemented or authorised for coding and is separate from pending v1 acceptance. Native Windows/macOS/Android/iOS packaging is not the current delivery plan.
 
 ## Decisions and verification
 

@@ -6,6 +6,7 @@ Active scope includes graphics, media, document presentation, Live Inputs, centr
 
 - [Current product direction](../../product/DIRECTION.md)
 - [Branch and shared-file ownership](../../development/BRANCHES-AND-OWNERSHIP.md)
+- [Word to Slides design handover](WORD-TO-SLIDES-HANDOVER.md): two templates/five layouts, lean DOCX import and Studio-only presentation; template ideation pending, no implementation authorised yet.
 - [Live Inputs and audio handover](LIVE-INPUTS-AND-CENTRAL-AUDIO-HANDOVER.md): historical design baseline; current direction supersedes Connect-related proposals.
 - [Implementation log](LIVE-INPUTS-V1.1-IMPLEMENTATION-LOG.md): dated development/proof evidence, not a blanket production-support claim.
 - [Version 1.1 release records](../../releases/1.1/V1.1-RELEASE-HANDOFF-20261216.md)
