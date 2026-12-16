@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\LandingContent;
 use App\StaffAccess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +54,7 @@ class SaveContentRequest extends FormRequest
                 'author' => ['required', 'string', 'max:120'],
                 'cover_image_id' => ['nullable', 'uuid', 'exists:editorial_assets,id'], 'cover_image_alt' => ['nullable', 'required_with:cover_image_id', 'string', 'max:300'],
             ] : [
+                ...($entry?->slug === 'home' ? app(LandingContent::class)->rules() : []),
                 'hero_title' => ['required', 'string', 'max:200'], 'hero_description' => ['required', 'string', 'max:1000'],
             ]),
         ];

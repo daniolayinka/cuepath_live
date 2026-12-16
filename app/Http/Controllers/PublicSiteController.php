@@ -12,7 +12,7 @@ class PublicSiteController extends Controller
     public function show(Request $request, PublicContent $content): Response
     {
         $page = $request->is('features') ? 'features' : 'home';
-        $data = $content->page($page);
+        $data = $content->present($content->page($page));
 
         return $content->render('PublicSite', [
             'page' => $page, 'content' => $data, 'faqs' => $content->faqs($page),

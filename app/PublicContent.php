@@ -63,6 +63,7 @@ class PublicContent
                 throw ValidationException::withMessages(['slug' => 'This slug is reserved by a published post or an existing redirect.']);
             }
         }
+        app(LandingContent::class)->validateImages($data);
         foreach (['cover_image_id', 'social_image_id'] as $field) {
             if (! empty($data[$field])) {
                 $asset = DB::table('editorial_assets')->find($data[$field]);
@@ -119,6 +120,8 @@ class PublicContent
     /** @param array<string, mixed> $data @return array<string, mixed> */
     public function present(array $data, bool $preview = false): array
     {
+        $data = app(LandingContent::class)->present($data, $preview);
+
         return [...$data,
             'body_html' => isset($data['body']) || ($data['body_format'] ?? '') === 'blocks' ? app(ArticleBody::class)->render($data, $preview) : null,
             'cover_url' => empty($data['cover_image_id']) ? null : $this->assetUrl($data['cover_image_id'], $preview),

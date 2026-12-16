@@ -1,0 +1,691 @@
+[
+    {
+        "key": "hero",
+        "title": "Hero",
+        "copy": [
+            {
+                "key": "hero_1",
+                "label": "Eyebrow",
+                "default": "Browser-based presentation studio"
+            },
+            {
+                "key": "hero_2",
+                "label": "Button label",
+                "default": "Start free"
+            },
+            {
+                "key": "hero_3",
+                "label": "Tagline",
+                "default": "From cue to screen."
+            }
+        ],
+        "images": [
+            {
+                "key": "hero_image_1",
+                "label": "Scripture displayed with its passage reference",
+                "default": "/marketing/landing/output-scripture.webp",
+                "alt": "Scripture displayed with its passage reference"
+            },
+            {
+                "key": "hero_image_2",
+                "label": "A quotation prepared for audience presentation",
+                "default": "/marketing/landing/output-excerpt.webp",
+                "alt": "A quotation prepared for audience presentation"
+            },
+            {
+                "key": "hero_image_3",
+                "label": "A speaker name and role in a lower-third graphic",
+                "default": "/marketing/landing/output-speaker.webp",
+                "alt": "A speaker name and role in a lower-third graphic"
+            }
+        ]
+    },
+    {
+        "key": "demo",
+        "title": "Product demonstration",
+        "copy": [
+            {
+                "key": "demo_1",
+                "label": "Heading",
+                "default": "See the next cue.\nKeep the live moment steady."
+            },
+            {
+                "key": "demo_2",
+                "label": "Introduction",
+                "default": "Prepare privately. Send it live when you are ready."
+            },
+            {
+                "key": "demo_3",
+                "label": "Scroll prompt",
+                "default": "Scroll to explore"
+            },
+            {
+                "key": "demo_4",
+                "label": "Continue link",
+                "default": "Continue"
+            },
+            {
+                "key": "demo_tab_1",
+                "label": "Screen 1 tab label",
+                "default": "Scripture"
+            },
+            {
+                "key": "demo_caption_1",
+                "label": "Screen 1 caption",
+                "default": "Find a passage. Prepare the next verse. Choose when it goes live."
+            },
+            {
+                "key": "demo_tab_2",
+                "label": "Screen 2 tab label",
+                "default": "Lyrics"
+            },
+            {
+                "key": "demo_caption_2",
+                "label": "Screen 2 caption",
+                "default": "Find a song, choose the next slide and keep your lyrics ready for the room."
+            },
+            {
+                "key": "demo_tab_3",
+                "label": "Screen 3 tab label",
+                "default": "Live graphics"
+            },
+            {
+                "key": "demo_caption_3",
+                "label": "Screen 3 caption",
+                "default": "Keep names and roles ready. Give every introduction its moment."
+            },
+            {
+                "key": "demo_tab_4",
+                "label": "Screen 4 tab label",
+                "default": "Media"
+            },
+            {
+                "key": "demo_caption_4",
+                "label": "Screen 4 caption",
+                "default": "Arrange your images and preview the next slide before presenting it."
+            },
+            {
+                "key": "demo_tab_5",
+                "label": "Screen 5 tab label",
+                "default": "Documents"
+            },
+            {
+                "key": "demo_caption_5",
+                "label": "Screen 5 caption",
+                "default": "Browse your pages and check the next slide while the current one stays on screen."
+            }
+        ],
+        "images": [
+            {
+                "key": "demo_screen_1",
+                "label": "Scripture screenshot",
+                "default": "/marketing/landing/studio-bible.jpg",
+                "alt": "CuePath Bible studio: John 3:17 prepared in Preview while John 3:16 remains Live"
+            },
+            {
+                "key": "demo_screen_2",
+                "label": "Lyrics screenshot",
+                "default": "/marketing/landing/studio-songs.webp",
+                "alt": "CuePath song library with numbered lyric slides, Preview and Live monitors"
+            },
+            {
+                "key": "demo_screen_3",
+                "label": "Live graphics screenshot",
+                "default": "/marketing/landing/studio-speakers.jpg",
+                "alt": "CuePath lower thirds library with a speaker name and role prepared in Preview"
+            },
+            {
+                "key": "demo_screen_4",
+                "label": "Media screenshot",
+                "default": "/marketing/landing/studio-media.jpg",
+                "alt": "CuePath slideshow editor with ordered image thumbnails and the selected slide in Preview"
+            },
+            {
+                "key": "demo_screen_5",
+                "label": "Documents screenshot",
+                "default": "/marketing/landing/studio-documents.webp",
+                "alt": "CuePath document studio with PDF page thumbnails and different pages in Preview and Live"
+            }
+        ]
+    },
+    {
+        "key": "use_cases",
+        "title": "Use cases",
+        "copy": [
+            {
+                "key": "use_cases_1",
+                "label": "Eyebrow",
+                "default": "Made for your kind of live"
+            },
+            {
+                "key": "use_cases_2",
+                "label": "Heading",
+                "default": "A service. A conference.\nA moment that matters."
+            },
+            {
+                "key": "use_cases_3",
+                "label": "Worship category label",
+                "default": "01 / Churches & worship"
+            },
+            {
+                "key": "use_cases_4",
+                "label": "Worship heading",
+                "default": "Keep the service flowing."
+            },
+            {
+                "key": "use_cases_5",
+                "label": "Worship description",
+                "default": "Prepare Scripture, lyrics, introductions and service notices. Keep the next cue ready while the congregation follows the current one."
+            },
+            {
+                "key": "use_cases_6",
+                "label": "Worship link label",
+                "default": "Explore worship tools"
+            },
+            {
+                "key": "use_cases_7",
+                "label": "Events category label",
+                "default": "02 / Events & presentations"
+            },
+            {
+                "key": "use_cases_8",
+                "label": "Events heading",
+                "default": "Bring the room with you."
+            },
+            {
+                "key": "use_cases_9",
+                "label": "Events description",
+                "default": "Keep speaker names, quotations, slides and media together. Move from an introduction to the next presentation without changing tools."
+            },
+            {
+                "key": "use_cases_10",
+                "label": "Events link label",
+                "default": "Explore presentation tools"
+            }
+        ],
+        "images": [
+            {
+                "key": "use_cases_image_1",
+                "label": "A Scripture passage presented in CuePath",
+                "default": "/marketing/landing/output-scripture.webp",
+                "alt": "A Scripture passage presented in CuePath"
+            },
+            {
+                "key": "use_cases_image_2",
+                "label": "A workshop quotation in a full-screen presentation layout",
+                "default": "/marketing/landing/output-excerpt.webp",
+                "alt": "A workshop quotation in a full-screen presentation layout"
+            }
+        ]
+    },
+    {
+        "key": "workflow",
+        "title": "How it works",
+        "copy": [
+            {
+                "key": "workflow_1",
+                "label": "Eyebrow",
+                "default": "Your content. Your timing."
+            },
+            {
+                "key": "workflow_2",
+                "label": "Heading",
+                "default": "Three steps.\nOne clear workflow."
+            },
+            {
+                "key": "workflow_3",
+                "label": "Demo link label",
+                "default": "Take a look inside"
+            },
+            {
+                "key": "workflow_4",
+                "label": "Step 1 number",
+                "default": "01"
+            },
+            {
+                "key": "workflow_5",
+                "label": "Step 1 heading",
+                "default": "Prepare"
+            },
+            {
+                "key": "workflow_6",
+                "label": "Step 1 description",
+                "default": "Find your content, organise it in the library and choose what comes next."
+            },
+            {
+                "key": "workflow_7",
+                "label": "Step 2 number",
+                "default": "02"
+            },
+            {
+                "key": "workflow_8",
+                "label": "Step 2 heading",
+                "default": "Preview"
+            },
+            {
+                "key": "workflow_9",
+                "label": "Step 2 description",
+                "default": "Check the words, layout and background privately. Your current Live screen stays in place."
+            },
+            {
+                "key": "workflow_10",
+                "label": "Step 3 number",
+                "default": "03"
+            },
+            {
+                "key": "workflow_11",
+                "label": "Step 3 heading",
+                "default": "Send Live"
+            },
+            {
+                "key": "workflow_12",
+                "label": "Step 3 description",
+                "default": "Send the prepared composition when the moment is right. You decide when the audience screen changes."
+            }
+        ],
+        "images": []
+    },
+    {
+        "key": "features",
+        "title": "Features",
+        "copy": [
+            {
+                "key": "features_1",
+                "label": "Eyebrow",
+                "default": "One place to prepare"
+            },
+            {
+                "key": "features_2",
+                "label": "Heading",
+                "default": "The tools behind\nyour next live moment."
+            },
+            {
+                "key": "features_3",
+                "label": "Features link label",
+                "default": "Explore all features"
+            },
+            {
+                "key": "features_4",
+                "label": "Plan availability note",
+                "default": "Song presentation is free. Additional tools are available with paid access."
+            },
+            {
+                "key": "feature_1_title",
+                "label": "Feature 1 heading",
+                "default": "Words for the whole room."
+            },
+            {
+                "key": "feature_1_text",
+                "label": "Feature 1 description",
+                "default": "Keep lyrics in your song library and look up Scripture for readings and teaching."
+            },
+            {
+                "key": "feature_2_title",
+                "label": "Feature 2 heading",
+                "default": "Give your message a place."
+            },
+            {
+                "key": "feature_2_text",
+                "label": "Feature 2 description",
+                "default": "Introduce speakers, present a quotation or keep an announcement moving with a ticker."
+            },
+            {
+                "key": "feature_3_title",
+                "label": "Feature 3 heading",
+                "default": "Bring your content along."
+            },
+            {
+                "key": "feature_3_text",
+                "label": "Feature 3 description",
+                "default": "Present documents, images, videos and slideshows from one familiar workspace."
+            },
+            {
+                "key": "feature_4_title",
+                "label": "Feature 4 heading",
+                "default": "Compose the next cue."
+            },
+            {
+                "key": "feature_4_text",
+                "label": "Feature 4 description",
+                "default": "Prepare text, backgrounds and announcements in Preview before you send them live."
+            },
+            {
+                "key": "feature_5_title",
+                "label": "Feature 5 heading",
+                "default": "Review the spoken word."
+            },
+            {
+                "key": "feature_5_text",
+                "label": "Feature 5 description",
+                "default": "Capture supported audio, review the paragraphs and choose the words to present."
+            },
+            {
+                "key": "feature_6_title",
+                "label": "Feature 6 heading",
+                "default": "Prepare with your team."
+            },
+            {
+                "key": "feature_6_text",
+                "label": "Feature 6 description",
+                "default": "Share a workspace library while each member keeps a separate presentation output."
+            }
+        ],
+        "images": []
+    },
+    {
+        "key": "outputs",
+        "title": "Audience outputs",
+        "copy": [
+            {
+                "key": "outputs_1",
+                "label": "Image caption",
+                "default": "1920 × 1080 audience canvas"
+            },
+            {
+                "key": "outputs_2",
+                "label": "Eyebrow",
+                "default": "From studio to audience"
+            },
+            {
+                "key": "outputs_3",
+                "label": "Heading",
+                "default": "Ready for the screen\nin front of your room."
+            },
+            {
+                "key": "outputs_4",
+                "label": "Description",
+                "default": "Open the dedicated projector view, or bring your Live composition into OBS as a browser source. Prepare in the studio; present on the destination you choose."
+            },
+            {
+                "key": "outputs_5",
+                "label": "Projector benefit",
+                "default": "Dedicated projector view"
+            },
+            {
+                "key": "outputs_6",
+                "label": "OBS benefit",
+                "default": "OBS browser-source output"
+            },
+            {
+                "key": "outputs_7",
+                "label": "Screen layouts benefit",
+                "default": "Fullscreen, side and lower-quarter text layouts"
+            },
+            {
+                "key": "outputs_8",
+                "label": "Features link label",
+                "default": "See the presentation tools"
+            }
+        ],
+        "images": [
+            {
+                "key": "outputs_image_1",
+                "label": "A CuePath lower third positioned along the bottom of a full-size canvas",
+                "default": "/marketing/landing/output-speaker.webp",
+                "alt": "A CuePath lower third positioned along the bottom of a full-size canvas"
+            }
+        ]
+    },
+    {
+        "key": "companion",
+        "title": "Phone companion",
+        "copy": [
+            {
+                "key": "companion_1",
+                "label": "Eyebrow",
+                "default": "The phone companion"
+            },
+            {
+                "key": "companion_2",
+                "label": "Heading",
+                "default": "Your next cue.\nWithin reach."
+            },
+            {
+                "key": "companion_3",
+                "label": "Description",
+                "default": "Find content in your library, upload a file or prepare a quick announcement from your phone. Keep a view of your output as you move around the room."
+            },
+            {
+                "key": "companion_4",
+                "label": "Library benefit",
+                "default": "Control, library and announcements"
+            },
+            {
+                "key": "companion_5",
+                "label": "Team benefit",
+                "default": "Shared libraries. Separate member outputs."
+            },
+            {
+                "key": "companion_6",
+                "label": "Companion link label",
+                "default": "Open the companion"
+            },
+            {
+                "key": "companion_7",
+                "label": "Plan availability note",
+                "default": "Companion access depends on your plan."
+            },
+            {
+                "key": "companion_8",
+                "label": "Image caption",
+                "default": "The working companion, on a phone-sized screen."
+            }
+        ],
+        "images": [
+            {
+                "key": "companion_image_1",
+                "label": "Actual CuePath phone companion library with content categories, search and saved items",
+                "default": "/marketing/landing/companion-library.webp",
+                "alt": "Actual CuePath phone companion library with content categories, search and saved items"
+            }
+        ]
+    },
+    {
+        "key": "pricing",
+        "title": "Pricing",
+        "copy": [
+            {
+                "key": "pricing_1",
+                "label": "Eyebrow",
+                "default": "Start with your next song"
+            },
+            {
+                "key": "pricing_2",
+                "label": "Heading",
+                "default": "Start free.\nMake room for more."
+            },
+            {
+                "key": "pricing_3",
+                "label": "Introduction",
+                "default": "Present songs for free. Add the tools your live moments need."
+            },
+            {
+                "key": "pricing_4",
+                "label": "Monthly toggle label",
+                "default": "Monthly"
+            },
+            {
+                "key": "pricing_5",
+                "label": "Annual toggle label",
+                "default": "Yearly"
+            },
+            {
+                "key": "pricing_6",
+                "label": "Free plan category",
+                "default": "For song presentation"
+            },
+            {
+                "key": "pricing_7",
+                "label": "Free plan name",
+                "default": "Free"
+            },
+            {
+                "key": "pricing_8",
+                "label": "Free plan price suffix",
+                "default": "/ always"
+            },
+            {
+                "key": "pricing_9",
+                "label": "Free plan description",
+                "default": "Get your words ready for the room."
+            },
+            {
+                "key": "pricing_10",
+                "label": "Free plan benefit 1",
+                "default": "Add, edit and organise songs"
+            },
+            {
+                "key": "pricing_11",
+                "label": "Free plan benefit 2",
+                "default": "Preview title and lyric slides"
+            },
+            {
+                "key": "pricing_12",
+                "label": "Free plan benefit 3",
+                "default": "Send songs to your live output"
+            },
+            {
+                "key": "pricing_13",
+                "label": "Free plan button label",
+                "default": "Start free"
+            },
+            {
+                "key": "pricing_14",
+                "label": "Paid plan category",
+                "default": "For the wider live workflow"
+            },
+            {
+                "key": "pricing_15",
+                "label": "Paid plan description",
+                "default": "Everything in Free, plus tools included in your paid plan."
+            },
+            {
+                "key": "pricing_16",
+                "label": "Paid plan button label",
+                "default": "Choose paid access"
+            },
+            {
+                "key": "pricing_17",
+                "label": "Renewal note",
+                "default": "Renew manually. No automatic card debits."
+            },
+            {
+                "key": "pricing_18",
+                "label": "Compare plans link label",
+                "default": "Compare full plan details"
+            },
+            {
+                "key": "paid_feature_bible",
+                "label": "Paid benefit: Bible passages and bookmarks",
+                "default": "Bible passages and bookmarks"
+            },
+            {
+                "key": "paid_feature_lower_third",
+                "label": "Paid benefit: Speaker names and lower thirds",
+                "default": "Speaker names and lower thirds"
+            },
+            {
+                "key": "paid_feature_excerpt",
+                "label": "Paid benefit: Excerpts and quotations",
+                "default": "Excerpts and quotations"
+            },
+            {
+                "key": "paid_feature_ticker",
+                "label": "Paid benefit: Scrolling announcements",
+                "default": "Scrolling announcements"
+            },
+            {
+                "key": "paid_feature_video",
+                "label": "Paid benefit: Images, video and slideshows",
+                "default": "Images, video and slideshows"
+            },
+            {
+                "key": "paid_feature_file",
+                "label": "Paid benefit: PDF, PowerPoint and Word text",
+                "default": "PDF, PowerPoint and Word text"
+            },
+            {
+                "key": "paid_feature_transcribe",
+                "label": "Paid benefit: Capture and review spoken words",
+                "default": "Capture and review spoken words"
+            },
+            {
+                "key": "paid_feature_companion",
+                "label": "Paid benefit: Phone companion",
+                "default": "Phone companion"
+            }
+        ],
+        "images": []
+    },
+    {
+        "key": "faq",
+        "title": "FAQ introduction",
+        "copy": [
+            {
+                "key": "faq_1",
+                "label": "Eyebrow",
+                "default": "A few things to know"
+            },
+            {
+                "key": "faq_2",
+                "label": "Heading",
+                "default": "Before your\nnext cue."
+            },
+            {
+                "key": "faq_3",
+                "label": "Introduction",
+                "default": "Answers to common questions about preparing and presenting with CuePath."
+            }
+        ],
+        "images": []
+    },
+    {
+        "key": "closing",
+        "title": "Closing call to action",
+        "copy": [
+            {
+                "key": "closing_1",
+                "label": "Eyebrow",
+                "default": "From cue to screen."
+            },
+            {
+                "key": "closing_2",
+                "label": "Heading",
+                "default": "The room is ready.\nMake your next cue count."
+            },
+            {
+                "key": "closing_3",
+                "label": "Description",
+                "default": "Open CuePath. Prepare your content. Present with confidence."
+            },
+            {
+                "key": "closing_4",
+                "label": "Button label",
+                "default": "Start free"
+            },
+            {
+                "key": "closing_5",
+                "label": "Sign-in link label",
+                "default": "Already have an account? Sign in"
+            }
+        ],
+        "images": []
+    },
+    {
+        "key": "footer",
+        "title": "Footer",
+        "copy": [
+            {
+                "key": "footer_tagline",
+                "label": "Brand description",
+                "default": "From cue to screen.\nBy Borderline Tech."
+            },
+            {
+                "key": "footer_note",
+                "label": "Closing note",
+                "default": "Prepared in your browser. Presented on your terms."
+            }
+        ],
+        "images": []
+    }
+]
