@@ -11,7 +11,8 @@ class StudioAudioSettings
     {
         $saved = $state->audio ?? [];
         $background = $state->background ?? [];
-        $clip = ($background['kind'] ?? '') === 'video';
+        $clip = in_array($background['kind'] ?? '', ['video', 'live_input'], true);
+        $available = $clip && (($background['kind'] ?? '') !== 'live_input' || ($background['audio_available'] ?? false));
         $muted = (bool) ($background['muted'] ?? false);
         $volume = (float) ($background['volume'] ?? 1);
         $status = ! $clip ? 'none' : (! ($background['playing'] ?? false) ? 'paused'
@@ -22,8 +23,11 @@ class StudioAudioSettings
                 $status = 'ended';
             }
         }
+        if (($background['kind'] ?? '') === 'live_input') {
+            $status = ($background['status'] ?? '') === 'live' ? 'playing' : 'unavailable';
+        }
         $restored = $clip && ($saved['restore_for'] ?? null) === ($background['playback_id'] ?? null);
-        $ducking = $clip && $status === 'playing' && ! $muted && $volume > 0 && ! $restored;
+        $ducking = $available && $status === 'playing' && ! $muted && $volume > 0 && ! $restored;
         $session = ! empty($saved['main_generation'])
             ? StudioAudioSession::where('studio_state_id', $state->id)->where('generation', $saved['main_generation'])->first()
             : null;
@@ -34,9 +38,10 @@ class StudioAudioSettings
             'main_reserved' => (bool) ($session?->client_id && $session->expires_at?->isFuture()),
             'main_generation' => $session?->generation,
             'main_expires_at' => $session?->expires_at?->getTimestampMs(),
+            'main_sent' => (bool) ($saved['main_sent'] ?? false),
             'main_muted' => (bool) ($saved['main_muted'] ?? false),
             'main_gain' => (float) ($saved['main_gain'] ?? 1),
-            'clip_available' => $clip,
+            'clip_available' => $available,
             'clip_muted' => $muted,
             'clip_gain' => $volume,
             'clip_status' => $status,

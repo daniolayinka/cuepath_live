@@ -24,13 +24,20 @@ function mute() {
     container.value?.querySelectorAll("audio").forEach((el) => {
         el.muted =
             props.quiet ||
+            !props.audio?.main_sent ||
             !!props.audio?.main_muted ||
             !!props.audio?.programme_muted;
     });
 }
 async function connect() {
     stop();
-    if (!props.endpoint || !props.audio?.main_active) return;
+    if (
+        !props.endpoint ||
+        !props.audio?.main_active ||
+        props.quiet ||
+        !props.audio?.main_sent
+    )
+        return;
     armExpiry();
     const current = generation;
     try {
@@ -77,6 +84,8 @@ watch(
         () => props.endpoint,
         () => props.audio?.main_generation,
         () => props.audio?.main_active,
+        () => props.audio?.main_sent,
+        () => props.quiet,
     ],
     connect,
     { immediate: true },

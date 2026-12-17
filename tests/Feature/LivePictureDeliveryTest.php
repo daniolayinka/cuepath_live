@@ -66,7 +66,7 @@ class LivePictureDeliveryTest extends TestCase
         $this->getJson('/output/'.$this->state->output_token.'/picture')->assertOk()->assertJsonMissingPath('receiver_url');
         $token = $this->postJson('/studio/live-inputs/publish', [...$this->lease, 'input_id' => $a])->json('token');
         $claims = json_decode(base64_decode(strtr(explode('.', $token)[1], '-_', '+/')), true);
-        $this->assertSame(['camera'], $claims['video']['canPublishSources']);
+        $this->assertSame(['camera', 'microphone'], $claims['video']['canPublishSources']);
     }
 
     public function test_failed_confirmation_does_not_replace_current_live(): void
@@ -122,5 +122,12 @@ class LivePictureDeliveryTest extends TestCase
         $this->getJson('/output/'.$this->state->output_token.'/picture')->assertGone();
         $this->artisan('live-inputs:reconcile')->assertSuccessful();
         $this->assertSame('interrupted', $this->state->fresh()->background['status']);
+    }
+
+    public function test_taking_an_audio_enabled_feed_preserves_independent_main_routing(): void
+    {
+        $id = $this->source();
+        $this->state->update(['audio' => ['main_sent' => false, 'main_muted' => true]]);
+        $this->postJson('/studio/live-inputs/live', [...$this->lease, 'input_id' => $id, 'audio_enabled' => true])->assertOk()->assertJsonPath('background.muted', false)->assertJsonPath('background.volume', 1)->assertJsonPath('audio.main_sent', false)->assertJsonPath('audio.main_muted', true);
     }
 }

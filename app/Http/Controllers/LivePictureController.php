@@ -38,7 +38,7 @@ class LivePictureController extends Controller
 
     public function take(Request $request, StudioInputOwnership $owner, StudioPictureTransport $transport)
     {
-        $d = $this->input($request) + $request->validate(['fit' => 'sometimes|in:contain,cover']);
+        $d = $this->input($request) + $request->validate(['fit' => 'sometimes|in:contain,cover', 'audio_enabled' => 'sometimes|boolean']);
         $previous = null;
         $state = DB::transaction(function () use ($request, $owner, $transport, $d, &$previous) {
             $state = StudioState::forUser(lock: true);
@@ -48,7 +48,7 @@ class LivePictureController extends Controller
             if (($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) !== $input->id) {
                 $previous = [clone $s, $state->background['id']];
             }
-            $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'muted' => true, 'volume' => 0, 'status' => 'live'];
+            $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'audio_available' => (bool) ($d['audio_enabled'] ?? false), 'muted' => ! ($d['audio_enabled'] ?? false), 'volume' => 1, 'status' => 'live'];
             $state->prepared_media = null;
             $state->revision++;
             $state->save();

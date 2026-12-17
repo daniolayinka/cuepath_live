@@ -2,6 +2,25 @@
 
 # Version 1.1 Live Inputs and central Audio: implementation log
 
+## PLAN CHANGE — 17 December 2026: user-approved audio monitoring and output separation
+
+The user explicitly approved this revised Studio audio flow. This supersedes earlier video-only live-input audio and automatically sent Main behaviour in this historical log.
+
+- Connecting a named Main input is local capture only. `Send Main to OBS` is a separate explicit setting, off by default. Monitoring and Main transcription can continue when sending is stopped. Delivery disconnect does not deliberately stop the private input.
+- One local monitoring selection is active: Off, Main, Preview, or Live media. Local media monitoring is independent of outgoing mute/master gain. The selected monitoring output uses the browser's available speaker-selection API; unsupported selection reports an error rather than claiming it succeeded.
+- OBS output receives enabled committed media audio plus explicitly sent Main. The existing Main reduction/mute policy remains. Preview audio and the local monitor are never republished.
+- Projector output is always quiet, does not mount the Main audio receiver, and initial video mute is applied before metadata loads. It has no audio-enable control.
+- VDO.Ninja receives its source audio. Camera/capture-card audio requires a separately selected, exact audio-device ID; there is no default microphone fallback. Existing source rooms can publish the associated audio track using a microphone-source grant. These remain independent of Main and Connect.
+- This reuses the existing picture/Main delivery provider and dependencies. No new paid service, provisioning, recording or direct-streaming feature is introduced. Sending feed audio adds audio traffic on the existing transport.
+
+Implementation remains uncommitted on `studio` pending user testing. Generated browser media, simulated transport and feature/unit checks are separate from real capture-card/sound-card, live VDO.Ninja sender, actual OBS/projector, output-device and second-system/sustained-sync acceptance. Those real media checks must not be inferred from historical proof entries below. No separate review app/database is started for this work.
+
+Verification for this change: SQLite and dedicated MySQL audio/picture suites each passed 18 tests / 230 assertions. The JavaScript set passed 32 tests with one optional source-document test skipped; the focused generated-media browser checks passed 3/3, including reconnecting with saved send intent remaining local, stopping sending without stopping borrowed transcription tracks, silent projector, and independent feed monitoring/output mute. A Chrome startup timeout on one intermediate rerun occurred before tests executed; the subsequent focused rerun passed. These browser checks use simulated transport, not provider acceptance. The running signed-in app visibly exposes the separate Send Main, Monitor channels and monitor-output setup; no device capture or user Programme changes were made for that inspection.
+
+Known acceptance limits: a VDO.Ninja audio track that becomes available only after taking a video-only source requires sending that source Live again to enable its audio. Camera/card audio remains opt-in. Actual sender track-loss behaviour, sound-card/output-device support and OBS listening must be verified with real devices before declaring the flow accepted.
+
+
+
 Started: 13 December 2026. Branch: `connect-v1`. Status: bounded proof in progress; no feature release or media acceptance claimed.
 
 ## Current status

@@ -37,7 +37,7 @@ let player,
 const youtube = computed(() => props.background?.source === "youtube");
 const embedUrl = computed(() =>
     youtube.value
-        ? `https://www.youtube-nocookie.com/embed/${props.background.metadata.video_id}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}&playsinline=1&controls=0&rel=0`
+        ? `https://www.youtube-nocookie.com/embed/${props.background.metadata.video_id}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}&playsinline=1&controls=0&rel=0&mute=1`
         : props.background?.url,
 );
 function presentationReady() {
@@ -53,11 +53,24 @@ function fail(message) {
     error.value = message;
     emit("error", message);
 }
+function syncYouTubeSound(target = player) {
+    if (!target) return;
+    const muted =
+        props.quiet || !!props.background?.muted || audioBlocked.value;
+    if (muted) {
+        target.mute();
+        target.setVolume(0);
+    } else {
+        target.setVolume(Math.round((props.background?.volume ?? 1) * 100));
+        target.unMute();
+    }
+}
 async function sync() {
     const bg = props.background;
     if (!bg) return;
     if (youtube.value && player?.getCurrentTime) {
         try {
+            syncYouTubeSound();
             const duration = player.getDuration();
             if (duration > 0)
                 emit("metadata", {
@@ -71,10 +84,6 @@ async function sync() {
             );
             if (Math.abs(player.getCurrentTime() - position) > 1.25)
                 player.seekTo(position, true);
-            player.setVolume(Math.round((bg.volume ?? 1) * 100));
-            props.quiet || bg.muted || audioBlocked.value
-                ? player.mute()
-                : player.unMute();
             shouldPlay(bg, position, duration)
                 ? player.playVideo()
                 : player.pauseVideo();
@@ -155,9 +164,15 @@ async function load() {
             if (token !== generation || !iframe.value) return;
             player = new YT.Player(iframe.value, {
                 events: {
-                    onReady: () => {
+                    onReady: (event) => {
+                        if (token !== generation) return;
+                        syncYouTubeSound(event.target);
                         emit("ready");
                         sync();
+                    },
+                    onStateChange: (event) => {
+                        if (token === generation)
+                            syncYouTubeSound(event.target);
                     },
                     onAutoplayBlocked: () => {
                         audioBlocked.value = true;
@@ -204,13 +219,14 @@ async function load() {
 }
 defineExpose({ retry: () => retryKey.value++ });
 function enableAudio() {
+    if (props.quiet) return;
     audioBlocked.value = false;
     if (video.value) {
         video.value.muted = !!props.background?.muted;
         video.value.play().catch((e) => fail(e.message));
     }
     if (player) {
-        player.unMute();
+        syncYouTubeSound();
         player.playVideo();
     }
 }
@@ -268,6 +284,7 @@ onBeforeUnmount(() => {
         <video
             v-else-if="background.kind === 'video'"
             ref="video"
+            :muted="quiet || !!background.muted || audioBlocked"
             playsinline
             preload="auto"
             @playing="playback('playing')"

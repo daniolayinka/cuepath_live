@@ -29,20 +29,24 @@ export async function createVdoLiveInput(
     client.addEventListener("track", (event) => {
         if (closed) return;
         const track = event.detail.track;
-        if (track.kind !== "video") {
+        if (!["video", "audio"].includes(track.kind)) {
             track.stop();
             return;
         }
-        for (const old of stream.getTracks()) {
+        for (const old of stream
+            .getTracks()
+            .filter((old) => old.kind === track.kind)) {
             stream.removeTrack(old);
             old.stop();
         }
         stream.addTrack(track);
-        track.addEventListener("mute", () => changed("interrupted"));
-        track.addEventListener("ended", () => changed("interrupted"));
-        track.addEventListener("unmute", () => changed("connecting"));
+        if (track.kind === "video") {
+            track.addEventListener("mute", () => changed("interrupted"));
+            track.addEventListener("ended", () => changed("interrupted"));
+            track.addEventListener("unmute", () => changed("connecting"));
+            changed("connecting");
+        }
         streamChanged(stream);
-        changed("connecting");
     });
     client.addEventListener("disconnected", () => {
         if (!closed) changed("interrupted");
@@ -52,7 +56,7 @@ export async function createVdoLiveInput(
         await client.connect();
         if (!closed)
             peer = await client.view(url.searchParams.get("view"), {
-                audio: false,
+                audio: true,
                 video: true,
                 downloads: false,
                 allowresources: false,

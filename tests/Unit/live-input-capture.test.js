@@ -109,3 +109,24 @@ test("an obsolete on-air generation cannot permanently block removal of a reconn
     assert.equal(replacement.stream.getVideoTracks()[0].readyState, "ended");
     h.inputs.dispose();
 });
+
+test("feed audio is captured only from an explicitly selected device and never falls back", async () => {
+    const stream = picture();
+    const audio = new EventTarget();
+    audio.kind = "audio";
+    audio.readyState = "live";
+    audio.stop = () => (audio.readyState = "ended");
+    const video = stream.getVideoTracks()[0];
+    stream.getTracks = () => [video, audio];
+    stream.getAudioTracks = () => [audio];
+    const h = harness(async () => stream);
+    await assert.rejects(
+        h.inputs.prepareDevice("A", "card", "default"),
+        /specific feed audio/,
+    );
+    const descriptor = await h.inputs.prepareDevice("A", "card", "card-sound");
+    assert.equal(h.constraints[0].audio.deviceId.exact, "card-sound");
+    assert.equal(descriptor.stream.getAudioTracks()[0], audio);
+    h.inputs.dispose();
+    assert.equal(audio.readyState, "ended");
+});

@@ -1,4 +1,4 @@
-import { reactive, ref, watch, onBeforeUnmount } from "vue";
+import { reactive, ref, watch, onBeforeUnmount, onMounted } from "vue";
 import { api } from "./api";
 import { createStudioAudio } from "./studio-audio";
 
@@ -7,6 +7,8 @@ import { createStudioAudio } from "./studio-audio";
 export function useStudioAudio(live, changed, audible) {
     const state = reactive({}),
         devices = ref([]),
+        outputDevices = ref([]),
+        monitorOutput = ref(""),
         error = ref(""),
         busy = ref(false);
     const mixer = createStudioAudio(state);
@@ -23,7 +25,7 @@ export function useStudioAudio(live, changed, audible) {
     const lease = () => ({ client_id: client, generation });
     function apply() {
         const a = live.value?.audio || {};
-        mixer.setProgrammeSource("main");
+        mixer.setProgrammeSource(a.main_sent ? "main" : "none");
         mixer.setChannelGain(
             "main",
             (a.main_gain ?? 1) * (a.ducking ? (a.duck_level ?? 0.25) : 1),
@@ -32,13 +34,17 @@ export function useStudioAudio(live, changed, audible) {
         mixer.setProgrammeGain(a.programme_gain ?? 1);
         mixer.setProgrammeMuted(!!a.programme_muted);
     }
-    function localStop() {
+    function stopDelivery() {
+        state.mainPublishing = false;
         clearInterval(heartbeat);
         clearTimeout(expiry);
         generation = null;
         const previous = room;
         room = null;
         previous?.disconnect();
+    }
+    function localStop() {
+        stopDelivery();
         mixer.stopMain();
         if (audible.value === "main") audible.value = "";
     }
@@ -48,7 +54,7 @@ export function useStudioAudio(live, changed, audible) {
         if (!generation) return;
         const a = payload.audio;
         if (a?.main_generation !== generation) {
-            localStop();
+            stopDelivery();
             error.value =
                 "Main moved to another Studio tab. Reconnect explicitly.";
             return;
@@ -57,16 +63,18 @@ export function useStudioAudio(live, changed, audible) {
         clearTimeout(expiry);
         expiry = setTimeout(
             () => {
-                localStop();
+                stopDelivery();
                 error.value = "Main connection expired. Reconnect explicitly.";
             },
             Math.max(0, expires - Date.now()),
         );
     }
     async function refreshDevices() {
-        devices.value = (
-            await navigator.mediaDevices.enumerateDevices()
-        ).filter(
+        const all = await navigator.mediaDevices.enumerateDevices();
+        outputDevices.value = all.filter(
+            (d) => d.kind === "audiooutput" && d.deviceId,
+        );
+        devices.value = all.filter(
             (d) =>
                 d.kind === "audioinput" &&
                 !["default", "communications"].includes(d.deviceId) &&
@@ -98,16 +106,40 @@ export function useStudioAudio(live, changed, audible) {
                 error.value = e.message;
             }
     }
-    async function connect(deviceId, processing = "mixer", takeover = false) {
+    async function connect(deviceId, processing = "mixer") {
         if (busy.value || disposed) return;
-        if (!deviceId || ["default", "communications"].includes(deviceId)) {
-            error.value = "Choose a specific sound card or microphone.";
-            return;
-        }
         busy.value = true;
         error.value = "";
         try {
-            if (generation) await disconnect();
+            await mixer.selectMain(deviceId, processing);
+        } catch (e) {
+            error.value = e.message;
+        } finally {
+            busy.value = false;
+        }
+    }
+    async function stopPublication() {
+        const previous = generation ? lease() : null;
+        stopDelivery();
+        if (previous) {
+            try {
+                changed(await api("/studio/audio/main", "DELETE", previous));
+            } catch (e) {
+                error.value = e.message;
+            }
+        }
+    }
+    async function publishMain(takeover = false) {
+        if (
+            busy.value ||
+            disposed ||
+            generation ||
+            state.mainStatus !== "ready"
+        )
+            return;
+        busy.value = true;
+        error.value = "";
+        try {
             const result = await api("/studio/audio/main", "POST", {
                 client_id: client,
                 takeover,
@@ -123,7 +155,6 @@ export function useStudioAudio(live, changed, audible) {
             lastObservation = "";
             accept(result.live);
             apply();
-            await mixer.selectMain(deviceId, processing);
             if (!generation || disposed) return;
             const { Room, RoomEvent, Track } = await import("livekit-client");
             const current = generation,
@@ -131,7 +162,7 @@ export function useStudioAudio(live, changed, audible) {
             room = next;
             next.on(RoomEvent.Disconnected, () => {
                 if (current === generation) {
-                    localStop();
+                    stopDelivery();
                     error.value =
                         "Main delivery disconnected. Reconnect explicitly.";
                 }
@@ -156,6 +187,7 @@ export function useStudioAudio(live, changed, audible) {
             );
             if (generation !== current) return;
             accept(await api("/studio/audio/main/confirm", "POST", lease()));
+            state.mainPublishing = true;
             heartbeat = setInterval(async () => {
                 if (!generation) return;
                 try {
@@ -166,7 +198,7 @@ export function useStudioAudio(live, changed, audible) {
                         }),
                     );
                 } catch (e) {
-                    if (e.status === 409 || e.status === 403) localStop();
+                    if (e.status === 409 || e.status === 403) stopDelivery();
                     error.value = e.message;
                 }
             }, 15000);
@@ -174,7 +206,7 @@ export function useStudioAudio(live, changed, audible) {
             if (observation) observe(observation);
         } catch (e) {
             error.value = e.message;
-            await disconnect();
+            await stopPublication();
         } finally {
             busy.value = false;
         }
@@ -220,10 +252,49 @@ export function useStudioAudio(live, changed, audible) {
         () => live.value?.audio,
         (a) => {
             apply();
-            if (generation && a?.main_generation !== generation) localStop();
+            if (generation && a?.main_generation !== generation) stopDelivery();
         },
         { deep: true, immediate: true },
     );
+    watch(
+        () => live.value?.audio?.main_sent,
+        async (sent) => {
+            if (sent) await publishMain();
+            else await stopPublication();
+        },
+    );
+    let outputObserver;
+    async function applyOutput() {
+        const nodes = document.querySelectorAll(
+            ".monitor-column audio, .monitor-column video",
+        );
+        for (const node of nodes) {
+            if (node.setSinkId) {
+                if (node.sinkId !== monitorOutput.value)
+                    await node.setSinkId(monitorOutput.value);
+            } else if (monitorOutput.value)
+                throw Error(
+                    "This browser cannot select a monitoring speaker. Use the system output device.",
+                );
+        }
+    }
+    async function setMonitorOutput(value) {
+        try {
+            await mixer.setListenOutput(value);
+            monitorOutput.value = value;
+            await applyOutput();
+        } catch (e) {
+            error.value = e.message;
+        }
+    }
+    onMounted(() => {
+        const root = document.querySelector(".monitor-column");
+        if (!root) return;
+        outputObserver = new MutationObserver(() =>
+            applyOutput().catch((e) => (error.value = e.message)),
+        );
+        outputObserver.observe(root, { childList: true, subtree: true });
+    });
     watch(audible, async (value) => {
         try {
             await mixer.listenTo(value === "main" ? "main" : "off");
@@ -243,12 +314,16 @@ export function useStudioAudio(live, changed, audible) {
     );
     onBeforeUnmount(() => {
         disposed = true;
+        outputObserver?.disconnect();
         disconnect();
         mixer.dispose();
     });
     return {
         state,
         devices,
+        outputDevices,
+        monitorOutput,
+        setMonitorOutput,
         error,
         busy,
         refreshDevices,
@@ -256,6 +331,7 @@ export function useStudioAudio(live, changed, audible) {
         connect,
         disconnect,
         settings,
+        takeoverMain: () => publishMain(true),
         observe,
         borrowMain: () => mixer.borrowMain(),
     };

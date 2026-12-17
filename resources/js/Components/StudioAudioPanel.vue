@@ -12,6 +12,8 @@ const props = defineProps({
     controller: Object,
     listen: String,
     title: String,
+    previewAvailable: Boolean,
+    previewTitle: String,
     transportAvailable: Boolean,
     open: Boolean,
 });
@@ -22,9 +24,13 @@ const a = computed(() => props.audio || {});
 const local = computed(() => props.controller.state.mainStatus === "ready");
 const stateLabel = computed(() =>
     local.value
-        ? a.value.main_active
+        ? a.value.main_active && props.controller.state.mainPublishing
             ? props.controller.state.mainLabel
-            : "Connecting delivery…"
+            : a.value.main_sent
+              ? props.controller.busy.value
+                  ? "Connecting delivery…"
+                  : `${props.controller.state.mainLabel} · Local input`
+              : `${props.controller.state.mainLabel} · Local only`
         : a.value.main_active
           ? "Connected in another Studio tab"
           : a.value.main_reserved
@@ -39,14 +45,38 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
 <template>
     <section class="studio-audio-panel" aria-label="Live audio controls">
         <header>
-            <strong><Volume2 :size="14" />Live audio</strong
-            ><button @click="emit('open', !open)" :aria-expanded="open">
-                <SlidersHorizontal :size="13" />Audio setup
+            <strong><Volume2 :size="14" />Audio controls</strong
+            ><button
+                aria-label="Audio setup"
+                title="Audio setup"
+                @click="emit('open', !open)"
+                :aria-expanded="open"
+            >
+                <SlidersHorizontal :size="13" />Setup
             </button>
         </header>
         <div class="audio-channel">
-            <div>
-                <strong>Main</strong
+            <div class="channel-name">
+                <strong
+                    >Main
+                    <span
+                        class="route-status"
+                        :class="{ sending: a.main_sent && a.main_active }"
+                        :title="
+                            a.main_sent
+                                ? a.main_active
+                                    ? 'Main is being sent to OBS'
+                                    : 'Main delivery requested'
+                                : 'Main is local only'
+                        "
+                        >{{
+                            a.main_sent
+                                ? a.main_active
+                                    ? "Sending"
+                                    : "Pending"
+                                : "Local"
+                        }}</span
+                    ></strong
                 ><small :title="stateLabel">{{ stateLabel }}</small
                 ><meter
                     v-if="local"
@@ -65,27 +95,58 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
                 @change="level('main_gain', $event)"
             />
             <button
+                class="mute-control"
+                :aria-label="a.main_muted ? 'Unmute Main' : 'Mute Main'"
+                :title="
+                    a.main_muted ? 'Unmute Main for OBS' : 'Mute Main for OBS'
+                "
                 :aria-pressed="!!a.main_muted"
                 :class="{ muted: a.main_muted }"
                 @click="controller.settings({ main_muted: !a.main_muted })"
             >
-                <component
-                    :is="a.main_muted ? VolumeX : Volume2"
-                    :size="14"
-                />{{ a.main_muted ? "Unmute Main" : "Mute Main" }}
+                <component :is="a.main_muted ? VolumeX : Volume2" :size="14" />
+            </button>
+            <button
+                class="send-control"
+                :disabled="
+                    !transportAvailable ||
+                    (!local && !a.main_active && !a.main_sent)
+                "
+                :aria-label="
+                    a.main_sent ? 'Stop sending Main' : 'Send Main to OBS'
+                "
+                :title="
+                    a.main_sent
+                        ? 'Stop sending Main to OBS; keep local capture and monitoring'
+                        : 'Send Main audio to OBS'
+                "
+                :aria-pressed="!!a.main_sent"
+                @click="controller.settings({ main_sent: !a.main_sent })"
+            >
+                {{ a.main_sent ? "Stop send" : "Send to OBS" }}
             </button>
         </div>
+        <button
+            v-if="local && a.main_sent && !controller.state.mainPublishing"
+            @click="controller.takeoverMain()"
+        >
+            {{
+                a.main_reserved || a.main_active
+                    ? "Take over Main delivery"
+                    : "Start Main delivery"
+            }}
+        </button>
         <div class="audio-channel">
-            <div>
-                <strong>Live clip</strong
+            <div class="channel-name">
+                <strong>Live media</strong
                 ><small :title="title">{{
                     a.clip_available
                         ? `${title || "Video"} · ${a.clip_status}`
-                        : "No clip Live"
+                        : "No media audio Live"
                 }}</small>
             </div>
             <input
-                aria-label="Live clip volume"
+                aria-label="Live media volume"
                 type="range"
                 min="0"
                 max="100"
@@ -95,15 +156,30 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
             />
             <button
                 :disabled="!a.clip_available"
+                class="mute-control"
+                :aria-label="
+                    a.clip_muted ? 'Unmute Live media' : 'Mute Live media'
+                "
+                :title="
+                    a.clip_muted
+                        ? 'Unmute Live media for OBS'
+                        : 'Mute Live media for OBS'
+                "
                 :aria-pressed="!!a.clip_muted"
                 :class="{ muted: a.clip_muted && a.clip_available }"
                 @click="controller.settings({ clip_muted: !a.clip_muted })"
             >
-                <component
-                    :is="a.clip_muted ? VolumeX : Volume2"
-                    :size="14"
-                />{{ a.clip_muted ? "Unmute clip" : "Mute clip" }}
+                <component :is="a.clip_muted ? VolumeX : Volume2" :size="14" />
             </button>
+            <span
+                class="media-route"
+                :title="
+                    a.clip_available
+                        ? 'Media audio accompanies this live source to OBS'
+                        : 'Send media Live to make its audio available'
+                "
+                >{{ a.clip_available ? "On air" : "No audio" }}</span
+            >
         </div>
         <div v-if="a.clip_available && a.main_active" class="duck-status">
             <span>{{
@@ -121,19 +197,33 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
             </button>
         </div>
         <div class="listen-row">
-            <span><Headphones :size="13" />Listen</span>
-            <div role="group" aria-label="Headphone listening channel">
+            <span><Headphones :size="13" />Monitor</span>
+            <div role="group" aria-label="Local monitoring channel">
                 <button
                     v-for="choice in [
                         ['', 'Off'],
                         ['main', 'Main'],
                         ['preview', 'Preview'],
-                        ['live', 'Programme'],
+                        ['live', 'Live'],
                     ]"
                     :key="choice[0]"
+                    :aria-label="
+                        choice[0] === 'live' ? 'Live media' : choice[1]
+                    "
+                    :title="
+                        choice[0] === ''
+                            ? 'Turn local monitoring off'
+                            : `Monitor ${choice[1]} on this computer only`
+                    "
                     :aria-pressed="listen === choice[0]"
-                    :disabled="choice[0] === 'main' && !local"
-                    @click="emit('listen', choice[0])"
+                    :disabled="
+                        (choice[0] === 'main' && !local) ||
+                        (choice[0] === 'preview' && !previewAvailable) ||
+                        (choice[0] === 'live' && !a.clip_available)
+                    "
+                    @click="
+                        emit('listen', listen === choice[0] ? '' : choice[0])
+                    "
                 >
                     {{ choice[1] }}
                 </button>
@@ -184,20 +274,16 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
                 </select></label
             >
             <p v-if="!transportAvailable">
-                Main delivery is not configured on this installation. Clip
-                controls remain available.
+                OBS delivery for Main is not configured. You can still connect
+                and monitor Main locally.
             </p>
             <button v-if="local" @click="controller.disconnect()">
                 Disconnect Main
             </button>
             <button
                 v-else
-                :disabled="
-                    !device || !transportAvailable || controller.busy.value
-                "
-                @click="
-                    controller.connect(device, processing, !!a.main_reserved)
-                "
+                :disabled="!device || controller.busy.value"
+                @click="controller.connect(device, processing)"
             >
                 {{
                     controller.busy.value
@@ -207,6 +293,22 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
                           : "Connect Main"
                 }}
             </button>
+            <label
+                >Monitor output<select
+                    aria-label="Monitor output"
+                    :value="controller.monitorOutput.value"
+                    @change="controller.setMonitorOutput($event.target.value)"
+                >
+                    <option value="">System speakers / headphones</option>
+                    <option
+                        v-for="output in controller.outputDevices.value"
+                        :key="output.deviceId"
+                        :value="output.deviceId"
+                    >
+                        {{ output.label || "Audio output" }}
+                    </option>
+                </select></label
+            >
             <label
                 >Main level during clip playback
                 <strong>{{ Math.round((a.duck_level ?? 0.25) * 100) }}%</strong
@@ -241,8 +343,8 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
                 {{ a.programme_muted ? "Unmute Programme" : "Mute Programme" }}
             </button>
             <p>
-                Listen plays one channel on this computer. It does not change
-                audience sound.
+                Monitor plays one source on this computer only. Turning it off
+                does not mute OBS. The projector is always silent.
             </p>
         </div>
     </section>
@@ -253,7 +355,7 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
     border: 1px solid var(--ui-divider, #a5afd0);
     border-radius: 12px;
     background: var(--ui-surface, #f8f9fe);
-    padding: 10px 12px;
+    padding: 8px 10px;
     color: var(--ui-ink, #10234c);
     font-size: 11px;
     position: relative;
@@ -291,32 +393,67 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
     cursor: default;
 }
 .studio-audio-panel button.muted {
-    background: #a72132;
-    color: white;
-    border-color: #a72132;
+    background: var(--cuepath-error);
+    color: var(--cuepath-white);
+    border-color: var(--cuepath-error);
+}
+.studio-audio-panel button:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+.studio-audio-panel .mute-control {
+    padding: 5px;
+    min-height: 28px;
+}
+.studio-audio-panel .send-control {
+    min-height: 28px;
+    padding: 5px 4px;
+}
+.send-control[aria-pressed="true"] {
+    background: var(--ui-selected);
+    border-color: var(--ui-focus);
+}
+.route-status {
+    font-size: 9px;
+    font-weight: 400;
+    color: var(--ui-muted);
+}
+.route-status.sending {
+    font-weight: 700;
+    color: var(--ui-ink);
+}
+.media-route {
+    text-align: center;
+    font-size: 10px;
+    color: var(--ui-muted);
 }
 .audio-channel {
     display: grid;
-    grid-template-columns: minmax(85px, 1fr) minmax(45px, 80px) 94px;
-    gap: 8px;
+    grid-template-columns: minmax(70px, 1fr) minmax(44px, 64px) 28px 76px;
+    gap: 6px;
     align-items: center;
-    margin-top: 10px;
+    margin-top: 8px;
+}
+.channel-name {
+    min-width: 0;
 }
 .audio-channel strong {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 5px;
 }
 .audio-channel small {
     display: block;
     font-size: 10px;
     opacity: 0.7;
-    max-width: 180px;
+    max-width: 100%;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 .audio-channel input {
     width: 100%;
-    accent-color: #748400;
+    accent-color: var(--cuepath-lime);
 }
 .audio-channel meter {
     display: block;
@@ -326,16 +463,17 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
 }
 .listen-row {
     border-top: 1px solid var(--ui-divider, #a5afd0);
-    margin-top: 10px;
-    padding-top: 8px;
+    margin-top: 8px;
+    padding-top: 6px;
 }
 .listen-row > div {
     display: flex;
     gap: 3px;
 }
 .listen-row button[aria-pressed="true"] {
-    background: #dce2ff;
-    color: #10234c;
+    background: var(--ui-selected);
+    border-color: var(--ui-focus);
+    color: var(--ui-ink);
 }
 .duck-status {
     margin-top: 8px;

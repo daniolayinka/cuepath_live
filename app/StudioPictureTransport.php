@@ -25,7 +25,7 @@ class StudioPictureTransport
         $identity = 'picture-'.$input;
         $grant = ['roomJoin' => true, 'room' => $this->room($session, $input), 'canPublish' => $publish, 'canSubscribe' => ! $publish, 'canPublishData' => false, 'canUpdateOwnMetadata' => false];
         if ($publish) {
-            $grant['canPublishSources'] = ['camera'];
+            $grant['canPublishSources'] = ['camera', 'microphone'];
         }
 
         return ['url' => config('studio-audio.url'), 'token' => $this->token($grant, $publish ? $identity : 'picture-output-'.Str::uuid()), 'identity' => $identity];

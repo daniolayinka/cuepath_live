@@ -157,4 +157,23 @@ class StudioAudioControlsTest extends TestCase
         $this->getJson('/output/'.$this->state->output_token.'/audio')->assertForbidden();
         $this->assertNull($this->state->fresh()->livePayload()['audio']);
     }
+
+    public function test_main_send_is_explicit_and_independent_of_capture_mute_and_media(): void
+    {
+        $this->assertFalse($this->state->livePayload()['audio']['main_sent']);
+        $background = $this->clip();
+        $this->patchJson('/studio/audio', ['main_sent' => true])->assertOk()->assertJsonPath('audio.main_sent', true)->assertJsonPath('audio.main_muted', false);
+        $this->patchJson('/studio/audio', ['main_muted' => true])->assertOk()->assertJsonPath('audio.main_sent', true);
+        $this->patchJson('/studio/audio', ['main_sent' => false])->assertOk()->assertJsonPath('audio.main_sent', false)->assertJsonPath('audio.main_muted', true);
+        $this->assertEquals($background, $this->state->fresh()->background);
+    }
+
+    public function test_live_input_audio_controls_do_not_replace_the_live_picture_or_main_intent(): void
+    {
+        $background = ['id' => (string) Str::uuid(), 'playback_id' => (string) Str::uuid(), 'kind' => 'live_input', 'status' => 'live', 'audio_available' => true, 'muted' => false, 'volume' => 1];
+        $this->state->update(['background' => $background, 'audio' => ['main_sent' => false]]);
+        $this->patchJson('/studio/audio', ['clip_muted' => true, 'clip_gain' => .6])->assertOk()->assertJsonPath('audio.clip_available', true)->assertJsonPath('audio.clip_muted', true)->assertJsonPath('audio.main_sent', false)->assertJsonPath('audio.ducking', false);
+        $this->assertEquals([...$background, 'muted' => true, 'volume' => .6], $this->state->fresh()->background);
+        $this->patchJson('/studio/audio', ['clip_muted' => false])->assertOk()->assertJsonPath('audio.clip_status', 'playing')->assertJsonPath('audio.ducking', true);
+    }
 }

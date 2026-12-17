@@ -311,6 +311,15 @@ export function createStudioAudio(state, env = window) {
         state.listenGain = level(value);
         if (listenGain) listenGain.gain.value = value;
     }
+    async function setListenOutput(deviceId) {
+        await openContext();
+        if (typeof context.setSinkId === "function")
+            await context.setSinkId(deviceId || "");
+        else if (deviceId)
+            throw new Error(
+                "This browser cannot choose a monitoring speaker. Use the system output device.",
+            );
+    }
     function setPreviewStream(value) {
         previewStream = value;
         // Preview never connects to programmeGain. Ownership stays with its player.
@@ -374,6 +383,7 @@ export function createStudioAudio(state, env = window) {
         setProgrammeMuted,
         listenTo,
         setListenGain,
+        setListenOutput,
         setPreviewStream,
         getProgrammeStream: () => programme?.stream ?? null,
         getListeningTo: () => state.listeningTo,

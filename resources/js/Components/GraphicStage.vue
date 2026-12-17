@@ -9,6 +9,8 @@ import TickerLayer from "./TickerLayer.vue";
 const props = defineProps({
     localInput: Object,
     audio: Object,
+    receiveMain: { type: Boolean, default: true },
+    localMonitor: Boolean,
     mainAudioEndpoint: String,
     livePictureEndpoint: String,
     outputToken: String,
@@ -50,15 +52,19 @@ onMounted(() => {
 onUnmounted(() => observer?.disconnect());
 const duration = computed(() => (props.reduced ? 0 : props.fade));
 const programmeBackground = computed(() =>
-    props.audio && props.background?.kind === "video"
-        ? {
-              ...props.background,
-              muted: !!props.background.muted || !!props.audio.programme_muted,
-              volume:
-                  (props.background.volume ?? 1) *
-                  (props.audio.programme_gain ?? 1),
-          }
-        : props.background,
+    props.localMonitor && props.background
+        ? { ...props.background, muted: false, volume: 1 }
+        : props.audio &&
+            ["video", "live_input"].includes(props.background?.kind)
+          ? {
+                ...props.background,
+                muted:
+                    !!props.background.muted || !!props.audio.programme_muted,
+                volume:
+                    (props.background.volume ?? 1) *
+                    (props.audio.programme_gain ?? 1),
+            }
+          : props.background,
 );
 const contentKey = computed(() =>
     props.revision === "preview" ? "preview" : JSON.stringify(props.snapshot),
@@ -109,7 +115,8 @@ const contentKey = computed(() =>
                     livePictureEndpoint ||
                     (outputToken ? `/output/${outputToken}/picture` : '')
                 "
-                :background="background"
+                :background="programmeBackground"
+                :quiet="quiet"
                 :clock-offset="clockOffset"
                 :style="{
                     visibility: background.hidden ? 'hidden' : undefined,
@@ -118,12 +125,15 @@ const contentKey = computed(() =>
             <LiveInputPicture
                 v-if="localInput"
                 :input="localInput"
+                :quiet="quiet"
                 @status="emit('input-status', $event)"
             />
             <MainAudioReceiver
                 v-if="
+                    receiveMain &&
                     audio?.main_active &&
-                    (output || !quiet) &&
+                    audio?.main_sent &&
+                    !quiet &&
                     (mainAudioEndpoint || outputToken)
                 "
                 :endpoint="mainAudioEndpoint || `/output/${outputToken}/audio`"

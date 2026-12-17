@@ -90,6 +90,57 @@ async function publishPicture(id = selectedId.value, fit = "contain") {
                     videoEncoding: { maxBitrate: 2500000, maxFramerate: 30 },
                 },
             );
+            let audioTrack = null;
+            let audioSourceId = null;
+            let audioUpdate = Promise.resolve();
+            const publishAudio = (track) => {
+                audioUpdate = audioUpdate
+                    .catch(() => {})
+                    .then(async () => {
+                        if (
+                            track.kind !== "audio" ||
+                            track.readyState !== "live" ||
+                            audioSourceId === track.id ||
+                            publishers.get(id) !== publisher
+                        )
+                            return;
+                        if (audioTrack) {
+                            await room.localParticipant.unpublishTrack(
+                                audioTrack,
+                                true,
+                            );
+                            audioTrack.stop();
+                            audioTrack = null;
+                            audioSourceId = null;
+                        }
+                        const clone = track.clone();
+                        try {
+                            await room.localParticipant.publishTrack(clone, {
+                                source: Track.Source.Microphone,
+                                name: "Feed audio",
+                                dtx: false,
+                            });
+                            audioTrack = clone;
+                            audioSourceId = track.id;
+                        } catch (e) {
+                            clone.stop();
+                            throw Error(
+                                `Feed audio delivery failed: ${e.message}`,
+                            );
+                        }
+                    });
+                return audioUpdate;
+            };
+            for (const track of stream.getAudioTracks())
+                await publishAudio(track);
+            const added = (event) =>
+                publishAudio(event.track).catch(
+                    (e) => (error.value = e.message),
+                );
+            stream.addEventListener("addtrack", added);
+            room.on(RoomEvent.Disconnected, () =>
+                stream.removeEventListener("addtrack", added),
+            );
             let progressing = false;
             for (let i = 0; i < 30; i++) {
                 const report = await publication.track.getRTCStatsReport();
@@ -110,6 +161,9 @@ async function publishPicture(id = selectedId.value, fit = "contain") {
             generation: lease.generation,
             input_id: id,
             fit,
+            audio_enabled: stream
+                .getAudioTracks()
+                .some((track) => track.readyState === "live"),
         });
         emit("live", live);
         return live;
@@ -140,6 +194,8 @@ const inputs = ref([]),
     url = ref(""),
     deviceSelections = ref({}),
     devices = ref([]),
+    feedAudioDevices = ref([]),
+    audioSelections = ref({}),
     newGroup = ref("");
 const statuses = ref({}),
     prepared = ref([]),
@@ -256,9 +312,14 @@ function add(kind) {
 }
 async function refreshDevices() {
     await run(async () => {
-        devices.value = (
-            await navigator.mediaDevices.enumerateDevices()
-        ).filter(
+        const all = await navigator.mediaDevices.enumerateDevices();
+        feedAudioDevices.value = all.filter(
+            (d) =>
+                d.kind === "audioinput" &&
+                d.deviceId &&
+                !["default", "communications"].includes(d.deviceId),
+        );
+        devices.value = all.filter(
             (d) =>
                 d.kind === "videoinput" &&
                 d.deviceId &&
@@ -273,6 +334,16 @@ async function grant() {
             audio: false,
         });
         s.getTracks().forEach((t) => t.stop());
+        await refreshDevices();
+    });
+}
+async function grantFeedAudio() {
+    await run(async () => {
+        const permission = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: false,
+        });
+        permission.getTracks().forEach((track) => track.stop());
         await refreshDevices();
     });
 }
@@ -341,6 +412,7 @@ async function connect(input = selected.value) {
                 const d = await capture.prepareDevice(
                     input.id,
                     deviceSelections.value[input.id],
+                    audioSelections.value[input.id] || "",
                 );
                 descriptor = {
                     id: input.id,
@@ -621,13 +693,14 @@ onBeforeUnmount(() => {
                     /></label>
                     <p>
                         Use the view / receiver link for a single sender. The
-                        sender must be running. Its audio is excluded.
+                        sender must be running. Its audio can be monitored
+                        before taking it Live.
                     </p></template
                 >
                 <p v-else>
                     Use a browser-visible camera or USB capture card. Choose the
                     exact device after saving. Device selection stays on this
-                    computer; camera audio is excluded.
+                    computer; choose a specific feed audio input if needed.
                 </p>
                 <button :disabled="busy || !loaded || !name.trim()">
                     Save source
@@ -699,6 +772,29 @@ onBeforeUnmount(() => {
                                 </option>
                             </select></label
                         >
+                        <label
+                            >Feed audio input<select
+                                v-model="audioSelections[input.id]"
+                                :aria-label="`Feed audio input for ${input.name}`"
+                                :disabled="busy || prepared.includes(input.id)"
+                            >
+                                <option value="">No feed audio</option>
+                                <option
+                                    v-for="device in feedAudioDevices"
+                                    :key="device.deviceId"
+                                    :value="device.deviceId"
+                                >
+                                    {{ device.label || "Audio input" }}
+                                </option>
+                            </select></label
+                        >
+                        <button
+                            type="button"
+                            @click="grantFeedAudio"
+                            :disabled="busy"
+                        >
+                            Allow audio access / refresh inputs
+                        </button>
                         <button type="button" @click="grant" :disabled="busy">
                             Allow camera access / refresh devices
                         </button>
@@ -745,8 +841,8 @@ onBeforeUnmount(() => {
                 </article>
                 <p v-if="groupInputs.length" class="input-help">
                     Preview is private. Use Send Live when the selected input is
-                    ready. Picture audio is excluded; Main audio stays
-                    independent.
+                    ready. Feed audio goes with the picture when sent Live. Main
+                    stays independent.
                 </p>
             </template>
             <template v-else>

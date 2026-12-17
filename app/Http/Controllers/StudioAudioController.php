@@ -25,7 +25,7 @@ class StudioAudioController extends Controller
     {
         $this->access($request);
         $data = $request->validate([
-            'main_muted' => 'sometimes|boolean', 'main_gain' => 'sometimes|numeric|between:0,1',
+            'main_sent' => 'sometimes|boolean', 'main_muted' => 'sometimes|boolean', 'main_gain' => 'sometimes|numeric|between:0,1',
             'clip_muted' => 'sometimes|boolean', 'clip_gain' => 'sometimes|numeric|between:0,1',
             'programme_muted' => 'sometimes|boolean', 'programme_gain' => 'sometimes|numeric|between:0,1',
             'duck_level' => 'sometimes|numeric|between:0,0.99', 'restore_main' => 'sometimes|boolean',
@@ -36,7 +36,7 @@ class StudioAudioController extends Controller
             $background = $state->background;
             foreach ($data as $key => $value) {
                 if (in_array($key, ['clip_muted', 'clip_gain'])) {
-                    abort_unless(($background['kind'] ?? null) === 'video', 422, 'No clip is Live.');
+                    abort_unless(in_array($background['kind'] ?? null, ['video', 'live_input'], true), 422, 'No clip is Live.');
                     $background[$key === 'clip_muted' ? 'muted' : 'volume'] = $value;
                 } elseif ($key === 'restore_main') {
                     $audio['restore_for'] = $value ? ($background['playback_id'] ?? null) : null;

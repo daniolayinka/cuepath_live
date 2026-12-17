@@ -2327,7 +2327,11 @@ onUnmounted(() => {
                                 />Transparent
                             </button>
                             <button
-                                v-if="previewBackground?.kind === 'video'"
+                                v-if="
+                                    ['video', 'live_input'].includes(
+                                        previewBackground?.kind,
+                                    )
+                                "
                                 type="button"
                                 class="preview-layer-toggle preview-sound-toggle"
                                 aria-label="Listen to Preview"
@@ -2364,6 +2368,7 @@ onUnmounted(() => {
                         of OBS desktop-audio capture.
                     </p>
                     <GraphicStage
+                        local-monitor
                         :snapshot="preview"
                         :local-input="
                             previewBackground?.kind === 'live_input'
@@ -2487,6 +2492,8 @@ onUnmounted(() => {
                         </div>
                     </div>
                     <GraphicStage
+                        local-monitor
+                        :receive-main="false"
                         :audio="live?.audio"
                         @media-playback="studioAudio.observe"
                         :output-token="token"
@@ -2530,6 +2537,12 @@ onUnmounted(() => {
                     :controller="studioAudio"
                     :listen="audibleMonitor"
                     :title="live?.background?.title"
+                    :preview-available="
+                        ['video', 'live_input'].includes(
+                            previewBackground?.kind,
+                        )
+                    "
+                    :preview-title="previewBackground?.title"
                     :transport-available="audioTransportAvailable"
                     :open="audioSetupOpen"
                     @open="audioSetupOpen = $event"

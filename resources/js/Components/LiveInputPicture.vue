@@ -1,10 +1,14 @@
 <script setup>
 import { ref, watch, onBeforeUnmount, nextTick } from "vue";
 import { createVdoReceiver } from "../lib/vdo-receiver";
-const props = defineProps({ input: Object });
+const props = defineProps({
+    input: Object,
+    quiet: { type: Boolean, default: true },
+});
 const emit = defineEmits(["status"]);
 const video = ref(null),
-    frame = ref(null);
+    frame = ref(null),
+    blocked = ref(false);
 let receiver,
     sequence = 0;
 watch(
@@ -29,15 +33,21 @@ watch(
             }
         } else if (video.value) {
             video.value.srcObject = input.stream;
-            video.value
-                .play()
-                .catch(() =>
-                    emit("status", { id: input.id, status: "interrupted" }),
-                );
+            video.value.play().catch(() => {
+                if (!props.quiet) blocked.value = true;
+            });
         }
     },
     { immediate: true },
 );
+function monitor() {
+    if (!video.value || props.quiet) return;
+    video.value
+        .play()
+        .then(() => (blocked.value = false))
+        .catch(() => (blocked.value = true));
+}
+watch(() => props.quiet, monitor);
 onBeforeUnmount(() => {
     sequence++;
     receiver?.dispose();
@@ -56,12 +66,15 @@ onBeforeUnmount(() => {
             v-else-if="input"
             ref="video"
             autoplay
-            muted
+            :muted="quiet"
             playsinline
             @playing="emit('status', { id: input.id, status: 'ready' })"
             @loadeddata="emit('status', { id: input.id, status: 'ready' })"
             @error="emit('status', { id: input.id, status: 'interrupted' })"
         ></video>
+        <button v-if="blocked && !quiet" @click="monitor">
+            Enable monitor sound
+        </button>
     </div>
 </template>
 <style scoped>
@@ -77,5 +90,18 @@ onBeforeUnmount(() => {
     object-fit: contain;
     border: 0;
     pointer-events: none;
+}
+</style>
+
+<style scoped>
+.live-input-picture button {
+    position: absolute;
+    bottom: 24px;
+    left: 24px;
+    padding: 12px;
+    background: var(--cuepath-navy);
+    color: var(--cuepath-white);
+    border: 1px solid var(--cuepath-periwinkle);
+    border-radius: 6px;
 }
 </style>
