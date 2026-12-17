@@ -33,8 +33,9 @@ class CampaignWorkflowTest extends TestCase
     public function test_email_only_campaign_never_creates_a_blog_and_requires_recipient_review(): void
     {
         $customer = User::factory()->create(['marketing_opt_in' => true]);
+        $initialContentCount = DB::table('content_entries')->count();
         $id = $this->create();
-        $this->assertDatabaseCount('content_entries', 10);
+        $this->assertDatabaseCount('content_entries', $initialContentCount);
         $this->postJson('/admin/campaigns/'.$id.'/action', ['version' => 1, 'action' => 'send'])->assertUnprocessable()->assertJsonValidationErrors('action');
         Queue::assertNothingPushed();
         Mail::assertNothingSent();
@@ -49,6 +50,7 @@ class CampaignWorkflowTest extends TestCase
         Mail::assertSent(CampaignMessage::class, 1);
         $this->assertDatabaseHas('campaign_recipients', ['id' => $recipient->id, 'status' => 'accepted']);
         $this->assertDatabaseHas('email_campaigns', ['id' => $id, 'status' => 'completed']);
+        $this->assertDatabaseCount('content_entries', $initialContentCount);
         $this->get('https://cuepathlive.com/blog')->assertDontSee('Email-only campaign');
     }
 
