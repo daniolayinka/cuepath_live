@@ -1049,6 +1049,15 @@ const highlights = computed(() => [
     padding: 10px 22px;
     font-size: 13px;
 }
+.header-actions .button-small,
+.hero-button {
+    border-radius: 5px;
+}
+.header-actions .button-small {
+    min-height: 36px;
+    padding: 8px 16px;
+    font-size: 12px;
+}
 .button-outline {
     background: transparent;
     border-color: var(--cuepath-border);
@@ -1163,33 +1172,39 @@ const highlights = computed(() => [
     font-size: 13px;
 }
 .hero {
+    /* Hero-only scale: one pixel below the shared display scale at every width. */
+    --hero-title-size: calc(var(--cuepath-type-display) - 1px);
     background: var(--cuepath-navy);
     color: var(--cuepath-white);
     overflow: hidden;
 }
 .hero-inner {
     position: relative;
-    min-height: 880px;
+    min-height: clamp(600px, calc(100svh - 80px), 720px);
     display: flex;
     align-items: center;
 }
 .hero-copy {
     width: 51%;
-    padding: 95px 0 35px;
+    padding: 48px 0;
     position: relative;
     z-index: 2;
+}
+.hero h1 {
+    font-size: var(--hero-title-size);
 }
 .hero-description {
     font-size: var(--cuepath-type-lead);
     line-height: 1.55;
     max-width: 520px;
     color: var(--cuepath-on-brand-muted);
-    margin-bottom: 45px !important;
+    margin-bottom: 28px !important;
 }
 .hero-button {
-    min-width: 220px;
-    min-height: 62px;
-    font-size: 18px;
+    min-width: 180px;
+    min-height: 48px;
+    padding: 12px 20px;
+    font-size: 16px;
 }
 .hero-signature {
     font-size: 14px;
@@ -1250,7 +1265,7 @@ const highlights = computed(() => [
 .output-gallery.is-paused .gallery-track {
     animation-play-state: paused;
 }
-.hero-motion-toggle {
+.landing .hero-motion-toggle {
     position: absolute;
     top: 18px;
     right: 12px;
@@ -1258,10 +1273,10 @@ const highlights = computed(() => [
     border: 1px solid var(--cuepath-border-on-brand);
     background: var(--cuepath-navy);
     color: var(--cuepath-white);
-    padding: 9px 12px;
-    min-height: 36px;
+    padding: 4px 7px;
+    min-height: 24px;
     font:
-        11px Inter,
+        8.444px/1.3 Inter,
         sans-serif;
     cursor: pointer;
 }
@@ -1874,11 +1889,6 @@ const highlights = computed(() => [
         margin-top: 16px;
     }
 }
-@media (min-width: 1600px) {
-    .hero-inner {
-        min-height: 930px;
-    }
-}
 @media (max-width: 1100px) {
     .wide {
         width: calc(100% - 56px);
@@ -1892,14 +1902,11 @@ const highlights = computed(() => [
     .header-actions {
         gap: 20px;
     }
-    .hero-inner {
-        min-height: 730px;
-    }
     .hero-copy {
         width: 53%;
     }
     .hero h1 {
-        font-size: var(--cuepath-type-display);
+        font-size: var(--hero-title-size);
     }
     .output-gallery {
         left: 56%;
@@ -1949,11 +1956,11 @@ const highlights = computed(() => [
     }
     .hero-copy {
         width: 100%;
-        padding: 75px 0 35px;
+        padding: 48px 0 28px;
         max-width: 640px;
     }
     .hero h1 {
-        font-size: var(--cuepath-type-display);
+        font-size: var(--hero-title-size);
     }
     .hero-description {
         max-width: 500px;
@@ -1963,8 +1970,8 @@ const highlights = computed(() => [
         left: 0;
         top: 0;
         width: 100%;
-        height: 390px;
-        margin-top: 20px;
+        height: 340px;
+        margin-top: 16px;
     }
     .demo-section {
         padding-top: 65px;
@@ -2047,7 +2054,7 @@ const highlights = computed(() => [
 }
 @media (max-width: 560px) {
     .hero-button {
-        min-height: 50px;
+        min-height: 44px;
         min-width: 150px;
         font-size: 14px;
     }
@@ -2073,8 +2080,8 @@ const highlights = computed(() => [
     }
     .header-actions .button-small {
         font-size: 11px;
-        padding: 10px 14px;
-        min-height: 36px;
+        padding: 8px 12px;
+        min-height: 34px;
     }
     .sign-in {
         font-size: 11px;
@@ -2087,10 +2094,10 @@ const highlights = computed(() => [
         height: 66px;
     }
     .hero-copy {
-        padding-top: 60px;
+        padding-top: 40px;
     }
     .hero h1 {
-        font-size: var(--cuepath-type-display);
+        font-size: var(--hero-title-size);
         line-height: 1.14;
         margin-bottom: 26px;
         letter-spacing: -0.028em;
@@ -2109,8 +2116,8 @@ const highlights = computed(() => [
         font-size: 11px;
     }
     .output-gallery {
-        height: 265px;
-        margin-top: 15px;
+        height: 240px;
+        margin-top: 12px;
     }
     .hero {
         padding-bottom: 0;
@@ -2296,7 +2303,7 @@ const highlights = computed(() => [
         display: none;
     }
     .hero h1 {
-        font-size: var(--cuepath-type-display);
+        font-size: var(--hero-title-size);
     }
     .demo-tabs {
         gap: 5px;
