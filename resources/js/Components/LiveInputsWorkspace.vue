@@ -935,12 +935,14 @@ select {
 }
 button {
     border: 1px solid var(--ui-border);
-    padding: 9px 12px;
-    border-radius: 6px;
+    padding: var(--cuepath-button-padding, 8px 16px);
+    min-height: var(--cuepath-button-height, 36px);
+    border-radius: var(--cuepath-button-radius, 5px);
     color: var(--ui-ink);
     background: var(--ui-control);
     cursor: pointer;
-    font-size: 12px;
+    font-size: var(--cuepath-button-font-size, 12px);
+    font-weight: var(--cuepath-button-font-weight, 600);
 }
 button:disabled {
     opacity: 0.45;
@@ -1063,5 +1065,14 @@ button[aria-pressed="true"],
 }
 .input-help {
     font-size: 12px;
+}
+@media (pointer: coarse) {
+    .source-actions button,
+    .source-types button,
+    .source-setup form button,
+    .live-input-editor .panel-heading > button,
+    .library > button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+    }
 }
 </style>

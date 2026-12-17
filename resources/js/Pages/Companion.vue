@@ -1006,4 +1006,16 @@ onBeforeUnmount(() => {
         min-height: 120px;
     }
 }
+.companion-page
+    :is(.primary, .secondary, .companion-clear, .companion-pair button) {
+    min-height: var(--cuepath-button-height-lg, 44px);
+    border-radius: var(--cuepath-button-radius, 5px);
+    padding: var(--cuepath-button-padding-lg, 10px 18px);
+    font-size: var(--cuepath-button-font-size-lg, 14px);
+    font-weight: var(--cuepath-button-font-weight, 600);
+    gap: var(--cuepath-button-gap, 8px);
+}
+.companion-controls button {
+    border-radius: var(--cuepath-button-radius, 5px);
+}
 </style>

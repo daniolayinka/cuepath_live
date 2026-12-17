@@ -1096,3 +1096,61 @@
     background: #ffffff;
     border-color: #8791c7;
 }
+
+/* Action geometry is shared; channel states and theme colours remain local. */
+.studio-app.studio-app
+    :is(
+        .primary,
+        .secondary,
+        .button-primary,
+        .upload-button,
+        .new-item,
+        .appearance-toggle,
+        .song-import-link,
+        .clear-button,
+        .icon-button,
+        .content-entry-actions button
+    ) {
+    border-radius: var(--cuepath-button-radius, 5px);
+}
+.studio-app.studio-app
+    :is(.primary, .secondary, .button-primary, .new-item, .song-import-link) {
+    min-height: var(--cuepath-button-height, 36px);
+    padding: var(--cuepath-button-padding, 8px 16px);
+    font-size: var(--cuepath-button-font-size, 12px);
+    gap: var(--cuepath-button-gap, 8px);
+    font-weight: var(--cuepath-button-font-weight, 600);
+}
+.studio-app.studio-app :is(.primary, .button-primary) {
+    font-weight: var(--cuepath-button-font-weight-primary, 700);
+}
+.studio-app.studio-app
+    :is(.media-toolbar button, .appearance-toggle, .clear-button) {
+    min-height: var(--cuepath-button-height-sm, 32px);
+    padding: var(--cuepath-button-padding-sm, 6px 12px);
+    font-size: var(--cuepath-button-font-size, 12px);
+}
+.studio-app.studio-app
+    :is(.upload-button, .modal .primary, .editor-footer .primary) {
+    min-height: var(--cuepath-button-height-lg, 44px);
+    padding: var(--cuepath-button-padding-lg, 10px 18px);
+}
+@media (pointer: coarse) {
+    .studio-app.studio-app
+        :is(
+            .primary,
+            .secondary,
+            .button-primary,
+            .upload-button,
+            .new-item,
+            .appearance-toggle,
+            .song-import-link,
+            .clear-button,
+            .icon-button,
+            .content-entry-actions button,
+            .media-toolbar button
+        ) {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
+}
