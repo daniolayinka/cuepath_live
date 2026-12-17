@@ -318,13 +318,16 @@ textarea {
     font: inherit;
 }
 button {
-    padding: 12px 16px;
+    padding: var(--cuepath-button-padding, 8px 16px);
     border: 1px solid var(--line);
-    border-radius: 9px;
+    border-radius: var(--cuepath-button-radius, 5px);
     background: #d4ef55;
     color: #171c35;
     cursor: pointer;
-    font-weight: 700;
+    font-weight: var(--cuepath-button-font-weight-primary, 700);
+    font-size: var(--cuepath-button-font-size, 12px);
+    min-height: var(--cuepath-button-height, 36px);
+    box-sizing: border-box;
 }
 button.secondary {
     background: var(--paper);
@@ -356,5 +359,19 @@ select:focus-visible {
     .panel {
         padding: 18px;
     }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
+}
+
+form button[type="submit"],
+form button:not([type]) {
+    min-height: var(--cuepath-button-height-lg, 44px);
+    padding: var(--cuepath-button-padding-lg, 10px 18px);
+    font-size: var(--cuepath-button-font-size-lg, 14px);
 }
 </style>

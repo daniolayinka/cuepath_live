@@ -214,9 +214,13 @@ a {
     background: transparent;
     color: inherit;
     border: 1px solid #626b83;
-    padding: 10px 16px;
-    border-radius: 9px;
+    padding: var(--cuepath-button-padding, 8px 16px);
+    border-radius: var(--cuepath-button-radius, 5px);
     cursor: pointer;
+    font-size: var(--cuepath-button-font-size, 12px);
+    font-weight: var(--cuepath-button-font-weight, 600);
+    min-height: var(--cuepath-button-height, 36px);
+    box-sizing: border-box;
 }
 .shell-content {
     padding: 48px clamp(20px, 4vw, 60px);
@@ -288,6 +292,13 @@ button:focus-visible {
     header {
         flex-wrap: wrap;
         align-items: flex-start;
+    }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    .sidebar-footer button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
     }
 }
 </style>

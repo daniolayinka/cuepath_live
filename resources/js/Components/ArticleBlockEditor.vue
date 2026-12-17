@@ -263,13 +263,16 @@ onMounted(() => {
     gap: 4px;
 }
 button {
-    padding: 7px 10px;
+    padding: var(--cuepath-button-padding-sm, 6px 12px);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--cuepath-button-radius, 5px);
     background: transparent;
     color: var(--ink);
-    font-size: 11px;
+    font-size: var(--cuepath-button-font-size, 12px);
     cursor: pointer;
+    font-weight: var(--cuepath-button-font-weight, 600);
+    min-height: var(--cuepath-button-height-sm, 32px);
+    box-sizing: border-box;
 }
 button:disabled {
     opacity: 0.4;
@@ -360,6 +363,13 @@ summary:focus-visible {
     }
     .article-block {
         padding: 10px;
+    }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
     }
 }
 </style>

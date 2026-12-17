@@ -876,13 +876,15 @@ button,
 .button {
     display: inline-block;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--cuepath-button-radius, 5px);
     background: #d4ef55;
     color: #171d35;
-    font-size: 12px;
-    font-weight: 700;
-    padding: 12px 16px;
+    font-size: var(--cuepath-button-font-size, 12px);
+    font-weight: var(--cuepath-button-font-weight-primary, 700);
+    padding: var(--cuepath-button-padding, 8px 16px);
     cursor: pointer;
+    min-height: var(--cuepath-button-height, 36px);
+    box-sizing: border-box;
 }
 button:disabled {
     opacity: 0.5;
@@ -1045,5 +1047,20 @@ textarea:focus-visible,
     .campaign-panel {
         padding: 18px;
     }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    button,
+    .button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
+}
+
+form button[type="submit"],
+form button:not([type]) {
+    min-height: var(--cuepath-button-height-lg, 44px);
+    padding: var(--cuepath-button-padding-lg, 10px 18px);
+    font-size: var(--cuepath-button-font-size-lg, 14px);
 }
 </style>

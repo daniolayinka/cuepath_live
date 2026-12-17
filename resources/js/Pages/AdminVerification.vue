@@ -157,13 +157,16 @@ input {
     letter-spacing: 0.25em;
 }
 button {
-    padding: 12px 18px;
-    border-radius: 10px;
+    padding: var(--cuepath-button-padding, 8px 16px);
+    border-radius: var(--cuepath-button-radius, 5px);
     border: 0;
-    font-weight: 750;
+    font-weight: var(--cuepath-button-font-weight-primary, 700);
     background: #d4ef55;
     color: #171c35;
     cursor: pointer;
+    font-size: var(--cuepath-button-font-size, 12px);
+    min-height: var(--cuepath-button-height, 36px);
+    box-sizing: border-box;
 }
 button.secondary {
     background: transparent;
@@ -183,5 +186,19 @@ input:focus-visible {
     padding: 12px;
     background: #8b87ea20;
     border-radius: 8px;
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
+}
+
+form button[type="submit"],
+form button:not([type]) {
+    min-height: var(--cuepath-button-height-lg, 44px);
+    padding: var(--cuepath-button-padding-lg, 10px 18px);
+    font-size: var(--cuepath-button-font-size-lg, 14px);
 }
 </style>

@@ -113,17 +113,28 @@ input {
 }
 button {
     margin-top: 12px;
-    padding: 10px 14px;
+    padding: var(--cuepath-button-padding-sm, 6px 12px);
     color: var(--ink);
     background: transparent;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--cuepath-button-radius, 5px);
     cursor: pointer;
+    font-size: var(--cuepath-button-font-size, 12px);
+    font-weight: var(--cuepath-button-font-weight, 600);
+    min-height: var(--cuepath-button-height-sm, 32px);
+    box-sizing: border-box;
 }
 .help {
     font-size: 12px;
 }
 .error {
     color: var(--cuepath-error, #b42318);
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
 }
 </style>

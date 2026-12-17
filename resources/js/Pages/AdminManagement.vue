@@ -1094,14 +1094,16 @@ fieldset {
 }
 button {
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--cuepath-button-radius, 5px);
     background: #d4ef55;
     color: #171d35;
-    padding: 12px 16px;
-    font-size: 12px;
-    font-weight: 700;
+    padding: var(--cuepath-button-padding, 8px 16px);
+    font-size: var(--cuepath-button-font-size, 12px);
+    font-weight: var(--cuepath-button-font-weight-primary, 700);
     cursor: pointer;
     margin-top: 12px;
+    min-height: var(--cuepath-button-height, 36px);
+    box-sizing: border-box;
 }
 button:disabled {
     opacity: 0.5;
@@ -1301,5 +1303,19 @@ textarea:focus-visible,
 }
 .management-panel code {
     overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
+}
+
+form button[type="submit"],
+form button:not([type]) {
+    min-height: var(--cuepath-button-height-lg, 44px);
+    padding: var(--cuepath-button-padding-lg, 10px 18px);
+    font-size: var(--cuepath-button-font-size-lg, 14px);
 }
 </style>

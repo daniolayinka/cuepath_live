@@ -39,15 +39,18 @@ function select(value) {
 summary {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 8px 12px;
+    gap: var(--cuepath-button-gap, 8px);
+    min-height: var(--cuepath-button-height, 36px);
+    padding: var(--cuepath-button-padding, 8px 16px);
     border: 1px solid var(--line, #9ca3bb);
-    border-radius: 10px;
+    border-radius: var(--cuepath-button-radius, 5px);
     background: var(--paper);
     cursor: pointer;
     list-style: none;
     white-space: nowrap;
+    font-size: var(--cuepath-button-font-size, 12px);
+    font-weight: var(--cuepath-button-font-weight, 600);
+    box-sizing: border-box;
 }
 summary::-webkit-details-marker {
     display: none;
@@ -77,5 +80,12 @@ summary:focus-visible,
 .appearance-options :deep(button:focus-visible) {
     outline: 3px solid #8b87ea;
     outline-offset: 3px;
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    summary {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
 }
 </style>
