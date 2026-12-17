@@ -375,8 +375,9 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
     gap: 5px;
 }
 .studio-audio-panel button {
+    min-height: var(--cuepath-button-height-sm, 32px);
     border: 1px solid var(--ui-divider, #a5afd0);
-    border-radius: 5px;
+    border-radius: var(--cuepath-button-radius, 5px);
     padding: 5px 7px;
     display: inline-flex;
     align-items: center;
@@ -385,6 +386,7 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
     background: transparent;
     color: inherit;
     font: inherit;
+    font-weight: var(--cuepath-button-font-weight, 600);
     cursor: pointer;
     white-space: nowrap;
 }
@@ -403,10 +405,10 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
 }
 .studio-audio-panel .mute-control {
     padding: 5px;
-    min-height: 28px;
+    min-height: var(--cuepath-button-height-sm, 32px);
 }
 .studio-audio-panel .send-control {
-    min-height: 28px;
+    min-height: var(--cuepath-button-height-sm, 32px);
     padding: 5px 4px;
 }
 .send-control[aria-pressed="true"] {
@@ -512,7 +514,7 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
     width: 100%;
     margin-top: 5px;
     border: 1px solid var(--ui-divider, #a5afd0);
-    border-radius: 5px;
+    border-radius: var(--cuepath-button-radius, 5px);
     padding: 7px;
     background: inherit;
     color: inherit;
@@ -524,5 +526,16 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
 }
 .audio-setup header strong {
     font-size: 14px;
+}
+@media (pointer: coarse) {
+    .studio-audio-panel button,
+    .studio-audio-panel .mute-control,
+    .studio-audio-panel .send-control {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
+    .audio-channel {
+        grid-template-columns: minmax(70px, 1fr) minmax(44px, 64px) 44px 76px;
+    }
 }
 </style>
