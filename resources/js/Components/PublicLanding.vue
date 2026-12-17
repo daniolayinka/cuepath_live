@@ -58,6 +58,11 @@ const props = defineProps({
     preview: Boolean,
 });
 const menuOpen = ref(false);
+const heroMotionPaused = ref(false);
+const heroColumns = [
+    ["hero_image_1", "hero_image_2", "hero_image_3"],
+    ["hero_image_3", "hero_image_1", "hero_image_2"],
+];
 const activeDemo = ref(0);
 const displayedDemo = ref(0);
 const demoImageReady = ref([]);
@@ -365,28 +370,65 @@ const highlights = computed(() => [
                     </div>
                     <div
                         class="output-gallery"
+                        :class="{ 'is-paused': heroMotionPaused }"
+                        role="group"
                         aria-label="Examples of CuePath audience graphics"
                     >
-                        <img
-                            class="gallery-scripture"
-                            :src="imageUrl('hero_image_1')"
-                            :alt="imageAlt('hero_image_1')"
-                            width="423"
-                            height="238"
-                            fetchpriority="high"
-                        /><img
-                            class="gallery-excerpt"
-                            :src="imageUrl('hero_image_2')"
-                            :alt="imageAlt('hero_image_2')"
-                            width="423"
-                            height="238"
-                        /><img
-                            class="gallery-speaker"
-                            :src="imageUrl('hero_image_3')"
-                            :alt="imageAlt('hero_image_3')"
-                            width="423"
-                            height="238"
-                        />
+                        <div class="gallery-columns">
+                            <div
+                                v-for="(column, columnIndex) in heroColumns"
+                                :key="columnIndex"
+                                class="gallery-column"
+                                :aria-hidden="
+                                    columnIndex === 1 ? 'true' : undefined
+                                "
+                            >
+                                <div class="gallery-track">
+                                    <div
+                                        v-for="repeat in 4"
+                                        :key="repeat"
+                                        class="gallery-set"
+                                        :aria-hidden="
+                                            repeat > 1 ? 'true' : undefined
+                                        "
+                                    >
+                                        <img
+                                            v-for="(key, imageIndex) in column"
+                                            :key="key"
+                                            :src="imageUrl(key)"
+                                            :alt="
+                                                columnIndex === 0 &&
+                                                repeat === 1
+                                                    ? imageAlt(key)
+                                                    : ''
+                                            "
+                                            width="423"
+                                            height="238"
+                                            decoding="async"
+                                            :fetchpriority="
+                                                columnIndex === 0 &&
+                                                repeat === 1 &&
+                                                imageIndex === 0
+                                                    ? 'high'
+                                                    : 'auto'
+                                            "
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            class="hero-motion-toggle"
+                            :aria-pressed="heroMotionPaused"
+                            @click="heroMotionPaused = !heroMotionPaused"
+                        >
+                            {{
+                                heroMotionPaused
+                                    ? "Play motion"
+                                    : "Pause motion"
+                            }}
+                        </button>
                     </div>
                 </div>
             </section>
@@ -1156,39 +1198,81 @@ const highlights = computed(() => [
 }
 .output-gallery {
     position: absolute;
-    left: 53%;
+    left: 54%;
     top: 0;
-    width: 52%;
+    width: 50%;
     height: 100%;
-    perspective: 1000px;
-    pointer-events: none;
+    overflow: hidden;
+}
+.gallery-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    height: 100%;
+    mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        black 12%,
+        black 88%,
+        transparent
+    );
+}
+.gallery-column {
+    min-width: 0;
+}
+.gallery-track {
+    display: flex;
+    flex-direction: column;
+    animation: hero-output-scroll 48s linear infinite;
+}
+.gallery-column:first-child .gallery-track {
+    animation-direction: reverse;
+}
+.gallery-column:nth-child(2) .gallery-track {
+    animation-duration: 58s;
+}
+.gallery-set {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: 16px;
+    flex: none;
 }
 .output-gallery img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 423 / 238;
+    object-fit: contain;
+    background: var(--cuepath-navy);
+    box-shadow: 0 12px 30px var(--cuepath-shadow);
+}
+.output-gallery.is-paused .gallery-track {
+    animation-play-state: paused;
+}
+.hero-motion-toggle {
     position: absolute;
-    width: 95%;
-    max-width: none;
-    box-shadow: 0 22px 55px var(--cuepath-shadow);
-    object-fit: cover;
-}
-.gallery-scripture {
-    top: 55px;
-    left: 0;
-    transform: rotateY(-9deg) rotateZ(-8deg);
+    top: 18px;
+    right: 12px;
     z-index: 2;
+    border: 1px solid var(--cuepath-border-on-brand);
+    background: var(--cuepath-navy);
+    color: var(--cuepath-white);
+    padding: 9px 12px;
+    min-height: 36px;
+    font:
+        11px Inter,
+        sans-serif;
+    cursor: pointer;
 }
-.gallery-excerpt {
-    top: 320px;
-    left: -64px;
-    transform: rotateY(10deg) rotateZ(6deg);
-    filter: brightness(0.48);
-    width: 70% !important;
-    z-index: 1;
+.hero-motion-toggle:focus-visible {
+    outline: 3px solid var(--cuepath-lime);
+    outline-offset: 3px;
 }
-.gallery-speaker {
-    top: 550px;
-    left: 140px;
-    transform: rotateY(-6deg) rotateZ(5deg);
-    z-index: 3;
+@keyframes hero-output-scroll {
+    to {
+        transform: translateY(-25%);
+    }
 }
 .demo-section {
     padding-top: 70px;
@@ -1217,9 +1301,6 @@ const highlights = computed(() => [
 }
 .demo-section .section-heading > p {
     font-size: var(--cuepath-type-lead);
-}
-.output-gallery img.gallery-speaker {
-    width: 75%;
 }
 .demo-surface {
     max-width: 1280px;
@@ -1821,17 +1902,8 @@ const highlights = computed(() => [
         font-size: var(--cuepath-type-display);
     }
     .output-gallery {
-        left: 57%;
-        width: 52%;
-    }
-    .gallery-scripture {
-        top: 100px;
-    }
-    .gallery-speaker {
-        top: 440px;
-    }
-    .gallery-excerpt {
-        top: 300px;
+        left: 56%;
+        width: 48%;
     }
     .section {
         padding-block: 80px;
@@ -1861,9 +1933,6 @@ const highlights = computed(() => [
     }
 }
 @media (max-width: 800px) {
-    .output-gallery img.gallery-speaker {
-        width: 55%;
-    }
     .desktop-nav {
         display: none;
     }
@@ -1896,25 +1965,6 @@ const highlights = computed(() => [
         width: 100%;
         height: 390px;
         margin-top: 20px;
-    }
-    .output-gallery img {
-        width: 55%;
-    }
-    .gallery-scripture {
-        left: 4%;
-        top: 0;
-        transform: rotate(-5deg);
-    }
-    .gallery-speaker {
-        left: 44%;
-        top: 130px;
-        transform: rotate(5deg);
-    }
-    .gallery-excerpt {
-        left: 20%;
-        top: 120px;
-        width: 40% !important;
-        filter: brightness(0.4);
     }
     .demo-section {
         padding-top: 65px;
@@ -2001,9 +2051,6 @@ const highlights = computed(() => [
         min-width: 150px;
         font-size: 14px;
     }
-    .output-gallery img.gallery-speaker {
-        width: 66%;
-    }
     .demo-section .section-heading > p {
         font-size: var(--cuepath-type-lead);
     }
@@ -2064,22 +2111,6 @@ const highlights = computed(() => [
     .output-gallery {
         height: 265px;
         margin-top: 15px;
-    }
-    .output-gallery img {
-        width: 66%;
-    }
-    .gallery-scripture {
-        left: 0;
-        top: 4px;
-    }
-    .gallery-speaker {
-        left: 39%;
-        top: 110px;
-    }
-    .gallery-excerpt {
-        left: 21%;
-        top: 95px;
-        width: 48% !important;
     }
     .hero {
         padding-bottom: 0;
@@ -2275,6 +2306,12 @@ const highlights = computed(() => [
     }
 }
 @media (prefers-reduced-motion: reduce) {
+    .gallery-track {
+        animation: none;
+    }
+    .hero-motion-toggle {
+        display: none;
+    }
     .landing * {
         scroll-behavior: auto !important;
         transition: none !important;
