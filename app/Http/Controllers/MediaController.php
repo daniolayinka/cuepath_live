@@ -11,6 +11,7 @@ use App\Models\User;
 use App\PreviewComposition;
 use App\R2MediaStorage;
 use App\WorkspaceAccess;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,19 +54,69 @@ class MediaController extends Controller
     public function deleteGroup(Request $request, MediaGroup $mediaGroup): JsonResponse
     {
         abort_unless($mediaGroup->user_id === $request->user()->workspaceId(), 404);
-        $mediaGroup->delete();
+        $data = $request->validate(['delete_items' => ['required', 'accepted'], 'expected_count' => ['required', 'integer', 'min:0']]);
+        $assets = DB::transaction(function () use ($mediaGroup, $data): Collection {
+            User::whereKey($mediaGroup->user_id)->lockForUpdate()->firstOrFail();
+            MediaGroup::lockForUpdate()->findOrFail($mediaGroup->id);
+            $assets = MediaAsset::where('group_id', $mediaGroup->id)->orderBy('id')->lockForUpdate()->get();
+            abort_unless($assets->count() === $data['expected_count'], 409, 'This group changed. Review its current item count before deleting it.');
+            abort_if($assets->contains(fn (MediaAsset $asset): bool => $asset->user_id !== $mediaGroup->user_id), 409, 'This group contains an item with inconsistent workspace ownership. No items were deleted.');
+            $this->assertGroupCanBeDeleted($assets->modelKeys());
+            abort_if($assets->contains(fn (MediaAsset $asset): bool => in_array($asset->status, ['uploading', 'processing'], true)), 409, 'Finish or cancel active uploads and conversions before deleting this group.');
+            MediaAsset::whereIn('id', $assets->modelKeys())->update(['status' => 'deleting']);
 
-        return response()->json(['ok' => true]);
+            return $assets;
+        });
+        try {
+            foreach ($assets->sortBy(fn (MediaAsset $asset): int => $asset->kind === 'slideshow' ? 0 : 1) as $asset) {
+                $this->destroy($request, $asset);
+            }
+            DB::transaction(function () use ($mediaGroup): void {
+                MediaGroup::lockForUpdate()->findOrFail($mediaGroup->id);
+                abort_if(MediaAsset::where('group_id', $mediaGroup->id)->exists(), 409, 'New items were added while deleting. The group and remaining items were kept; review them before retrying.');
+                $mediaGroup->delete();
+            });
+        } catch (\Throwable $exception) {
+            report($exception);
+            abort(503, 'Deletion did not finish. Some items may already be deleted; the group and remaining items were kept. Refresh and retry.');
+        }
+
+        return response()->json(['ok' => true, 'deleted_items' => $assets->count()]);
+    }
+
+    /** @param list<string> $ids */
+    private function assertGroupCanBeDeleted(array $ids): void
+    {
+        foreach (StudioState::whereNotNull('background')->orWhereNotNull('prepared_media')->get() as $state) {
+            abort_if(in_array($state->background['id'] ?? null, $ids, true), 409, 'This group contains live media. Stop that background before deleting the group.');
+            foreach ([$state->background, $state->prepared_media] as $media) {
+                if (in_array($media['id'] ?? null, $ids, true)) {
+                    continue;
+                }
+                abort_if(count(array_intersect($ids, array_column($media['metadata']['slides'] ?? [], 'id'))) > 0, 409, 'An item in this group is needed by a live or prepared slideshow. Stop or change that slideshow before deleting this group.');
+            }
+        }
+        $paths = MediaAsset::whereIn('id', $ids)->where('source', 'r2')->whereNotNull('path')->pluck('path');
+        abort_if($paths->isNotEmpty() && MediaAsset::select('path')->whereIn('path', $paths)->groupBy('path')->havingRaw('COUNT(*) > 1')->exists(), 409, 'A stored file in this group is shared by another library item. Remove that reference before deleting the group.');
+        foreach (MediaAsset::where('kind', 'slideshow')->whereNotIn('id', $ids)->get() as $slideshow) {
+            abort_if(count(array_intersect($ids, $slideshow->metadata['image_ids'] ?? [])) > 0, 409, 'An image in this group is used by another saved slideshow. Remove that reference before deleting the group.');
+        }
     }
 
     public function move(Request $request, MediaAsset $mediaAsset): JsonResponse
     {
         $this->authorizeAsset($request, $mediaAsset);
         $data = $request->validate(['group_id' => ['present', 'nullable', 'uuid']]);
-        $this->validateGroup($request, $data['group_id'], $mediaAsset->kind);
-        $mediaAsset->update($data);
 
-        return response()->json($mediaAsset);
+        return DB::transaction(function () use ($request, $mediaAsset, $data): JsonResponse {
+            User::whereKey($mediaAsset->user_id)->lockForUpdate()->firstOrFail();
+            $current = MediaAsset::lockForUpdate()->findOrFail($mediaAsset->id);
+            abort_if($current->status === 'deleting', 409, 'This item is being deleted.');
+            $this->validateGroup($request, $data['group_id'], $current->kind);
+            $current->update($data);
+
+            return response()->json($current);
+        });
     }
 
     public function renameAsset(Request $request, MediaAsset $mediaAsset): JsonResponse
@@ -135,21 +186,28 @@ class MediaController extends Controller
             'transition' => ['required', Rule::in(['cut', 'fade'])],
         ]);
         $this->validateGroup($request, $data['group_id'] ?? null, 'slideshow');
-        $images = MediaAsset::where('user_id', $request->user()->workspaceId())->where('kind', 'image')->where('status', 'ready')->whereIn('id', $data['images'])->get()->keyBy('id');
-        abort_unless($images->count() === count($data['images']), 422, 'Choose available images from your workspace.');
-        $values = [
-            'title' => $data['title'], 'group_id' => $data['group_id'] ?? null,
-            'kind' => 'slideshow', 'source' => 'slideshow', 'status' => 'ready',
-            'user_id' => $request->user()->workspaceId(),
-            'metadata' => ['image_ids' => $data['images'], 'interval' => $data['interval'], 'automatic' => $data['automatic'], 'loop' => $data['loop'], 'transition' => $data['transition']],
-        ];
-        if ($mediaAsset) {
-            $mediaAsset->update($values);
-        } else {
-            $mediaAsset = MediaAsset::create($values);
-        }
 
-        return response()->json($mediaAsset, $mediaAsset->wasRecentlyCreated ? 201 : 200);
+        return DB::transaction(function () use ($request, $data, $mediaAsset): JsonResponse {
+            User::whereKey($request->user()->workspaceId())->lockForUpdate()->firstOrFail();
+            if ($mediaAsset) {
+                abort_if(MediaAsset::lockForUpdate()->findOrFail($mediaAsset->id)->status === 'deleting', 409, 'This slideshow is being deleted.');
+            }
+            $images = MediaAsset::where('user_id', $request->user()->workspaceId())->where('kind', 'image')->where('status', 'ready')->whereIn('id', $data['images'])->get()->keyBy('id');
+            abort_unless($images->count() === count($data['images']), 422, 'Choose available images from your workspace.');
+            $values = [
+                'title' => $data['title'], 'group_id' => $data['group_id'] ?? null,
+                'kind' => 'slideshow', 'source' => 'slideshow', 'status' => 'ready',
+                'user_id' => $request->user()->workspaceId(),
+                'metadata' => ['image_ids' => $data['images'], 'interval' => $data['interval'], 'automatic' => $data['automatic'], 'loop' => $data['loop'], 'transition' => $data['transition']],
+            ];
+            if ($mediaAsset) {
+                $mediaAsset->update($values);
+            } else {
+                $mediaAsset = MediaAsset::create($values);
+            }
+
+            return response()->json($mediaAsset, $mediaAsset->wasRecentlyCreated ? 201 : 200);
+        });
     }
 
     public function prepare(Request $request): JsonResponse
@@ -162,7 +220,9 @@ class MediaController extends Controller
         }
         abort_unless($asset->status === 'ready', 422);
         $background = app(MediaBackground::class)->forAsset($asset);
-        $state = DB::transaction(function () use ($background): StudioState {
+        $state = DB::transaction(function () use ($background, $asset): StudioState {
+            User::whereKey($asset->user_id)->lockForUpdate()->firstOrFail();
+            abort_unless(MediaAsset::lockForUpdate()->find($asset->id)?->status === 'ready', 409, 'This media is no longer available.');
             $state = StudioState::forUser(lock: true);
             if (($state->prepared_media ?? []) !== $background) {
                 $state->prepared_media = $background;
@@ -266,10 +326,8 @@ class MediaController extends Controller
         }
         $background = app(MediaBackground::class)->forAsset($asset);
         $state = DB::transaction(function () use ($asset, $data, $background, $request): StudioState {
-            if ($asset->kind === 'presentation') {
-                User::whereKey($asset->user_id)->lockForUpdate()->firstOrFail();
-                abort_unless(MediaAsset::lockForUpdate()->find($asset->id)?->status === 'ready', 409, 'This presentation is no longer available.');
-            }
+            User::whereKey($asset->user_id)->lockForUpdate()->firstOrFail();
+            abort_unless(MediaAsset::lockForUpdate()->find($asset->id)?->status === 'ready', 409, 'This media is no longer available.');
             $state = StudioState::forUser(lock: true);
             if (array_key_exists('keep_graphics', $data)) {
                 $state->snapshot = $data['keep_graphics'] && $state->snapshot
@@ -358,34 +416,21 @@ class MediaController extends Controller
     public function destroy(Request $request, MediaAsset $mediaAsset): JsonResponse
     {
         $this->authorizeAsset($request, $mediaAsset);
-        if ($mediaAsset->kind === 'presentation' && $mediaAsset->source === 'native') {
-            DB::transaction(function () use ($mediaAsset): void {
-                User::whereKey($mediaAsset->user_id)->lockForUpdate()->firstOrFail();
-                $current = MediaAsset::lockForUpdate()->findOrFail($mediaAsset->id);
-                abort_if(StudioState::where('background->id', $current->id)->exists(), 409, 'Stop this background before removing it.');
-                $current->update(['status' => 'deleting']);
-                StudioState::where('prepared_media->id', $current->id)->update(['prepared_media' => null, 'revision' => DB::raw('revision + 1')]);
-            });
-            abort_unless(Storage::disk('r2')->deleteDirectory('workspaces/'.$mediaAsset->user_id.'/presentations/'.$mediaAsset->id), 503, 'Image cleanup will be retried.');
-            File::deleteDirectory(storage_path('app/private/word-slides/'.$mediaAsset->id));
-            $mediaAsset->delete();
+        $mediaAsset = DB::transaction(function () use ($mediaAsset): MediaAsset {
+            User::whereKey($mediaAsset->user_id)->lockForUpdate()->firstOrFail();
+            $current = MediaAsset::lockForUpdate()->findOrFail($mediaAsset->id);
+            $this->assertGroupCanBeDeleted([$current->id]);
+            $current->update(['status' => 'deleting']);
+            StudioState::where('prepared_media->id', $current->id)->update(['prepared_media' => null, 'revision' => DB::raw('revision + 1')]);
 
-            return response()->json(['ok' => true]);
-        }
-        abort_if(StudioState::where('background->id', $mediaAsset->id)->exists(), 409, 'Stop this background before removing it.');
-        foreach (MediaAsset::where('kind', 'slideshow')->get() as $slideshow) {
-            abort_if(in_array($mediaAsset->id, $slideshow->metadata['image_ids'] ?? [], true), 409, 'Remove this image from its slideshow before deleting it.');
-        }
-        foreach (StudioState::whereNotNull('background')->orWhereNotNull('prepared_media')->get() as $state) {
-            foreach ([$state->background, $state->prepared_media] as $media) {
-                abort_if(in_array($mediaAsset->id, array_column($media['metadata']['slides'] ?? [], 'id'), true), 409, 'This image is in a live or prepared slideshow. Select another item and stop that slideshow before deleting it.');
-            }
-            if (($state->prepared_media['id'] ?? null) === $mediaAsset->id) {
-                $state->update(['prepared_media' => null, 'revision' => $state->revision + 1]);
-            }
-        }
-        if ($mediaAsset->source === 'r2') {
-            Storage::disk('r2')->delete($mediaAsset->path);
+            return $current;
+        });
+        if ($mediaAsset->kind === 'presentation' && $mediaAsset->source === 'native') {
+            abort_unless(Storage::disk('r2')->deleteDirectory('workspaces/'.$mediaAsset->user_id.'/presentations/'.$mediaAsset->id), 503, 'Image cleanup did not finish. The item is unavailable and can be deleted again to retry.');
+            $directory = storage_path('app/private/word-slides/'.$mediaAsset->id);
+            abort_if(is_dir($directory) && ! File::deleteDirectory($directory), 503, 'Temporary file cleanup did not finish. Retry deleting this item.');
+        } elseif ($mediaAsset->source === 'r2') {
+            abort_unless(Storage::disk('r2')->delete($mediaAsset->path), 503, 'File cleanup did not finish. The item is unavailable and can be deleted again to retry.');
         }
         $mediaAsset->delete();
 

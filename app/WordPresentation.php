@@ -39,9 +39,25 @@ class WordPresentation
 
                 continue;
             }
+            if ($block['type'] === 'text' && ($block['list'] ?? null)) {
+                $list = $block['list'];
+                $key = $list['id'].':'.$list['level'];
+                $numbering[$key] = isset($numbering[$key]) ? $numbering[$key] + 1 : $list['start'];
+                foreach (array_keys($numbering) as $other) {
+                    if (str_starts_with($other, $list['id'].':') && (int) explode(':', $other)[1] > $list['level']) {
+                        unset($numbering[$other]);
+                    }
+                }
+                $block['list']['label'] = $list['format'] === 'bullet' ? '•' : preg_replace_callback('/%([1-9])/', function (array $match) use ($numbering, $list): string {
+                    $value = $numbering[$list['id'].':'.((int) $match[1] - 1)] ?? 1;
+
+                    return $this->number($value, $list['format']);
+                }, $list['pattern']);
+            }
+            $headingTitle = $block['type'] === 'text' ? trim(($block['list']['label'] ?? '').' '.implode('', array_column($block['runs'], 'text'))) : '';
             if ($block['type'] === 'text' && ($block['heading'] ?? null) === 1 && ! $foundTitle) {
                 $flush();
-                $title = implode('', array_column($block['runs'], 'text'));
+                $title = $headingTitle;
                 $foundTitle = true;
                 $current = $this->slide($title, true);
 
@@ -49,7 +65,7 @@ class WordPresentation
             }
             if ($block['type'] === 'text' && ($block['heading'] ?? null) === 2) {
                 $flush();
-                $current = $this->slide(implode('', array_column($block['runs'], 'text')));
+                $current = $this->slide($headingTitle);
 
                 continue;
             }
@@ -66,21 +82,6 @@ class WordPresentation
             if ($block['type'] === 'image' && collect($current['blocks'])->contains('type', 'image')) {
                 $flush();
                 $current = $this->slide('');
-            }
-            if ($block['type'] === 'text' && ($block['list'] ?? null)) {
-                $list = $block['list'];
-                $key = $list['id'].':'.$list['level'];
-                $numbering[$key] = isset($numbering[$key]) ? $numbering[$key] + 1 : $list['start'];
-                foreach (array_keys($numbering) as $other) {
-                    if (str_starts_with($other, $list['id'].':') && (int) explode(':', $other)[1] > $list['level']) {
-                        unset($numbering[$other]);
-                    }
-                }
-                $block['list']['label'] = $list['format'] === 'bullet' ? '•' : preg_replace_callback('/%([1-9])/', function (array $match) use ($numbering, $list): string {
-                    $value = $numbering[$list['id'].':'.((int) $match[1] - 1)] ?? 1;
-
-                    return $this->number($value, $list['format']);
-                }, $list['pattern']);
             }
             $current['blocks'][] = $block;
         }

@@ -82,3 +82,62 @@ test("continuation preserves unicode graphemes, whitespace and emphasis", () => 
     const before = parts[0].blocks[0].runs[0].text;
     assert.ok(!before.endsWith("\u200d"));
 });
+
+test("overflowing headings become readable content without fragmenting into tiny slide titles", () => {
+    const title = "A complete heading with its original wording ".repeat(8);
+    const parts = splitOverflowSlide(
+        { id: "a", title, layout: "content", blocks: [] },
+        "b",
+    );
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].title, "");
+    assert.equal(runsText(parts[0].blocks[0]), title);
+    assert.equal(
+        splitOverflowSlide(
+            { id: "a", title: "at", layout: "content", blocks: [] },
+            "b",
+        ),
+        null,
+    );
+});
+test("paragraph splitting keeps whole words and exact source order", () => {
+    const original = "one two three four five";
+    const parts = splitOverflowSlide(
+        {
+            id: "a",
+            title: "",
+            layout: "content",
+            blocks: [{ type: "text", runs: [{ text: original }] }],
+        },
+        "b",
+    );
+    assert.equal(
+        parts.map((slide) => runsText(slide.blocks[0])).join(""),
+        original,
+    );
+    assert.ok(
+        parts.every(
+            (slide) =>
+                runsText(slide.blocks[0]).trim().split(/\s+/).length >= 2,
+        ),
+    );
+});
+
+test("a crowded title moves its complete body to a continuation before splitting words", () => {
+    const body = {
+        type: "text",
+        runs: [{ text: "What is the way forward for everyone?" }],
+    };
+    const parts = splitOverflowSlide(
+        {
+            id: "a",
+            title: "A title that needs its own slide",
+            layout: "cover",
+            blocks: [body],
+        },
+        "b",
+    );
+    assert.equal(parts[0].title, "A title that needs its own slide");
+    assert.deepEqual(parts[0].blocks, []);
+    assert.deepEqual(parts[1].blocks, [body]);
+});

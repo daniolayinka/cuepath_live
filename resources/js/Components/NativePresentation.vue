@@ -111,7 +111,7 @@ onBeforeUnmount(() => observer?.disconnect());
                 <div class="scrim"></div>
             </div>
             <header>
-                <span>{{ metadata.title || "" }}</span><img
+                <img
                     v-if="metadata.logo_url"
                     class="account-logo"
                     :src="metadata.logo_url"
@@ -230,18 +230,12 @@ footer {
     gap: 36px;
     color: var(--slide-muted);
 }
-header > span {
-    font-size: 30px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    max-width: 1450px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+header {
+    justify-content: flex-end;
 }
 .account-logo {
-    width: 80px;
-    height: 80px;
+    width: 160px;
+    height: 160px;
     object-fit: contain;
     background: var(--slide-paper);
 }
@@ -264,6 +258,8 @@ h2 {
         serif;
     letter-spacing: -0.025em;
     overflow-wrap: anywhere;
+}
+.native-presentation .native-sheet h2 {
     color: var(--slide-ink);
 }
 .paragraphs {

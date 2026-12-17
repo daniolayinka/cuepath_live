@@ -424,7 +424,7 @@ test("video and files follow the create-group editor flow and preserve items whe
     ).toHaveCount(0);
     await expect(
         editor(page).locator(`[data-asset-id="${originalId}"]`),
-    ).toBeVisible();
+    ).toHaveCount(0);
 });
 
 test("background library updates preserve the group draft, item form, focus and preview player", async ({

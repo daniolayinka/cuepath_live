@@ -128,4 +128,136 @@ class WordSlidesTest extends TestCase
         $this->assertSame(['text', 'image'], array_column($deck['slides'][0]['blocks'], 'type'));
         $this->assertSame('After image', $deck['slides'][1]['blocks'][0]['runs'][0]['text']);
     }
+
+    public function test_a_full_list_level_override_is_resolved_even_when_abstract_levels_are_absent(): void
+    {
+        $body = '<w:p><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="7"/></w:numPr></w:pPr><w:r><w:t>Keep the numbered item</w:t></w:r></w:p>';
+        $numbering = '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"/><w:num w:numId="7"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="1"><w:startOverride w:val="6"/><w:lvl w:ilvl="1"><w:start w:val="3"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%2)"/></w:lvl></w:lvlOverride></w:num></w:numbering>';
+        $result = $this->extract($this->package($body, ['word/numbering.xml' => $numbering]));
+        $this->assertSame([], $result['issues']);
+        $this->assertSame(['id' => '7', 'level' => 1, 'format' => 'decimal', 'start' => 6, 'pattern' => '%2)'], $result['blocks'][0]['list']);
+    }
+
+    public function test_numbering_style_links_resolve_forward_references_without_replacing_them_with_bullets(): void
+    {
+        $body = '<w:p><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr><w:r><w:t>An alphabetical item</w:t></w:r></w:p>';
+        $styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="numbering" w:styleId="NumberingFormat"><w:pPr><w:numPr><w:numId w:val="99"/></w:numPr></w:pPr></w:style></w:styles>';
+        $numbering = '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:numStyleLink w:val="NumberingFormat"/></w:abstractNum><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="2"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="99"><w:abstractNumId w:val="1"/></w:num></w:numbering>';
+        $result = $this->extract($this->package($body, ['word/styles.xml' => $styles, 'word/numbering.xml' => $numbering]));
+        $this->assertSame([], $result['issues']);
+        $this->assertSame('lowerLetter', $result['blocks'][0]['list']['format']);
+        $this->assertSame(2, $result['blocks'][0]['list']['start']);
+    }
+
+    public function test_list_level_can_come_from_the_inherited_paragraph_style(): void
+    {
+        $body = '<w:p><w:pPr><w:pStyle w:val="CustomList"/></w:pPr><w:r><w:t>Nested by style</w:t></w:r></w:p>';
+        $styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="CustomList"><w:basedOn w:val="LinkedList"/></w:style><w:style w:styleId="LinkedList"><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr></w:style></w:styles>';
+        $numbering = '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%3."/><w:pStyle w:val="LinkedList"/></w:lvl></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="0"/></w:num></w:numbering>';
+        $result = $this->extract($this->package($body, ['word/styles.xml' => $styles, 'word/numbering.xml' => $numbering]));
+        $this->assertSame([], $result['issues']);
+        $this->assertSame(2, $result['blocks'][0]['list']['level']);
+        $this->assertArrayNotHasKey('style_id', $result['blocks'][0]['list']);
+    }
+
+    public function test_cyclic_numbering_style_links_remain_an_explicit_issue(): void
+    {
+        $body = '<w:p><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr><w:r><w:t>Preserved text</w:t></w:r></w:p>';
+        $styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="Cycle"><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr></w:style></w:styles>';
+        $numbering = '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:numStyleLink w:val="Cycle"/></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="0"/></w:num></w:numbering>';
+        $result = $this->extract($this->package($body, ['word/styles.xml' => $styles, 'word/numbering.xml' => $numbering]));
+        $this->assertContains('Unresolved list numbering', $result['issues']);
+        $this->assertSame('Preserved text', $result['blocks'][0]['runs'][0]['text']);
+    }
+
+    public function test_blank_header_and_footer_parts_do_not_block_body_conversion(): void
+    {
+        $body = '<w:p><w:r><w:t>Keep the body</w:t></w:r></w:p><w:sectPr><w:headerReference r:id="header"/><w:footerReference r:id="footer"/></w:sectPr>';
+        $rels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="header" Target="header1.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"/><Relationship Id="footer" Target="footer1.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"/></Relationships>';
+        $result = $this->extract($this->package($body, ['word/_rels/document.xml.rels' => $rels, 'word/header1.xml' => '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p/></w:hdr>', 'word/footer1.xml' => '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>   </w:t></w:r></w:p></w:ftr>']));
+        $this->assertSame([], $result['issues']);
+        $this->assertSame('Keep the body', $result['blocks'][0]['runs'][0]['text']);
+    }
+
+    public function test_real_header_text_and_page_fields_are_not_silently_ignored(): void
+    {
+        $body = '<w:p><w:r><w:t>Keep the body</w:t></w:r></w:p><w:sectPr><w:headerReference r:id="header"/></w:sectPr>';
+        $rels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="header" Target="header1.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"/></Relationships>';
+        foreach (['<w:r><w:t>Company heading</w:t></w:r>', '<w:fldSimple w:instr="PAGE"/>'] as $content) {
+            $result = $this->extract($this->package($body, ['word/_rels/document.xml.rels' => $rels, 'word/header1.xml' => '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p>'.$content.'</w:p></w:hdr>']));
+            $this->assertContains('Headers or footers', $result['issues']);
+        }
+    }
+
+    public function test_footer_page_numbers_are_skipped_but_other_footer_content_remains_an_issue(): void
+    {
+        $body = '<w:p><w:r><w:t>Keep the body</w:t></w:r></w:p><w:sectPr><w:footerReference r:id="footer"/></w:sectPr>';
+        $rels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="footer" Target="footer1.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"/></Relationships>';
+        $complex = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>12</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+        foreach (['<w:fldSimple w:instr="PAGE"><w:r><w:t>12</w:t></w:r></w:fldSimple>', '<w:fldSimple w:instr="PAGE \\* MERGEFORMAT"><w:r><w:t>12</w:t></w:r></w:fldSimple>', $complex] as $field) {
+            foreach (['', '<w:r><w:t>Confidential</w:t></w:r>'] as $extra) {
+                $result = $this->extract($this->package($body, ['word/_rels/document.xml.rels' => $rels, 'word/footer1.xml' => '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p>'.$field.$extra.'</w:p></w:ftr>']));
+                $this->assertSame($extra === '' ? [] : ['Headers or footers'], $result['issues']);
+                $this->assertSame('Keep the body', $result['blocks'][0]['runs'][0]['text']);
+            }
+        }
+        foreach (['<w:fldSimple w:instr="DATE"/>', '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r>'] as $field) {
+            $result = $this->extract($this->package($body, ['word/_rels/document.xml.rels' => $rels, 'word/footer1.xml' => '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p>'.$field.'</w:p></w:ftr>']));
+            $this->assertSame(['Headers or footers'], $result['issues']);
+        }
+    }
+
+    public function test_numbered_headings_keep_labels_and_sequence_when_they_start_slides(): void
+    {
+        $blocks = [];
+        foreach ([1, 2, 3] as $position) {
+            $blocks[] = ['type' => 'text', 'heading' => 2, 'runs' => [['text' => 'Section '.$position]], 'list' => ['id' => '7', 'level' => 0, 'format' => 'decimal', 'start' => 1, 'pattern' => '%1.']];
+        }
+        $deck = app(WordPresentation::class)->compose($blocks, [], 'Example');
+        $this->assertSame(['1. Section 1', '2. Section 2', '3. Section 3'], array_column($deck['slides'], 'title'));
+    }
+
+    public function test_named_headings_take_precedence_over_imported_outline_levels_and_body_level_is_not_a_heading(): void
+    {
+        $body = '<w:p><w:pPr><w:pStyle w:val="H2"/></w:pPr><w:r><w:t>New slide</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Body"/></w:pPr><w:r><w:t>Body text</w:t></w:r></w:p>';
+        $styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="H2"><w:name w:val="Heading 2"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style><w:style w:styleId="Body"><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style></w:styles>';
+        $result = $this->extract($this->package($body, ['word/styles.xml' => $styles]));
+        $this->assertSame(2, $result['blocks'][0]['heading']);
+        $this->assertNull($result['blocks'][1]['heading']);
+    }
+
+    public function test_locally_supplied_review_document_preserves_all_body_text_and_resolves_numbering(): void
+    {
+        $source = getenv('WORD_SLIDES_REVIEW_DOCX');
+        if (! $source) {
+            $this->markTestSkipped('Set WORD_SLIDES_REVIEW_DOCX to inspect a supplied document without storing it in the repository.');
+        }
+        $result = $this->extract($source);
+        $this->assertNotContains('Unresolved list numbering', $result['issues']);
+        $this->assertSame([], $result['issues']);
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($source));
+        $xml = new \DOMDocument;
+        $xml->loadXML($zip->getFromName('word/document.xml'), LIBXML_NONET);
+        $zip->close();
+        $xpath = new \DOMXPath($xml);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $original = '';
+        foreach ($xpath->query('/w:document/w:body//w:t') as $text) {
+            $original .= $text->textContent;
+        }
+        $extracted = '';
+        foreach ($result['blocks'] as $block) {
+            if ($block['type'] === 'text') {
+                $extracted .= implode('', array_column($block['runs'], 'text'));
+            }
+        }
+        $this->assertSame(preg_replace('/\s+/u', '', $original), preg_replace('/\s+/u', '', $extracted));
+        $this->assertCount(11, array_filter($result['blocks'], fn (array $block): bool => ! empty($block['list'])));
+        $deck = app(WordPresentation::class)->compose($result['blocks'], [], 'Review document');
+        $this->assertNotEmpty($deck['slides']);
+        if ($reviewDeck = getenv('WORD_SLIDES_REVIEW_DECK')) {
+            File::put($reviewDeck, json_encode($deck, JSON_THROW_ON_ERROR));
+        }
+    }
 }

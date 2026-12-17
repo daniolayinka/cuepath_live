@@ -8,6 +8,7 @@ use App\Models\MediaGroup;
 use App\Models\StudioState;
 use App\Models\User;
 use App\R2MediaStorage;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -113,7 +114,7 @@ class MediaWorkflowTest extends TestCase
         return ['title' => 'Service video', 'kind' => $kind, 'url' => 'https://media.example.test/welcome.mp4'];
     }
 
-    public function test_video_and_file_groups_are_separate_and_removing_a_group_keeps_its_assets(): void
+    public function test_video_and_file_groups_are_separate_and_group_deletion_removes_its_assets(): void
     {
         $this->owner();
         $group = $this->postJson('/studio/media/groups', ['name' => 'Sunday videos', 'kind' => 'video'])->assertCreated()->json('id');
@@ -124,9 +125,12 @@ class MediaWorkflowTest extends TestCase
         $this->patchJson("/studio/media/groups/$group", ['name' => 'Renamed videos'])->assertOk()->assertJsonPath('name', 'Renamed videos');
         $this->getJson('/studio/media')->assertJsonCount(2, 'groups');
         $this->postJson('/studio/media/live', ['asset_id' => $asset])->assertOk();
-        $this->deleteJson("/studio/media/groups/$group")->assertOk();
-        $this->assertDatabaseHas('media_assets', ['id' => $asset, 'group_id' => null]);
-        $this->assertSame($asset, StudioState::findOrFail(1)->background['id']);
+        $this->deleteJson("/studio/media/groups/$group", ['delete_items' => true, 'expected_count' => 1])->assertConflict();
+        $this->assertDatabaseHas('media_assets', ['id' => $asset, 'group_id' => $group]);
+        $this->deleteJson('/studio/media/live')->assertOk();
+        $this->deleteJson("/studio/media/groups/$group", ['delete_items' => true, 'expected_count' => 1])->assertOk()->assertJsonPath('deleted_items', 1);
+        $this->assertDatabaseMissing('media_assets', ['id' => $asset]);
+        $this->assertDatabaseMissing('media_groups', ['id' => $group]);
     }
 
     public function test_groups_cannot_be_changed_or_used_by_another_owner(): void
@@ -341,5 +345,140 @@ class MediaWorkflowTest extends TestCase
         $this->assertStringNotContainsString('example-secret-never-in-a-url', $signed['url']);
         $this->assertStringStartsWith('https://example.r2.cloudflarestorage.com/test-media/cuepath/1/example.mp4?', $signed['url']);
         $this->assertArrayNotHasKey('Host', $signed['headers']);
+    }
+
+    public function test_file_group_deletion_requires_confirmation_and_a_current_count(): void
+    {
+        $this->owner();
+        $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Documents', 'kind' => 'file']);
+        $asset = MediaAsset::create(['user_id' => auth()->id(), 'group_id' => $group->id, 'title' => 'Document', 'kind' => 'pdf', 'source' => 'url', 'status' => 'ready']);
+        $this->deleteJson('/studio/media/groups/'.$group->id)->assertUnprocessable();
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 0])->assertConflict();
+        $this->assertDatabaseHas('media_assets', ['id' => $asset->id, 'group_id' => $group->id, 'status' => 'ready']);
+    }
+
+    public function test_deleting_an_item_removes_only_that_item_and_preserves_its_group(): void
+    {
+        $this->owner();
+        $disk = Storage::fake('r2');
+        $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Documents', 'kind' => 'file']);
+        $assets = [];
+        foreach (['first.pdf', 'second.pdf'] as $path) {
+            $disk->put($path, 'document');
+            $assets[] = MediaAsset::create(['user_id' => auth()->id(), 'group_id' => $group->id, 'title' => $path, 'kind' => 'pdf', 'source' => 'r2', 'path' => $path, 'status' => 'ready']);
+        }
+        $this->deleteJson('/studio/media/assets/'.$assets[0]->id)->assertOk();
+        $this->assertDatabaseMissing('media_assets', ['id' => $assets[0]->id]);
+        $this->assertDatabaseHas('media_assets', ['id' => $assets[1]->id, 'group_id' => $group->id]);
+        $this->assertDatabaseHas('media_groups', ['id' => $group->id]);
+        $disk->assertMissing('first.pdf');
+        $disk->assertExists('second.pdf');
+    }
+
+    public function test_group_deletion_checks_every_child_before_removing_any_file_and_preserves_live(): void
+    {
+        $state = $this->owner();
+        $disk = Storage::fake('r2');
+        $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Documents', 'kind' => 'file']);
+        foreach (['first.pdf', 'second.pdf'] as $path) {
+            $disk->put($path, 'document');
+            $asset = MediaAsset::create(['user_id' => auth()->id(), 'group_id' => $group->id, 'title' => $path, 'kind' => 'pdf', 'source' => 'r2', 'path' => $path, 'status' => 'ready']);
+        }
+        $background = ['id' => $asset->id, 'kind' => 'pdf', 'playing' => true];
+        $state->update(['background' => $background]);
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 2])->assertConflict();
+        $this->assertSame($background, $state->fresh()->background);
+        $this->assertSame(2, MediaAsset::where('group_id', $group->id)->where('status', 'ready')->count());
+        $disk->assertExists(['first.pdf', 'second.pdf']);
+    }
+
+    public function test_group_cleanup_failure_keeps_remaining_items_attached_and_retry_does_not_resurrect_deleted_files(): void
+    {
+        $this->owner();
+        $disk = Storage::fake('r2');
+        $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Documents', 'kind' => 'file']);
+        foreach (['first.pdf', 'second.pdf'] as $path) {
+            $disk->put($path, 'document');
+            MediaAsset::create(['user_id' => auth()->id(), 'group_id' => $group->id, 'title' => $path, 'kind' => 'pdf', 'source' => 'r2', 'path' => $path, 'status' => 'ready']);
+        }
+        $assets = MediaAsset::where('group_id', $group->id)->orderBy('id')->get();
+        $fail = true;
+        $storage = \Mockery::mock(FilesystemAdapter::class);
+        $storage->shouldReceive('delete')->andReturnUsing(function (string $path) use ($disk, $assets, &$fail): bool {
+            if ($path === $assets[1]->path && $fail) {
+                return false;
+            }
+
+            return $disk->delete($path);
+        });
+        Storage::shouldReceive('disk')->with('r2')->andReturn($storage);
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 2])->assertStatus(503);
+        $this->assertDatabaseMissing('media_assets', ['id' => $assets[0]->id]);
+        $this->assertDatabaseHas('media_assets', ['id' => $assets[1]->id, 'group_id' => $group->id, 'status' => 'deleting']);
+        $this->assertDatabaseHas('media_groups', ['id' => $group->id]);
+        $disk->assertMissing($assets[0]->path);
+        $disk->assertExists($assets[1]->path);
+        $this->postJson('/studio/media/live', ['asset_id' => $assets[1]->id])->assertUnprocessable();
+        $fail = false;
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 1])->assertOk();
+        $this->assertDatabaseMissing('media_groups', ['id' => $group->id]);
+        $this->assertDatabaseMissing('media_assets', ['id' => $assets[1]->id]);
+        $disk->assertMissing($assets[1]->path);
+    }
+
+    public function test_presentation_image_cleanup_can_be_retried_without_restoring_partly_deleted_assets_or_touching_other_decks(): void
+    {
+        $this->owner();
+        $disk = Storage::fake('r2');
+        $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Documents', 'kind' => 'file']);
+        $asset = MediaAsset::create(['user_id' => auth()->id(), 'group_id' => $group->id, 'title' => 'Deck', 'kind' => 'presentation', 'source' => 'native', 'status' => 'ready', 'metadata' => ['assets' => ['first' => [], 'second' => []]]]);
+        $prefix = 'workspaces/'.auth()->id().'/presentations/'.$asset->id;
+        $disk->put($prefix.'/first', 'image');
+        $disk->put($prefix.'/second', 'image');
+        $disk->put('another-deck/first', 'shared-looking image');
+        $fail = true;
+        $storage = \Mockery::mock(FilesystemAdapter::class);
+        $storage->shouldReceive('deleteDirectory')->with($prefix)->andReturnUsing(function (string $path) use ($disk, &$fail): bool {
+            if ($fail) {
+                $disk->delete($path.'/first');
+
+                return false;
+            }
+
+            return $disk->deleteDirectory($path);
+        });
+        Storage::shouldReceive('disk')->with('r2')->andReturn($storage);
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 1])->assertStatus(503);
+        $this->assertDatabaseHas('media_assets', ['id' => $asset->id, 'group_id' => $group->id, 'status' => 'deleting']);
+        $disk->assertMissing($prefix.'/first');
+        $disk->assertExists($prefix.'/second');
+        $fail = false;
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 1])->assertOk();
+        $this->assertDatabaseMissing('media_assets', ['id' => $asset->id]);
+        $disk->assertMissing($prefix.'/second');
+        $disk->assertExists('another-deck/first');
+    }
+
+    public function test_group_deletion_preserves_images_used_by_another_saved_or_prepared_slideshow(): void
+    {
+        $state = $this->owner();
+        $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Images', 'kind' => 'image']);
+        $image = MediaAsset::create(['user_id' => auth()->id(), 'group_id' => $group->id, 'title' => 'Photo', 'kind' => 'image', 'source' => 'url', 'status' => 'ready']);
+        $slideshow = MediaAsset::create(['user_id' => auth()->id(), 'title' => 'Saved slideshow', 'kind' => 'slideshow', 'source' => 'slideshow', 'status' => 'ready', 'metadata' => ['image_ids' => [$image->id]]]);
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 1])->assertConflict();
+        $slideshow->delete();
+        $state->update(['prepared_media' => ['id' => 'prepared-copy', 'metadata' => ['slides' => [['id' => $image->id]]]]]);
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 1])->assertConflict();
+        $this->assertDatabaseHas('media_assets', ['id' => $image->id, 'group_id' => $group->id, 'status' => 'ready']);
+    }
+
+    public function test_inconsistent_child_ownership_blocks_the_entire_group_before_any_status_changes(): void
+    {
+        $this->owner();
+        $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Documents', 'kind' => 'file']);
+        $other = User::factory()->create();
+        $asset = MediaAsset::create(['user_id' => $other->id, 'group_id' => $group->id, 'title' => 'Other workspace', 'kind' => 'pdf', 'source' => 'url', 'status' => 'ready']);
+        $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 1])->assertConflict();
+        $this->assertDatabaseHas('media_assets', ['id' => $asset->id, 'group_id' => $group->id, 'status' => 'ready']);
     }
 }

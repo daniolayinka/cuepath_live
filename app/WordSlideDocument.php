@@ -86,11 +86,12 @@ class WordSlideDocument
                     $this->issues[] = 'Charts, diagrams or unsupported drawings';
                 }
             }
-            foreach (['//w:object' => 'Embedded objects', '//w:pict' => 'Legacy pictures', '//w:footnoteReference|//w:endnoteReference' => 'Footnotes or endnotes', '//w:ins|//w:del' => 'Tracked changes', '//w:headerReference|//w:footerReference' => 'Headers or footers'] as $query => $label) {
+            foreach (['//w:object' => 'Embedded objects', '//w:pict' => 'Legacy pictures', '//w:footnoteReference|//w:endnoteReference' => 'Footnotes or endnotes', '//w:ins|//w:del' => 'Tracked changes'] as $query => $label) {
                 if ($xpath->query($query)->length) {
                     $this->issues[] = $label;
                 }
             }
+            $this->checkHeadersAndFooters($xpath);
             $this->ensure(count($blocks) > 0, 'The document contains no supported text or images.');
 
             return ['blocks' => $blocks, 'images' => $this->images, 'issues' => array_values(array_unique($this->issues))];
@@ -105,19 +106,37 @@ class WordSlideDocument
         $style = $this->style($styleId);
         $outline = $xpath->evaluate('string(w:pPr/w:outlineLvl/@w:val)', $paragraph);
         $outline = $outline !== '' ? $outline : $style['outline'];
-        $heading = $outline !== '' ? (int) $outline + 1 : null;
-        if ($heading === null && preg_match('/^heading\s*([1-6])$/i', $style['name'] ?: $styleId, $match)) {
+        $heading = $outline !== '' && (int) $outline < 6 ? (int) $outline + 1 : null;
+        if (preg_match('/^heading\s*([1-6])$/i', $style['name'] ?: $styleId, $match)) {
             $heading = (int) $match[1];
         }
         $role = in_array(strtolower($style['name'] ?: $styleId), ['title', 'subtitle', 'caption'], true) ? strtolower($style['name'] ?: $styleId) : null;
         $numberId = $xpath->evaluate('string(w:pPr/w:numPr/w:numId/@w:val)', $paragraph);
         $level = $xpath->evaluate('string(w:pPr/w:numPr/w:ilvl/@w:val)', $paragraph);
         $numberId = $numberId !== '' ? $numberId : $style['number_id'];
-        $level = (int) ($level !== '' ? $level : $style['number_level']);
+        $levelValue = $level !== '' ? $level : $style['number_level'];
+        $level = (int) $levelValue;
+        if ($levelValue === '' && $styleId !== '') {
+            $paragraphStyle = $styleId;
+            $visitedStyles = [];
+            while ($paragraphStyle !== '' && ! in_array($paragraphStyle, $visitedStyles, true) && count($visitedStyles) < 10) {
+                foreach ($this->numbering[$numberId] ?? [] as $candidateLevel => $definition) {
+                    if (($definition['style_id'] ?? null) === $paragraphStyle) {
+                        $level = $candidateLevel;
+                        break 2;
+                    }
+                }
+                $visitedStyles[] = $paragraphStyle;
+                $paragraphStyle = $this->styles[$paragraphStyle]['parent'] ?? '';
+            }
+        }
         if ($numberId !== '' && $numberId !== '0' && ! isset($this->numbering[$numberId][$level])) {
             $this->issues[] = 'Unresolved list numbering';
         }
         $list = $numberId !== '' && $numberId !== '0' ? ['id' => $numberId, 'level' => $level, ...($this->numbering[$numberId][$level] ?? ['format' => 'bullet', 'start' => 1, 'pattern' => '•'])] : null;
+        if ($list !== null) {
+            unset($list['style_id']);
+        }
         $base = ['type' => 'text', 'heading' => $heading, 'role' => $role, 'list' => $list, 'runs' => []];
         $blocks = [];
         if ($xpath->query('w:pPr/w:pageBreakBefore[not(@w:val="0") and not(@w:val="false")]', $paragraph)->length) {
@@ -231,18 +250,134 @@ class WordSlideDocument
         }
         $abstract = [];
         foreach ($xpath->query('//w:abstractNum') as $num) {
+            $id = $num->getAttributeNS(self::WORD, 'abstractNumId');
+            $abstract[$id] = ['levels' => [], 'style_link' => $xpath->evaluate('string(w:numStyleLink/@w:val)', $num)];
             foreach ($xpath->query('w:lvl', $num) as $level) {
-                $abstract[$num->getAttributeNS(self::WORD, 'abstractNumId')][(int) $level->getAttributeNS(self::WORD, 'ilvl')] = ['format' => $xpath->evaluate('string(w:numFmt/@w:val)', $level) ?: 'bullet', 'start' => (int) ($xpath->evaluate('string(w:start/@w:val)', $level) ?: 1), 'pattern' => $xpath->evaluate('string(w:lvlText/@w:val)', $level) ?: '•'];
+                $abstract[$id]['levels'][(int) $level->getAttributeNS(self::WORD, 'ilvl')] = $this->readNumberingLevel($level, $xpath);
             }
         }
-        foreach ($xpath->query('//w:num', null) as $num) {
-            $id = $num->getAttributeNS(self::WORD, 'numId');
-            $this->numbering[$id] = $abstract[$xpath->evaluate('string(w:abstractNumId/@w:val)', $num)] ?? [];
+        $instances = [];
+        foreach ($xpath->query('//w:num') as $num) {
+            $instances[$num->getAttributeNS(self::WORD, 'numId')] = $num;
+        }
+        $resolve = function (string $id, array $visited = []) use (&$resolve, $abstract, $instances, $xpath): array {
+            if (isset($this->numbering[$id])) {
+                return $this->numbering[$id];
+            }
+            if (! isset($instances[$id]) || in_array($id, $visited, true) || count($visited) >= 10) {
+                return [];
+            }
+            $num = $instances[$id];
+            $definition = $abstract[$xpath->evaluate('string(w:abstractNumId/@w:val)', $num)] ?? ['levels' => [], 'style_link' => ''];
+            $levels = $definition['levels'];
+            if ($definition['style_link'] !== '') {
+                $style = $this->style($definition['style_link']);
+                $levels = array_replace($resolve($style['number_id'], [...$visited, $id]), $levels);
+            }
             foreach ($xpath->query('w:lvlOverride', $num) as $override) {
                 $level = (int) $override->getAttributeNS(self::WORD, 'ilvl');
+                $replacement = $xpath->query('w:lvl', $override)->item(0);
+                if ($replacement instanceof DOMElement) {
+                    $levels[$level] = $this->readNumberingLevel($replacement, $xpath, $levels[$level] ?? []);
+                }
                 $start = $xpath->evaluate('string(w:startOverride/@w:val)', $override);
-                if ($start !== '' && isset($this->numbering[$id][$level])) {
-                    $this->numbering[$id][$level]['start'] = (int) $start;
+                if ($start !== '' && isset($levels[$level])) {
+                    $levels[$level]['start'] = (int) $start;
+                }
+            }
+
+            return $this->numbering[$id] = $levels;
+        };
+        foreach (array_keys($instances) as $id) {
+            $resolve((string) $id);
+        }
+    }
+
+    private function readNumberingLevel(DOMElement $level, DOMXPath $xpath, array $base = []): array
+    {
+        $values = ['format' => 'numFmt', 'pattern' => 'lvlText', 'style_id' => 'pStyle'];
+        foreach ($values as $key => $element) {
+            $node = $xpath->query('w:'.$element, $level)->item(0);
+            if ($node instanceof DOMElement) {
+                $base[$key] = $node->getAttributeNS(self::WORD, 'val');
+            }
+        }
+        $start = $xpath->evaluate('string(w:start/@w:val)', $level);
+
+        return ['format' => $base['format'] ?? 'bullet', 'start' => $start !== '' ? (int) $start : ($base['start'] ?? 1), 'pattern' => $base['pattern'] ?? '•', ...(isset($base['style_id']) ? ['style_id' => $base['style_id']] : [])];
+    }
+
+    private function checkHeadersAndFooters(DOMXPath $document): void
+    {
+        $checked = [];
+        foreach ($document->query('//w:headerReference|//w:footerReference') as $reference) {
+            $relationship = $this->relationships[$reference->getAttributeNS(self::REL, 'id')] ?? null;
+            if (! $relationship || $relationship['external'] || ! preg_match('~^(?:\./)?[a-zA-Z0-9_.-]+\.xml$~', $relationship['target'])) {
+                $this->issues[] = 'Unresolved header or footer';
+
+                continue;
+            }
+            $entry = 'word/'.preg_replace('~^\./~', '', $relationship['target']);
+            $root = $reference->localName === 'headerReference' ? 'hdr' : 'ftr';
+            $key = $root.':'.$entry;
+            if (isset($checked[$key])) {
+                continue;
+            }
+            $checked[$key] = true;
+            $part = $this->xml($entry, false);
+            if (! $part || $part->query('/w:'.$root)->length !== 1) {
+                $this->issues[] = 'Unresolved header or footer';
+
+                continue;
+            }
+            if ($root === 'ftr') {
+                $this->removeFooterPageNumbers($part);
+            }
+            if ($part->query('//w:t[normalize-space(.) != ""]|//w:instrText[normalize-space(.) != ""]|//w:drawing|//w:pict|//w:object|//w:tbl|//w:fldChar|//w:fldSimple|//w:sym')->length) {
+                $this->issues[] = 'Headers or footers';
+            }
+        }
+    }
+
+    private function removeFooterPageNumbers(DOMXPath $footer): void
+    {
+        $isPageNumber = fn (string $instruction): bool => preg_match('~^PAGE(?:\s+[\\\\][*]\s+[a-z]+)*$~i', trim($instruction)) === 1;
+        foreach ($footer->query('//w:fldSimple') as $field) {
+            if ($isPageNumber($field->getAttributeNS(self::WORD, 'instr')) && ! $footer->query('.//w:drawing|.//w:pict|.//w:object|.//w:tbl|.//w:fldChar|.//w:fldSimple|.//w:sym', $field)->length) {
+                $field->parentNode->removeChild($field);
+            }
+        }
+        foreach ($footer->query('//w:p') as $paragraph) {
+            $nodes = [];
+            $instruction = '';
+            $active = false;
+            $valid = true;
+            foreach ($footer->query('.//w:fldChar|.//w:instrText|.//w:t|.//w:drawing|.//w:pict|.//w:object|.//w:tbl|.//w:fldSimple|.//w:sym', $paragraph) as $node) {
+                $fieldType = $node->localName === 'fldChar' ? $node->getAttributeNS(self::WORD, 'fldCharType') : '';
+                if ($fieldType === 'begin' && ! $active) {
+                    $active = true;
+                    $nodes = [];
+                    $instruction = '';
+                    $valid = true;
+                } elseif ($fieldType === 'begin') {
+                    $valid = false;
+                }
+                if (! $active) {
+                    continue;
+                }
+                $nodes[] = $node;
+                if ($node->localName === 'instrText') {
+                    $instruction .= $node->textContent;
+                } elseif (! in_array($node->localName, ['fldChar', 't'], true)) {
+                    $valid = false;
+                }
+                if ($fieldType === 'end') {
+                    if ($valid && $isPageNumber($instruction)) {
+                        foreach ($nodes as $fieldNode) {
+                            $fieldNode->parentNode->removeChild($fieldNode);
+                        }
+                    }
+                    $active = false;
                 }
             }
         }

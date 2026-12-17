@@ -59,8 +59,9 @@ function openFileUpload() {
     selectedId.value = "";
     addingItem.value = true;
 }
-async function resolveWordGroup() {
+async function resolveWordGroup(documentName) {
     const creating = groupDraft.value;
+    if (creating && !groupName.value.trim()) groupName.value = documentName;
     working.value = true;
     try {
         await ensureGroup();
@@ -621,28 +622,38 @@ async function sendAsset(asset) {
 }
 async function removeGroup() {
     const group = activeGroup.value;
+    const count = all.value.filter(
+        (asset) => asset.group_id === group.id,
+    ).length;
     if (
         !confirm(
-            `Remove “${group.name}”? Its files will remain available in Ungrouped.`,
+            `Delete “${group.name}” and all ${count} items inside it? This cannot be undone.`,
         )
     )
         return;
+    working.value = true;
     try {
         mutationVersion++;
-        await api(`/studio/media/groups/${group.id}`, "DELETE");
-        for (const a of all.value)
-            if (a.group_id === group.id) a.group_id = null;
+        await api(`/studio/media/groups/${group.id}`, "DELETE", {
+            delete_items: true,
+            expected_count: count,
+        });
+        assets.value = assets.value.filter(
+            (asset) => asset.group_id !== group.id,
+        );
         groups.value = groups.value.filter((g) => g.id !== group.id);
+        wordEditor.value = false;
+        selectedId.value = "";
         draftKind.value = group.kind;
-        if (
-            sectionAssets.value.some(
-                (a) => !a.group_id && matchesKind(a, groupKind.value),
-            )
-        )
-            chooseGroup(`ungrouped:${groupKind.value}`);
+        const next = groups.value.find((g) => g.kind === group.kind);
+        if (next) chooseGroup(next.id);
         else newGroup();
     } catch (e) {
+        working.value = false;
+        await load();
         error.value = e.message;
+    } finally {
+        working.value = false;
     }
 }
 async function moveToGroup(event) {
@@ -1249,7 +1260,7 @@ async function remove() {
     if (!asset) return;
     if (
         !confirm(
-            `Remove “${asset.title}” from the library${asset.source === "r2" ? " and its uploaded file" : ""}?`,
+            `Permanently delete “${asset.title}” from this library${asset.source === "r2" ? " and its uploaded file" : ""}? This cannot be undone.`,
         )
     )
         return;
@@ -1259,6 +1270,8 @@ async function remove() {
         assets.value = assets.value.filter((a) => a.id !== asset.id);
         selectedId.value = rows.value[0]?.id || "";
     } catch (e) {
+        working.value = false;
+        await load();
         error.value = e.message;
     } finally {
         working.value = false;
@@ -1611,7 +1624,11 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                 </button>
             </div>
             <div
-                v-if="kind === 'file' && selected?.kind === 'presentation'"
+                v-if="
+                    kind === 'file' &&
+                    selected?.kind === 'presentation' &&
+                    !['ready', 'deleting'].includes(selected.status)
+                "
                 class="media-toolbar"
             >
                 <button
@@ -1629,6 +1646,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
             <WordSlidesEditor
                 class="editor-scroll"
                 v-if="wordEditor"
+                :key="selected?.id || 'new-presentation'"
                 :asset="selected?.kind === 'presentation' ? selected : null"
                 :group-id="groupId"
                 :resolve-group="resolveWordGroup"
@@ -1790,7 +1808,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                         :disabled="working || selectedLive"
                                         @click="remove"
                                     >
-                                        Remove item
+                                        Delete item
                                     </button>
                                 </div>
                             </details>
@@ -2078,6 +2096,20 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     aria-label="Selected media controls"
                 >
                     <h3>{{ selected.title }}</h3>
+                    <p v-if="selected.status === 'deleting'" class="field-help">
+                        Deletion is incomplete. Retry deleting this item or its
+                        group.
+                    </p>
+                    <button
+                        v-if="
+                            selected.kind === 'presentation' &&
+                            selected.status === 'ready'
+                        "
+                        class="secondary"
+                        @click="wordEditor = true"
+                    >
+                        <Pencil :size="16" />Edit presentation
+                    </button>
                     <details class="media-item-management">
                         <summary>Manage item</summary>
                         <label
@@ -2100,7 +2132,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             :disabled="working || selectedLive"
                             @click="remove"
                         >
-                            Remove item
+                            Delete item
                         </button>
                     </details>
                     <p
@@ -2143,7 +2175,15 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             <button
                                 v-for="number in pageNumbers"
                                 :key="selected.id + ':' + number"
-                                :class="{ chosen: page === number }"
+                                :class="{
+                                    chosen: page === number,
+                                    'on-air':
+                                        selectedLive &&
+                                        (liveBackground.page || 1) === number,
+                                }"
+                                :aria-current="
+                                    page === number ? 'page' : undefined
+                                "
                                 :aria-label="`Preview page ${number}`"
                                 @click="page = number"
                             >
@@ -2163,7 +2203,23 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                     :page="number"
                                     thumbnail
                                     @loaded="pages = $event.pages"
-                                /><span>{{ number }}</span>
+                                />
+                                <span class="media-page-caption"
+                                    ><span>{{ number }}</span
+                                    ><span
+                                        v-if="page === number"
+                                        class="media-page-state"
+                                        >Preview</span
+                                    ><span
+                                        v-if="
+                                            selectedLive &&
+                                            (liveBackground.page || 1) ===
+                                                number
+                                        "
+                                        class="media-page-live"
+                                        >Live</span
+                                    ></span
+                                >
                             </button>
                         </div>
                         <div class="field-row">
@@ -2695,25 +2751,50 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
     gap: 8px;
 }
 .media-pages > button {
-    border: 1px solid #e0e4d8;
-    border-radius: 5px;
+    border: 2px solid var(--ui-border);
+    border-radius: 6px;
     padding: 5px;
-    background: #fafbf8;
+    background: var(--ui-control);
+    color: var(--ui-ink);
     min-width: 0;
 }
 .media-pages > button.chosen {
-    border-color: #8d9f78;
-    background: #edf1e6;
+    border-color: var(--ui-focus, var(--cuepath-periwinkle));
+    background: var(--ui-selected);
+    box-shadow: 0 0 0 1px var(--ui-focus, var(--cuepath-periwinkle));
+}
+.media-pages > button:focus-visible {
+    outline: 3px solid var(--ui-focus, var(--cuepath-periwinkle));
+    outline-offset: 2px;
 }
 .media-pages .pdf-page,
 .media-pages .document-page {
     height: 90px;
     pointer-events: none;
 }
-.media-pages span {
-    display: block;
-    font-size: 10px;
-    margin-top: 5px;
+.media-pages .native-presentation {
+    aspect-ratio: 16 / 9;
+    height: auto;
+    pointer-events: none;
+}
+.media-page-caption {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    font-size: 11px;
+}
+.media-page-state {
+    margin-left: auto;
+    font-weight: 700;
+}
+.media-page-live {
+    margin-left: auto;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--ui-live-bg);
+    color: var(--ui-live-ink);
+    font-weight: 700;
 }
 .media-checkbox {
     display: flex;

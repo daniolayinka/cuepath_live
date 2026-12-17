@@ -3,15 +3,18 @@ import { runsText } from "./word-slide-style.js";
 function divideRuns(runs) {
     const value = runsText({ runs });
     if (value.length < 2) return null;
-    const graphemes = [
-        ...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
-            value,
-        ),
-    ];
-    if (graphemes.length < 2) return null;
-    let point = graphemes[Math.floor(graphemes.length / 2)].index;
-    const space = value.lastIndexOf(" ", point);
-    if (space > point / 2) point = space + 1;
+    const boundaries = [...value.matchAll(/\s+/gu)]
+        .map((match) => match.index + match[0].length)
+        .filter(
+            (index) =>
+                value.slice(0, index).trim() && value.slice(index).trim(),
+        );
+    if (!boundaries.length) return null;
+    const point = boundaries.reduce((best, index) =>
+        Math.abs(index - value.length / 2) < Math.abs(best - value.length / 2)
+            ? index
+            : best,
+    );
     let offset = 0;
     const left = [],
         right = [];
@@ -36,10 +39,14 @@ export function splitOverflowSlide(slide, id) {
         first.title.length > 120 ||
         (!first.blocks.length && first.title.length > 1)
     ) {
-        const parts = divideRuns([{ text: first.title }]);
-        if (!parts) return null;
-        first.title = runsText({ runs: parts[0] });
-        next.title = runsText({ runs: parts[1] });
+        if (!/\s/u.test(first.title.trim())) return null;
+        first.blocks.unshift({ type: "text", runs: [{ text: first.title }] });
+        first.title = "";
+        first.layout = ["cover", "cover-image"].includes(first.layout)
+            ? "content"
+            : first.layout;
+        return [first];
+    } else if (first.title && first.blocks.length) {
         next.blocks = first.blocks.splice(0);
     } else if (first.blocks.length > 1) {
         const at = Math.ceil(first.blocks.length / 2);
@@ -51,11 +58,6 @@ export function splitOverflowSlide(slide, id) {
             { ...first.blocks[0], runs: parts[1], list: null, heading: null },
         ];
         first.blocks[0].runs = parts[0];
-    } else if (!first.blocks[0]?.caption?.length && first.title.length > 1) {
-        const parts = divideRuns([{ text: first.title }]);
-        first.title = runsText({ runs: parts[0] });
-        next.title = runsText({ runs: parts[1] });
-        next.blocks = first.blocks.splice(0);
     } else if (first.blocks[0]?.caption?.length) {
         const caption = first.blocks[0].caption;
         first.blocks[0].caption = [];

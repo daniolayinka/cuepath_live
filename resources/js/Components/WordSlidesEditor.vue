@@ -8,6 +8,7 @@ import {
     nextTick,
 } from "vue";
 import { api } from "../lib/api";
+import { slidePalette } from "../lib/word-slide-style";
 import { splitOverflowSlide } from "../lib/word-slide-pagination";
 import NativePresentation from "./NativePresentation.vue";
 const props = defineProps({
@@ -36,6 +37,22 @@ const checking = ref(false),
     overflow = ref([]);
 const selectedSlide = computed(() => draft.value?.slides[page.value - 1]);
 const attempts = ref(0);
+const paused = ref(false);
+const thumbnailPalette = computed(() =>
+    slidePalette(draft.value || settings.value),
+);
+let fitTimer;
+function slideExcerpt(slide) {
+    return slide.blocks
+        .filter((block) => block.type === "text")
+        .map(
+            (block) =>
+                (block.list?.label ? block.list.label + " " : "") +
+                block.runs.map((run) => run.text).join(""),
+        )
+        .join(" ")
+        .slice(0, 200);
+}
 let timer,
     accepting = false,
     disposed = false;
@@ -72,13 +89,17 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     disposed = true;
     clearTimeout(timer);
+    clearTimeout(fitTimer);
 });
 watch(
     draft,
     () => {
         checked.value = false;
+        clearTimeout(fitTimer);
+        if (draft.value && !checking.value)
+            fitTimer = setTimeout(checkFit, 600);
     },
-    { deep: true },
+    { deep: true, flush: "sync" },
 );
 watch(
     [draft, page, checking],
@@ -112,7 +133,7 @@ async function convert() {
     let resolvedGroup = null;
     try {
         const groupId = props.resolveGroup
-            ? await props.resolveGroup()
+            ? await props.resolveGroup(file.value.name.replace(/\.docx$/i, ""))
             : props.groupId;
         if (!groupId) throw Error("Enter a group name before converting.");
         resolvedGroup = groupId;
@@ -150,9 +171,11 @@ async function cancelConversion() {
 async function checkFit() {
     error.value = "";
     notice.value = "";
+    paused.value = false;
     overflow.value = [];
     checked.value = false;
     accepting = true;
+    clearTimeout(fitTimer);
     attempts.value = 0;
     checkPage.value = 1;
     checking.value = true;
@@ -191,7 +214,7 @@ async function measured(result) {
         checking.value = false;
         checked.value = overflow.value.length === 0;
         notice.value = checked.value
-            ? "All slides fit. Review the continuations before saving."
+            ? ""
             : "Some slides still need adjustment.";
         page.value = Math.min(page.value, draft.value.slides.length);
     }
@@ -244,7 +267,15 @@ async function save() {
 <template>
     <section class="word-editor" aria-label="Word presentation editor">
         <div class="field-row">
-            <h3>Create slides from DOCX</h3>
+            <h3>
+                {{
+                    current?.status === "failed"
+                        ? "Conversion could not finish"
+                        : draft
+                          ? "Review slides"
+                          : "Create slides from DOCX"
+                }}
+            </h3>
             <button
                 class="text-button"
                 :disabled="working || checking"
@@ -257,7 +288,8 @@ async function save() {
         <p v-if="notice" role="status">{{ notice }}</p>
         <form v-if="!current" @submit.prevent="convert">
             <p v-if="!groupId" class="field-help">
-                Enter a group name above. It will be saved when you convert.
+                A new group will use the document name. You can change its name
+                above.
             </p>
             <label
                 >Word document<input
@@ -295,7 +327,7 @@ async function save() {
                 subheading. Wording and image order are preserved.
             </p>
             <button class="primary" :disabled="working || !file">
-                {{ working ? "Uploading…" : "Convert and review" }}
+                {{ working ? "Uploading…" : "Generate slides" }}
             </button>
         </form>
         <div v-else-if="current.status === 'processing'" role="status">
@@ -315,173 +347,260 @@ async function save() {
         <div v-else-if="current.status === 'failed'">
             <p role="alert">{{ current.metadata.error }}</p>
             <p>
-                Remove the failed item and upload a revised document. The
-                original has been cleaned up.
+                No slides were saved. The temporary upload has been cleaned up.
+                Select your DOCX again to retry after the reported issue is
+                resolved.
             </p>
         </div>
         <div v-else-if="draft">
             <p class="field-help">
-                Review this draft before saving. Changes here do not alter Live.
-                Check slide fit after changing content or appearance.
+                Select a slide to preview. Editing is optional. Live stays
+                unchanged.
             </p>
-            <label
-                >Presentation title<input
-                    v-model="draft.title"
-                    :disabled="checking"
-            /></label>
-            <div class="field-row">
-                <label
-                    >Template<select
-                        v-model="draft.template"
-                        :disabled="checking"
-                    >
-                        <option value="editorial">Editorial</option>
-                        <option value="signal">Signal</option>
-                    </select></label
-                ><label
-                    >Appearance<select
-                        v-model="draft.appearance"
-                        :disabled="checking"
-                    >
-                        <option value="light">Light</option>
-                        <option value="dark">Dark</option>
-                    </select></label
-                >
-            </div>
-            <div class="field-row">
-                <label
-                    >Primary<input
-                        type="color"
-                        v-model="draft.primary"
-                        :disabled="checking" /></label
-                ><label
-                    >Accent<input
-                        type="color"
-                        v-model="draft.accent"
-                        :disabled="checking" /></label
-                ><button
-                    class="text-button"
-                    :disabled="checking"
-                    @click="refresh"
-                >
-                    Refresh logo
-                </button>
-            </div>
-            <label
-                >Slide<select v-model.number="page" :disabled="checking">
-                    <option
-                        v-for="(slide, index) in draft.slides"
-                        :key="slide.id"
-                        :value="index + 1"
-                    >
-                        {{ index + 1 }}. {{ slide.title || "Continuation" }}
-                    </option>
-                </select></label
-            >
-            <template v-if="selectedSlide">
-                <label
-                    >Slide title<textarea
-                        v-model="selectedSlide.title"
-                        :disabled="checking"
-                    ></textarea>
-                </label>
-                <label
-                    >Layout<select
-                        v-model="selectedSlide.layout"
-                        :disabled="checking"
-                    >
-                        <option value="cover">Cover</option>
-                        <option value="content">Content</option>
-                        <option value="image">Content and image</option>
-                        <option value="content-list">Content and list</option>
-                        <option value="lists">Lists</option>
-                        <option value="cover-image">Cover with image</option>
-                        <option value="image-background">
-                            Image background
-                        </option>
-                    </select></label
-                >
-                <label v-if="selectedSlide.layout === 'cover-image'"
-                    >Image treatment<select
-                        v-model="selectedSlide.cover_style"
-                        :disabled="checking"
-                    >
-                        <option value="split">Split</option>
-                        <option value="background">
-                            Background, side title
-                        </option>
-                    </select></label
-                >
-                <label
-                    v-if="
-                        ['image', 'cover-image', 'image-background'].includes(
-                            selectedSlide.layout,
-                        )
-                    "
-                    >Image<select
-                        v-model="selectedSlide.image_ref"
-                        :disabled="checking"
-                    >
-                        <option
-                            v-for="(image, ref) in draft.assets"
-                            :key="ref"
-                            :value="ref"
-                        >
-                            Image
-                            {{ Object.keys(draft.assets).indexOf(ref) + 1 }}
-                        </option>
-                    </select></label
-                >
-                <div
-                    v-for="(block, index) in selectedSlide.blocks"
-                    :key="index"
-                    class="word-block"
-                >
-                    <p v-if="block.type === 'image'" class="field-help">
-                        Document image{{
-                            block.floating
-                                ? " · floating image: check placement"
-                                : ""
-                        }}
-                    </p>
-                    <template v-else
-                        ><label
-                            v-for="(run, runIndex) in block.runs"
-                            :key="runIndex"
-                            >{{ block.list?.label || "Text"
-                            }}<textarea
-                                v-model="run.text"
-                                :disabled="checking"
-                                :class="{ bold: run.bold, italic: run.italic }"
-                            ></textarea></label
-                    ></template>
-                </div>
-                <button class="text-button" :disabled="checking" @click="split">
-                    Split this slide
-                </button>
-            </template>
-            <div class="field-row">
+            <div class="review-actions">
+                <span role="status">{{
+                    checking
+                        ? `Arranging slide ${checkPage}…`
+                        : checked
+                          ? `${draft.slides.length} slides ready`
+                          : overflow.length
+                            ? "Slides need attention"
+                            : "Preparing slides…"
+                }}</span>
                 <button
-                    class="secondary"
-                    :disabled="checking || working"
-                    @click="checkFit"
-                >
-                    {{
-                        checking
-                            ? `Checking slide ${checkPage}…`
-                            : "Check slide fit and split overflow"
-                    }}</button><button
                     class="primary"
                     :disabled="!checked || working || checking"
                     @click="save"
                 >
-                    Save presentation
+                    {{ working ? "Saving…" : "Save presentation" }}
+                </button>
+            </div>
+            <details class="review-settings">
+                <summary>Design</summary>
+                <div class="settings-fields">
+                    <label
+                        >Presentation title<input
+                            v-model="draft.title"
+                            :disabled="checking"
+                    /></label>
+                    <div class="field-row">
+                        <label
+                            >Template<select
+                                v-model="draft.template"
+                                :disabled="checking"
+                            >
+                                <option value="editorial">Editorial</option>
+                                <option value="signal">Signal</option>
+                            </select></label
+                        ><label
+                            >Appearance<select
+                                v-model="draft.appearance"
+                                :disabled="checking"
+                            >
+                                <option value="light">Light</option>
+                                <option value="dark">Dark</option>
+                            </select></label
+                        >
+                    </div>
+                    <div class="field-row">
+                        <label
+                            >Primary<input
+                                type="color"
+                                v-model="draft.primary"
+                                :disabled="checking" /></label
+                        ><label
+                            >Accent<input
+                                type="color"
+                                v-model="draft.accent"
+                                :disabled="checking" /></label
+                        ><button
+                            class="text-button"
+                            :disabled="checking"
+                            @click="refresh"
+                        >
+                            Refresh logo
+                        </button>
+                    </div>
+                </div>
+            </details>
+            <nav class="slide-navigation" aria-label="Slide navigation">
+                <button
+                    class="secondary"
+                    :disabled="page <= 1 || checking"
+                    @click="page--"
+                >
+                    Previous
+                </button>
+                <span>Slide {{ page }} of {{ draft.slides.length }}</span>
+                <button
+                    class="secondary"
+                    :disabled="page >= draft.slides.length || checking"
+                    @click="page++"
+                >
+                    Next
+                </button>
+            </nav>
+            <details v-if="selectedSlide" class="review-settings">
+                <summary>Edit slide {{ page }}</summary>
+                <div class="settings-fields">
+                    <template v-if="selectedSlide">
+                        <label
+                            >Slide title<textarea
+                                v-model="selectedSlide.title"
+                                :disabled="checking"
+                            ></textarea>
+                        </label>
+                        <label
+                            >Layout<select
+                                v-model="selectedSlide.layout"
+                                :disabled="checking"
+                            >
+                                <option value="cover">Cover</option>
+                                <option value="content">Content</option>
+                                <option value="image">Content and image</option>
+                                <option value="content-list">
+                                    Content and list
+                                </option>
+                                <option value="lists">Lists</option>
+                                <option value="cover-image">
+                                    Cover with image
+                                </option>
+                                <option value="image-background">
+                                    Image background
+                                </option>
+                            </select></label
+                        >
+                        <label v-if="selectedSlide.layout === 'cover-image'"
+                            >Image treatment<select
+                                v-model="selectedSlide.cover_style"
+                                :disabled="checking"
+                            >
+                                <option value="split">Split</option>
+                                <option value="background">
+                                    Background, side title
+                                </option>
+                            </select></label
+                        >
+                        <label
+                            v-if="
+                                [
+                                    'image',
+                                    'cover-image',
+                                    'image-background',
+                                ].includes(selectedSlide.layout)
+                            "
+                            >Image<select
+                                v-model="selectedSlide.image_ref"
+                                :disabled="checking"
+                            >
+                                <option
+                                    v-for="(image, ref) in draft.assets"
+                                    :key="ref"
+                                    :value="ref"
+                                >
+                                    Image
+                                    {{
+                                        Object.keys(draft.assets).indexOf(ref) +
+                                        1
+                                    }}
+                                </option>
+                            </select></label
+                        >
+                        <div
+                            v-for="(block, index) in selectedSlide.blocks"
+                            :key="index"
+                            class="word-block"
+                        >
+                            <p v-if="block.type === 'image'" class="field-help">
+                                Document image{{
+                                    block.floating
+                                        ? " · floating image: check placement"
+                                        : ""
+                                }}
+                            </p>
+                            <template v-else
+                                ><label
+                                    v-for="(run, runIndex) in block.runs"
+                                    :key="runIndex"
+                                    >{{ block.list?.label || "Text"
+                                    }}<textarea
+                                        v-model="run.text"
+                                        :disabled="checking"
+                                        :class="{
+                                            bold: run.bold,
+                                            italic: run.italic,
+                                        }"
+                                    ></textarea></label
+                            ></template>
+                        </div>
+                        <button
+                            class="text-button"
+                            :disabled="checking"
+                            @click="split"
+                        >
+                            Split this slide
+                        </button>
+                    </template>
+                </div>
+            </details>
+            <div
+                class="slide-thumbnails"
+                :style="thumbnailPalette"
+                aria-label="Slides"
+            >
+                <button
+                    v-for="(slide, index) in draft.slides"
+                    :key="slide.id"
+                    type="button"
+                    class="slide-thumbnail"
+                    :class="{
+                        selected: page === index + 1,
+                        flagged: overflow.includes(slide.id),
+                    }"
+                    :aria-label="`Slide ${index + 1}: ${slide.title || slideExcerpt(slide).slice(0, 55) || 'Continuation'}`"
+                    :aria-current="page === index + 1 ? 'true' : undefined"
+                    :disabled="checking"
+                    @click="page = index + 1"
+                >
+                    <span class="thumbnail-sheet" aria-hidden="true">
+                        <strong>{{ slide.title }}</strong><span>{{
+                            slideExcerpt(slide)
+                        }}</span>
+                    </span>
+                    <span class="thumbnail-caption"
+                        >{{ index + 1 }}.
+                        {{
+                            slide.title ||
+                            slideExcerpt(slide).slice(0, 55) ||
+                            "Continuation"
+                        }}{{
+                            overflow.includes(slide.id)
+                                ? " · Needs attention"
+                                : ""
+                        }}</span
+                    >
+                </button>
+            </div>
+            <div v-if="(overflow.length || paused) && !checking" role="alert">
+                <p>
+                    {{
+                        paused
+                            ? "Preparation paused. Resume when ready."
+                            : "Some slides need attention. Open a marked slide to edit it, then retry."
+                    }}
+                </p>
+                <button class="secondary" @click="checkFit">
+                    Retry preparation
                 </button>
             </div>
             <button
                 v-if="checking"
                 class="text-button"
-                @click="checking = false"
+                @click="
+                    checking = false;
+                    accepting = false;
+                    paused = true;
+                "
             >
                 Cancel fit check
             </button>
@@ -499,13 +618,16 @@ async function save() {
 <style scoped>
 .word-editor {
     padding: 16px;
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 16px;
     color: var(--ui-ink);
 }
 form,
-.word-editor > div {
+.word-editor > div:not(.field-row),
+.settings-fields {
     display: grid;
+    align-content: start;
     gap: 14px;
 }
 label {
@@ -547,5 +669,97 @@ textarea {
     height: 1080px;
     pointer-events: none;
     visibility: hidden;
+}
+</style>
+
+<style scoped>
+.review-actions {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    background: var(--ui-surface, var(--cuepath-white));
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+}
+.review-settings {
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+}
+.review-settings summary {
+    cursor: pointer;
+    padding: 12px;
+    font-weight: 600;
+}
+.settings-fields {
+    padding: 12px;
+}
+.slide-navigation {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.slide-thumbnails {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.slide-thumbnail {
+    min-width: 0;
+    padding: 6px;
+    border: 2px solid var(--ui-border);
+    background: transparent;
+    color: var(--ui-ink);
+    border-radius: 8px;
+    text-align: left;
+    cursor: pointer;
+}
+.slide-thumbnail.selected {
+    border-color: var(--cuepath-lime);
+}
+.slide-thumbnail:focus-visible {
+    outline: 3px solid var(--cuepath-periwinkle);
+    outline-offset: 2px;
+}
+.thumbnail-sheet {
+    aspect-ratio: 16 / 9;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    overflow: hidden;
+    box-sizing: border-box;
+    background: var(--slide-paper);
+    color: var(--slide-ink);
+    border-left: 4px solid var(--slide-accent);
+}
+.thumbnail-sheet strong {
+    font-size: 12px;
+    line-height: 1.2;
+}
+.thumbnail-sheet > span {
+    font-size: 9px;
+    line-height: 1.3;
+}
+.thumbnail-caption {
+    display: block;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-top: 6px;
+}
+.slide-thumbnail.flagged {
+    border-style: dashed;
+}
+@media (max-width: 600px) {
+    .review-actions {
+        flex-wrap: wrap;
+    }
 }
 </style>
