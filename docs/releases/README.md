@@ -4,6 +4,14 @@ Owner: Release Integration. Active integration branch: version-1.1. Final accept
 
 An integrated Git branch, an approved release and a deployed application are separate states. Only explicitly accepted release commits move to main; deploy that exact approved commit through the agreed environment process. This documentation restructure does not merge main or deploy anything.
 
+## Production pull checks and incident response
+
+Before deployment, Release Integration records the last working production release and its commit, and names the person authorised to approve rollback. Until the user explicitly delegates authority, obtain the user's approval before rolling back or redeploying to production.
+
+After every production pull, Release Integration verifies the commit running in production against the approved commit and checks the affected user flows there. Report which flows work, which failed, the observed user impact and any checks still pending.
+
+Release Integration coordinates each incident and owns build and deployment faults. Route feature fixes to Studio, Admin or Website on their existing branches, with the affected flow and evidence. Release Integration validates the fix, then confirms recovery by checking the deployed commit and repeating the affected flows in production before closing the incident.
+
 ## Version 1.1
 
 [Integration and recovery handover](1.1/V1.1-RELEASE-HANDOFF-20261216.md) contains the original commit groups, SQLite/MySQL/JS/build results, provider evidence and preserved local-work recovery instructions. Read its later status updates together with the dated original checkpoint.

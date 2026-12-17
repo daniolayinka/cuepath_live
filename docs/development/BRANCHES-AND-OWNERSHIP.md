@@ -23,7 +23,7 @@ Branch scope describes changes relative to the agreed baseline, not the entire i
 3. Release Integration reviews source commits and ownership handoffs from studio, admin and website. Avoid bulk-copying dirty working trees or overwriting another owner's shared changes.
 4. Accepted changes are merged into version-1.1. Rebuild final assets from integrated source; independent branch manifests are not the release build.
 5. Record tests, browser/provider/hardware checks, migrations/configuration requirements, unresolved risks and the exact release commit.
-6. After explicit release acceptance, merge the approved version-1.1 commit into main and verify the remote. Deploy the approved main commit through the agreed deployment process; a merge or push does not prove deployment.
+6. After explicit release acceptance, merge the approved version-1.1 commit into main and verify the remote. Deploy the approved main commit through the agreed deployment process; a merge or push does not prove deployment. Release Integration owns [production pull checks and incident response](../releases/README.md#production-pull-checks-and-incident-response).
 7. After user acceptance and Release integration, publish the exact accepted baseline commit. Coordinate non-force merges of that baseline into clean active owner branches before further work. Dirty branches require owner coordination and preservation of unfinished work before updating. Keep Connect excluded and do not distribute other unaccepted feature work. Future release branch names require approval.
 
 ## Testing in the existing app
