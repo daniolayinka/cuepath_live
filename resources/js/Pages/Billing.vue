@@ -573,28 +573,30 @@ function checkout() {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: var(--cuepath-button-gap);
     width: 100%;
-    padding: 13px;
+    min-height: var(--cuepath-button-height-lg);
+    font-size: var(--cuepath-button-font-size-lg);
+    padding: var(--cuepath-button-padding-lg);
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--cuepath-button-radius);
     background: var(--action);
     color: var(--action-ink);
-    font-weight: 650;
+    font-weight: var(--cuepath-button-font-weight-primary);
     cursor: pointer;
 }
 .billing-free-start {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--cuepath-button-height-lg);
     margin-top: 16px;
-    padding: 10px 16px;
+    padding: var(--cuepath-button-padding-lg);
     border: 1px solid var(--border);
-    border-radius: 7px;
+    border-radius: var(--cuepath-button-radius);
     color: var(--ink);
     text-decoration: none;
     font-weight: 600;
-    font-size: 13px;
+    font-size: var(--cuepath-button-font-size-lg);
 }
 .billing-pay:disabled {
     opacity: 0.55;

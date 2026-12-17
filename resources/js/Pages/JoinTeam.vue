@@ -60,6 +60,13 @@ function submit() {
 </template>
 
 <style scoped>
+.auth-panel .primary {
+    min-height: var(--cuepath-button-height-lg);
+    padding: var(--cuepath-button-padding-lg);
+    font-size: var(--cuepath-button-font-size-lg);
+    border-radius: var(--cuepath-button-radius);
+}
+
 .auth-story h1 {
     font-size: var(--cuepath-type-section);
     line-height: 1.2;

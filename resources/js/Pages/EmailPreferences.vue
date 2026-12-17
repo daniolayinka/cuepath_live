@@ -71,8 +71,10 @@ label {
 button {
     margin-top: 24px;
     border: 0;
-    border-radius: 8px;
-    padding: 12px 18px;
+    border-radius: var(--cuepath-button-radius);
+    min-height: var(--cuepath-button-height-lg);
+    padding: var(--cuepath-button-padding-lg);
+    font-size: var(--cuepath-button-font-size-lg);
     background: #d4ef55;
     color: #171d35;
     font-weight: 700;

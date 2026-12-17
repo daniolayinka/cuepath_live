@@ -14,6 +14,23 @@
     --cuepath-white: #ffffff;
     --cuepath-black: #101010;
 
+    /* Action buttons use compact geometry and 5px corners across all areas.
+     * Preserve semantic variants; tabs, chips and audience graphics are separate.
+     * Use the touch size for coarse pointers and prominent form actions. */
+    --cuepath-button-radius: 5px;
+    --cuepath-button-height-sm: 32px;
+    --cuepath-button-height: 36px;
+    --cuepath-button-height-lg: 44px;
+    --cuepath-button-touch-size: 44px;
+    --cuepath-button-padding-sm: 6px 12px;
+    --cuepath-button-padding: 8px 16px;
+    --cuepath-button-padding-lg: 10px 18px;
+    --cuepath-button-font-size: 12px;
+    --cuepath-button-font-size-lg: 14px;
+    --cuepath-button-font-weight: 600;
+    --cuepath-button-font-weight-primary: 700;
+    --cuepath-button-gap: 8px;
+
     --cuepath-ink: var(--cuepath-black);
     --cuepath-ink-muted: color-mix(
         in srgb,

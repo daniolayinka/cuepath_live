@@ -1026,15 +1026,15 @@ const highlights = computed(() => [
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 18px;
+    gap: var(--cuepath-button-gap);
     border: 1px solid transparent;
-    border-radius: 100px;
-    padding: 15px 25px;
-    min-height: 50px;
+    border-radius: var(--cuepath-button-radius);
+    padding: var(--cuepath-button-padding);
+    min-height: var(--cuepath-button-height);
     background: var(--cuepath-lime);
     color: var(--cuepath-ink) !important;
-    font-size: 14px;
-    font-weight: 700;
+    font-size: var(--cuepath-button-font-size);
+    font-weight: var(--cuepath-button-font-weight-primary);
     line-height: 1.25;
     transition:
         background 0.15s,
@@ -1045,18 +1045,12 @@ const highlights = computed(() => [
     transform: translateY(-2px);
 }
 .button-small {
-    min-height: 40px;
-    padding: 10px 22px;
-    font-size: 13px;
-}
-.header-actions .button-small,
-.hero-button {
-    border-radius: 5px;
+    min-height: var(--cuepath-button-height-sm);
+    padding: var(--cuepath-button-padding-sm);
 }
 .header-actions .button-small {
-    min-height: 36px;
-    padding: 8px 16px;
-    font-size: 12px;
+    min-height: var(--cuepath-button-height);
+    padding: var(--cuepath-button-padding);
 }
 .button-outline {
     background: transparent;
@@ -1202,9 +1196,9 @@ const highlights = computed(() => [
 }
 .hero-button {
     min-width: 180px;
-    min-height: 48px;
-    padding: 12px 20px;
-    font-size: 16px;
+    min-height: var(--cuepath-button-height-lg);
+    padding: var(--cuepath-button-padding-lg);
+    font-size: var(--cuepath-button-font-size-lg);
 }
 .hero-signature {
     font-size: 14px;
@@ -1274,6 +1268,7 @@ const highlights = computed(() => [
     background: var(--cuepath-navy);
     color: var(--cuepath-white);
     padding: 4px 7px;
+    border-radius: var(--cuepath-button-radius);
     min-height: 24px;
     font:
         8.444px/1.3 Inter,
@@ -2081,7 +2076,7 @@ const highlights = computed(() => [
     .header-actions .button-small {
         font-size: 11px;
         padding: 8px 12px;
-        min-height: 34px;
+        min-height: var(--cuepath-button-touch-size);
     }
     .sign-in {
         font-size: 11px;
@@ -2325,6 +2320,16 @@ const highlights = computed(() => [
     }
     .button:hover {
         transform: none;
+    }
+}
+@media (pointer: coarse), (max-width: 600px) {
+    .landing .button,
+    .landing .hero-motion-toggle,
+    .landing .menu-toggle {
+        min-height: var(--cuepath-button-touch-size);
+    }
+    .landing .menu-toggle {
+        min-width: var(--cuepath-button-touch-size);
     }
 }
 </style>

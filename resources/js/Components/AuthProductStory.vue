@@ -318,10 +318,10 @@ const story = computed(
     border-radius: 50%;
 }
 .motion-control {
-    min-height: 36px;
-    padding: 8px 12px;
+    min-height: var(--cuepath-button-height-sm);
+    padding: var(--cuepath-button-padding-sm);
     border: 1px solid var(--cuepath-border-on-brand);
-    border-radius: 0;
+    border-radius: var(--cuepath-button-radius);
     background: var(--cuepath-navy);
     color: var(--cuepath-white);
     font:
@@ -387,6 +387,11 @@ const story = computed(
     }
     .motion-control {
         display: none;
+    }
+}
+@media (pointer: coarse) {
+    .motion-control {
+        min-height: var(--cuepath-button-touch-size);
     }
 }
 </style>

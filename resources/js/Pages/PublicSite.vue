@@ -620,16 +620,16 @@ const price = computed(() =>
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    gap: var(--cuepath-button-gap);
     background: var(--lime);
     color: #122040 !important;
     border: 1px solid transparent;
-    border-radius: 8px;
-    padding: 14px 26px;
-    font-weight: 700;
-    font-size: 14px;
+    border-radius: var(--cuepath-button-radius);
+    padding: var(--cuepath-button-padding);
+    font-weight: var(--cuepath-button-font-weight-primary);
+    font-size: var(--cuepath-button-font-size);
     line-height: 1.4;
-    min-height: 48px;
+    min-height: var(--cuepath-button-height);
     transition:
         background 0.15s,
         transform 0.15s;
@@ -639,8 +639,8 @@ const price = computed(() =>
     transform: translateY(-1px);
 }
 .public-button.compact {
-    min-height: 40px;
-    padding: 10px 20px;
+    min-height: var(--cuepath-button-height);
+    padding: var(--cuepath-button-padding);
 }
 .outline-light {
     background: transparent;
@@ -1034,7 +1034,7 @@ const price = computed(() =>
     }
     .public-button.compact {
         padding: 9px 12px;
-        min-height: 38px;
+        min-height: var(--cuepath-button-touch-size);
         font-size: 12px;
     }
     .public-hero {
@@ -1420,6 +1420,11 @@ const price = computed(() =>
         animation: none !important;
         transition: none !important;
         scroll-behavior: auto !important;
+    }
+}
+@media (pointer: coarse), (max-width: 600px) {
+    .public-site .public-button {
+        min-height: var(--cuepath-button-touch-size);
     }
 }
 </style>

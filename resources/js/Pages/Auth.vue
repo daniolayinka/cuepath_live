@@ -473,10 +473,11 @@ const labels = {
     border-color: var(--cuepath-error);
 }
 .customer-auth .auth-panel .auth-google {
-    font-size: 13px;
-    min-height: 46px;
+    font-size: var(--cuepath-button-font-size-lg);
+    padding: var(--cuepath-button-padding-lg);
+    min-height: var(--cuepath-button-height-lg);
     border: 1px solid var(--cuepath-border);
-    border-radius: 100px;
+    border-radius: var(--cuepath-button-radius);
     margin: 0 0 16px;
     background: var(--cuepath-white);
     color: var(--cuepath-ink);
@@ -500,15 +501,16 @@ const labels = {
     display: flex;
     align-items: center;
     width: 100%;
-    min-height: 46px;
-    border-radius: 100px;
+    min-height: var(--cuepath-button-height-lg);
+    padding: var(--cuepath-button-padding-lg);
+    border-radius: var(--cuepath-button-radius);
     background: var(--cuepath-lime);
     font:
         700 14px Inter,
         sans-serif;
     margin-top: 12px;
     justify-content: center;
-    gap: 13px;
+    gap: var(--cuepath-button-gap);
     color: var(--cuepath-ink);
     border: 1px solid transparent;
 }
