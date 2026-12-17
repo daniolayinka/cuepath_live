@@ -898,14 +898,16 @@ a:hover {
 button {
     display: inline-block;
     border: 0;
-    padding: 12px 16px;
-    border-radius: 9px;
+    padding: var(--cuepath-button-padding, 8px 16px);
+    border-radius: var(--cuepath-button-radius, 5px);
     background: #d4ef55;
     color: #171d35;
-    font-size: 12px;
-    font-weight: 700;
+    font-size: var(--cuepath-button-font-size, 12px);
+    font-weight: var(--cuepath-button-font-weight-primary, 700);
     cursor: pointer;
     text-align: center;
+    min-height: var(--cuepath-button-height, 36px);
+    box-sizing: border-box;
 }
 .button {
     white-space: nowrap;
@@ -925,6 +927,8 @@ button:disabled {
     border: 1px solid #d14e4e55;
 }
 .text-button {
+    min-height: 0;
+    font-weight: inherit;
     background: transparent;
     color: var(--ink);
     text-decoration: underline;
@@ -1186,5 +1190,20 @@ textarea:focus-visible,
         flex-direction: column;
         gap: 14px;
     }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    button:not(.text-button),
+    .button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
+}
+
+form button[type="submit"],
+form button:not([type]) {
+    min-height: var(--cuepath-button-height-lg, 44px);
+    padding: var(--cuepath-button-padding-lg, 10px 18px);
+    font-size: var(--cuepath-button-font-size-lg, 14px);
 }
 </style>

@@ -101,14 +101,17 @@ p {
 }
 button {
     width: 100%;
-    padding: 14px 18px;
+    padding: var(--cuepath-button-padding-lg, 10px 18px);
     margin: 12px 0 22px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--cuepath-button-radius, 5px);
     background: #d4ef55;
     color: #171c35;
-    font-weight: 750;
+    font-weight: var(--cuepath-button-font-weight-primary, 700);
     cursor: pointer;
+    font-size: var(--cuepath-button-font-size-lg, 14px);
+    min-height: var(--cuepath-button-height-lg, 44px);
+    box-sizing: border-box;
 }
 button:disabled {
     opacity: 0.6;
@@ -129,6 +132,13 @@ button:focus-visible {
     }
     h1 {
         font-size: 26px;
+    }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
     }
 }
 </style>

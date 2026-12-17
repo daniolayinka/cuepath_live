@@ -167,11 +167,22 @@ function restoreImage(key, alt) {
 }
 .section-fields button {
     margin-top: 12px;
-    padding: 8px 12px;
+    padding: var(--cuepath-button-padding-sm, 6px 12px);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--cuepath-button-radius, 5px);
     background: transparent;
     color: inherit;
     cursor: pointer;
+    font-size: var(--cuepath-button-font-size, 12px);
+    font-weight: var(--cuepath-button-font-weight, 600);
+    min-height: var(--cuepath-button-height-sm, 32px);
+    box-sizing: border-box;
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    .section-fields button {
+        min-height: var(--cuepath-button-touch-size, 44px);
+        min-width: var(--cuepath-button-touch-size, 44px);
+    }
 }
 </style>
