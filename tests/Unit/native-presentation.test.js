@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "vite";
 import vue from "@vitejs/plugin-vue";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 
 let browser, page;
@@ -14,7 +14,10 @@ before(async () => {
             vue(),
             {
                 name: "presentation-test-entry",
+                enforce: "pre",
                 resolveId(id) {
+                    if (id === "livekit-client") return "\0test-livekit";
+                    if (id === "@inertiajs/vue3") return "\0test-page-head";
                     if (
                         id === "presentation-test" ||
                         id.endsWith("/presentation-test")
@@ -22,15 +25,28 @@ before(async () => {
                         return "\0presentation-test";
                 },
                 load(id) {
+                    if (id === "\0test-page-head")
+                        return "export const Head=()=>null;";
+                    if (id === "\0test-livekit")
+                        return `
+                        export const RoomEvent={Disconnected:'disconnected',TrackSubscribed:'track',TrackUnsubscribed:'untrack',AudioPlaybackStatusChanged:'audio'};
+                        export const Track={Kind:{Audio:'audio',Video:'video'},Source:{Microphone:'microphone',Camera:'camera'}};
+                        export class Room { constructor(){(window.simulatedRooms ||= []).push(this);this.handlers={};this.tracks=[];this.canPlaybackAudio=true;this.localParticipant={publishTrack:async track=>{this.tracks.push(track);window.audioPublications=(window.audioPublications||0)+1;return {track};}};} on(name,fn){this.handlers[name]=fn;return this;} async connect(){} async startAudio(){} async disconnect(){this.tracks.forEach(t=>t.stop());} }
+                    `;
                     if (id === "\0presentation-test")
-                        return `import {createApp,reactive,h} from 'vue';
+                        return `import {createApp,reactive,h,ref} from 'vue';
                     import Presentation from ${JSON.stringify(new URL("../../resources/js/Components/NativePresentation.vue", import.meta.url).pathname)};
                     import Editor from ${JSON.stringify(new URL("../../resources/js/Components/WordSlidesEditor.vue", import.meta.url).pathname)};
                     import MediaLayer from ${JSON.stringify(new URL("../../resources/js/Components/MediaLayer.vue", import.meta.url).pathname)};
                     import Workspace from ${JSON.stringify(new URL("../../resources/js/Components/MediaWorkspace.vue", import.meta.url).pathname)};
+                    import Projector from ${JSON.stringify(new URL("../../resources/js/Pages/Projector.vue", import.meta.url).pathname)};
+                    import AudioPanel from ${JSON.stringify(new URL("../../resources/js/Components/StudioAudioPanel.vue", import.meta.url).pathname)};
+                    import GraphicStage from ${JSON.stringify(new URL("../../resources/js/Components/GraphicStage.vue", import.meta.url).pathname)};
+                    import {useStudioAudio} from ${JSON.stringify(new URL("../../resources/js/lib/use-studio-audio.js", import.meta.url).pathname)};
+                    const AudioHarness={setup(){const live=ref(window.state.audioInitial);const audible=ref('');const open=ref(true);const controller=useStudioAudio(live,v=>live.value=v,audible);window.audioController=controller;window.audioLive=live;window.audioListen=audible;return ()=>h(AudioPanel,{audio:live.value.audio,controller,listen:audible.value,transportAvailable:window.state.audioTransportReady!==false,previewAvailable:true,open:open.value,onOpen:v=>open.value=v,onListen:v=>audible.value=v});}};
                     window.state=reactive({metadata:{slides:[]},page:1});
                     window.events=[];
-                    createApp({render:()=>window.state.output ? h(MediaLayer,{background:window.state.background}) : window.state.workspace ? h(Workspace,{key:window.state.workspaceKey||'workspace',kind:'file',active:true,memory:window.state.workspaceMemory||{groupId:'test-group',groupDraft:false,groupName:'Briefings',savedGroupName:'Briefings',addingItem:false},onPreview:preview=>window.preview=preview,onReady:ready=>window.canSend=ready}) : window.state.editor ? h(Editor,{asset:window.state.asset,groupId:'test-group',onSaved:asset=>window.saved=asset,onPreview:preview=>window.preview=preview}) : h(Presentation,{metadata:window.state.metadata,page:1,onOverflow:event=>window.events.push(event)})}).mount('#app');`;
+                    createApp({render:()=>window.state.projector ? h(Projector,window.state.projector) : window.state.audioHarness ? h(AudioHarness) : window.state.stage ? h(GraphicStage,window.state.stage) : window.state.output ? h(MediaLayer,{background:window.state.background}) : window.state.workspace ? h(Workspace,{key:window.state.workspaceKey||'workspace',kind:'file',active:true,live:window.state.live,memory:window.state.workspaceMemory||{groupId:'test-group',groupDraft:false,groupName:'Briefings',savedGroupName:'Briefings',addingItem:false},onPreview:preview=>window.preview=preview,onReady:ready=>window.canSend=ready}) : window.state.editor ? h(Editor,{class:'editor-scroll',asset:window.state.asset,groupId:'test-group',onSaved:asset=>window.saved=asset,onPreview:preview=>window.preview=preview}) : h(Presentation,{metadata:window.state.metadata,page:1,onOverflow:event=>window.events.push(event)})}).mount('#app');`;
                 },
             },
         ],
@@ -71,7 +87,7 @@ before(async () => {
                 ? resource.code || resource.source
                 : route.request().url().endsWith(".js")
                   ? script
-                  : `<style>html,body,#app{width:100%;height:100%;margin:0}${css}</style><div id="app"></div><script type="module" src="/app.js"></script>`,
+                  : `<style>html,body,#app{width:100%;height:100%;margin:0}.word-editor.editor-scroll{height:100%;box-sizing:border-box;overflow:auto}${css}</style><div id="app"></div><script type="module" src="/app.js"></script>`,
         });
     });
     await page.goto("http://127.0.0.1:8129/");
@@ -130,6 +146,7 @@ test("both templates render every layout in light and dark without clipping repr
                     appearance,
                     title: "Community briefing",
                     account_name: "Example account",
+                    logo_url: image,
                     assets: { picture: { url: image } },
                     slides: [
                         {
@@ -165,6 +182,16 @@ test("both templates render every layout in light and dark without clipping repr
                 assert.equal(
                     await page.locator("h2").textContent(),
                     "A clear next step",
+                );
+                const logo = await page
+                    .getByAltText("Account logo")
+                    .boundingBox();
+                const content = await page
+                    .locator(".native-sheet main")
+                    .boundingBox();
+                assert.ok(
+                    logo.y + logo.height <= content.y + 1,
+                    "Account logo must stay above slide content",
                 );
                 if (layout.includes("list"))
                     assert.equal(
@@ -251,18 +278,9 @@ test("review checks actual slide fit, preserves overflowing words and only saves
         window.state.asset = asset;
         window.state.editor = true;
     }, asset);
-    await page
-        .getByRole("button", { name: "Check slide fit and split overflow" })
-        .waitFor();
-    assert.equal(
-        await page
-            .getByRole("button", { name: "Save presentation" })
-            .isDisabled(),
-        true,
-    );
-    await page
-        .getByRole("button", { name: "Check slide fit and split overflow" })
-        .click();
+    await page.getByRole("button", { name: "Save presentation" }).waitFor();
+    await page.waitForFunction(() => document.querySelector(".word-measure"));
+
     await page.waitForFunction(
         () => !document.querySelector(".word-measure"),
         {},
@@ -369,7 +387,8 @@ test("Files exposes Word creation, then saves the reviewed native deck for share
                         ...route.request().postDataJSON(),
                     },
                 };
-            else asset = { ...asset, status: "review", metadata };
+            else if (asset.status !== "ready")
+                asset = { ...asset, status: "review", metadata };
             return route.fulfill({ json: asset });
         },
     );
@@ -387,13 +406,12 @@ test("Files exposes Word creation, then saves the reviewed native deck for share
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         buffer: Buffer.from("test-upload-surface"),
     });
-    await page.getByRole("button", { name: "Convert and review" }).click();
-    await page
-        .getByRole("button", { name: "Check slide fit and split overflow" })
-        .click();
-    await page.waitForFunction(() => !document.querySelector(".word-measure"));
+    await page.getByRole("button", { name: "Generate slides" }).click();
+    await page.waitForFunction(
+        () => !document.querySelector(".word-editor .primary")?.disabled,
+    );
     await page.getByRole("button", { name: "Save presentation" }).click();
-    await page.getByRole("button", { name: "Review presentation" }).waitFor();
+    await page.getByRole("button", { name: "Edit presentation" }).waitFor();
     assert.equal(
         await page.evaluate(() => window.preview?.kind),
         "presentation",
@@ -402,6 +420,25 @@ test("Files exposes Word creation, then saves the reviewed native deck for share
     assert.equal(
         await page.locator(".media-pages .native-presentation").count(),
         1,
+    );
+    await page
+        .getByRole("button", { name: "Edit presentation", exact: true })
+        .click();
+    await page.getByRole("heading", { name: "Review slides" }).waitFor();
+    await page.getByText("Edit slide 1", { exact: true }).click();
+    await page
+        .getByLabel("Slide title", { exact: true })
+        .fill("Revised evidence");
+    await page.waitForFunction(
+        () => !document.querySelector(".word-editor .primary")?.disabled,
+    );
+    await page.getByRole("button", { name: "Save presentation" }).click();
+    await page
+        .getByRole("button", { name: "Edit presentation", exact: true })
+        .waitFor();
+    assert.equal(
+        await page.evaluate(() => window.preview.metadata.slides[0].title),
+        "Revised evidence",
     );
 });
 
@@ -581,7 +618,7 @@ test("Files Create is keyboard accessible and conversion retries reuse the newly
         mimeType: "application/pdf",
         buffer: Buffer.from("wrong type"),
     });
-    await page.getByRole("button", { name: "Convert and review" }).click();
+    await page.getByRole("button", { name: "Generate slides" }).click();
     assert.equal(groupWrites, 0);
     await page.getByLabel("Word document", { exact: true }).setInputFiles({
         name: "retry.docx",
@@ -589,14 +626,8 @@ test("Files Create is keyboard accessible and conversion retries reuse the newly
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         buffer: Buffer.from("mock conversion"),
     });
-    await page.getByLabel("Group name", { exact: true }).fill("   ");
-    await page.getByRole("button", { name: "Convert and review" }).click();
-    assert.equal(groupWrites, 0);
-    assert.equal(conversionWrites, 0);
-    await page
-        .getByLabel("Group name", { exact: true })
-        .fill("My new documents");
-    await page.getByRole("button", { name: "Convert and review" }).click();
+    await page.getByLabel("Group name", { exact: true }).fill("");
+    await page.getByRole("button", { name: "Generate slides" }).click();
     await page
         .getByRole("alert")
         .filter({ hasText: "The group was saved." })
@@ -606,11 +637,932 @@ test("Files Create is keyboard accessible and conversion retries reuse the newly
         await page.getByLabel("Word document", { exact: true }).inputValue(),
         /retry.docx$/,
     );
-    await page.getByRole("button", { name: "Convert and review" }).click();
-    await page
-        .getByRole("button", { name: "Check slide fit and split overflow" })
-        .waitFor();
+    await page.getByRole("button", { name: "Generate slides" }).click();
+    await page.getByRole("button", { name: "Save presentation" }).waitFor();
     assert.equal(groupWrites, 1);
     assert.equal(conversionWrites, 2);
+    assert.equal(groups[0].name, "retry");
     assert.ok(posted.every((body) => body.includes("new-documents")));
+});
+
+test("a failed conversion shows a compact readable reason and next step", async () => {
+    const asset = {
+        id: "failed-deck",
+        status: "failed",
+        metadata: { error: "Unresolved list numbering; Headers or footers." },
+    };
+    await page.route(
+        "http://127.0.0.1:8129/studio/word-slides/failed-deck",
+        (route) => route.fulfill({ json: asset }),
+    );
+    await page.evaluate((asset) => {
+        window.state.output = false;
+        window.state.workspace = false;
+        window.state.asset = asset;
+        window.state.editor = true;
+    }, asset);
+    const heading = page.getByRole("heading", {
+        name: "Conversion could not finish",
+    });
+    await heading.waitFor();
+    const alert = page.getByRole("alert");
+    const headerBox = await heading.boundingBox(),
+        alertBox = await alert.boundingBox();
+    assert.ok(
+        alertBox.y - (headerBox.y + headerBox.height) < 100,
+        "failure reason should follow the heading without stretched empty rows",
+    );
+    assert.match(await alert.innerText(), /Unresolved list numbering/);
+    assert.equal(
+        await page.getByText(/No slides were saved/).isVisible(),
+        true,
+    );
+});
+
+test("the supplied document arranges automatically with optional editing and exact wording", async (t) => {
+    if (!process.env.WORD_SLIDES_REVIEW_DECK)
+        return t.skip(
+            "Set WORD_SLIDES_REVIEW_DECK for local source acceptance.",
+        );
+    const metadata = JSON.parse(
+        await readFile(process.env.WORD_SLIDES_REVIEW_DECK, "utf8"),
+    );
+    metadata.assets = {};
+    metadata.template = "signal";
+    metadata.appearance = "dark";
+    const asset = { id: "local-review", status: "review", metadata };
+    await page.route(
+        "http://127.0.0.1:8129/studio/word-slides/local-review",
+        (route) => route.fulfill({ json: asset }),
+    );
+    await page.evaluate(() => {
+        window.state.workspace = false;
+        window.state.editor = false;
+        window.state.output = false;
+    });
+    await page.evaluate((asset) => {
+        window.state.asset = asset;
+        window.state.editor = true;
+    }, asset);
+    const save = page.getByRole("button", { name: "Save presentation" });
+    await save.waitFor();
+    await page.waitForFunction(
+        () =>
+            !document.querySelector(".word-editor .primary")?.disabled ||
+            document.querySelector('.word-editor [role="alert"]'),
+        {},
+        { timeout: 30000 },
+    );
+    assert.equal(
+        await save.isEnabled(),
+        true,
+        await page.locator(".word-editor").innerText(),
+    );
+    const slides = await page.evaluate(() => window.preview.metadata.slides);
+    const words = (slides) =>
+        slides
+            .flatMap((slide) => [
+                slide.title,
+                ...slide.blocks
+                    .filter((b) => b.type === "text")
+                    .map((b) => b.runs.map((r) => r.text).join("")),
+            ])
+            .join("")
+            .replace(/\s+/gu, "");
+    assert.equal(words(slides), words(metadata.slides));
+    assert.ok(!slides.some((slide) => slide.title === "at"));
+    assert.equal(
+        await page.getByLabel("Slide title", { exact: true }).isVisible(),
+        false,
+    );
+    await page.getByText("Edit slide 1", { exact: true }).click();
+    assert.equal(
+        await page.getByLabel("Slide title", { exact: true }).isVisible(),
+        true,
+    );
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    assert.equal(
+        await page
+            .getByText(`Slide 2 of ${slides.length}`, { exact: true })
+            .isVisible(),
+        true,
+    );
+    console.log(
+        `Supplied DOCX: ${metadata.slides.length} source slides, ${slides.length} fitted slides; wording preserved.`,
+    );
+    if (process.env.WORD_SLIDES_SCREENSHOT_DIR) {
+        const manifest = JSON.parse(
+            await readFile(
+                new URL("../../public/build/manifest.json", import.meta.url),
+                "utf8",
+            ),
+        );
+        for (const file of manifest["resources/js/app.js"].css || []) {
+            await page.addStyleTag({
+                content: await readFile(
+                    new URL("../../public/build/" + file, import.meta.url),
+                    "utf8",
+                ),
+            });
+        }
+        await page.addStyleTag({
+            content: await readFile(
+                new URL(
+                    "../../resources/css/studio-theme.css",
+                    import.meta.url,
+                ),
+                "utf8",
+            ),
+        });
+        await page.locator("#app").evaluate((el) => {
+            el.classList.add("studio-app", "dark-mode");
+            el.style.display = "block";
+        });
+        await page.getByText("Edit slide 2", { exact: true }).click();
+        await page.addStyleTag({
+            content:
+                ".word-editor{width:440px;max-width:100%;box-sizing:border-box}",
+        });
+        await page.locator(".word-editor").evaluate((el) => {
+            el.scrollTop = 0;
+        });
+        await page.screenshot({
+            path:
+                process.env.WORD_SLIDES_SCREENSHOT_DIR +
+                "/simplified-review.png",
+        });
+    }
+});
+
+test("group deletion confirms the item count and refreshes partial failures without moving items to Ungrouped", async () => {
+    let groups = [
+        { id: "delete-group", kind: "file", name: "Temporary files" },
+    ];
+    let assets = ["one", "two"].map((id) => ({
+        id,
+        group_id: "delete-group",
+        title: id,
+        kind: "presentation",
+        source: "native",
+        status: "failed",
+        metadata: { pages: 0 },
+    }));
+    const requests = [];
+    await page.route("http://127.0.0.1:8129/studio/media", (route) =>
+        route.fulfill({
+            json: {
+                assets,
+                groups,
+                cloud_ready: true,
+                max_upload_bytes: 10485760,
+            },
+        }),
+    );
+    await page.route(
+        "http://127.0.0.1:8129/studio/media/groups/delete-group",
+        (route) => {
+            requests.push(route.request().postDataJSON());
+            if (requests.length === 1) {
+                assets = [{ ...assets[1], status: "deleting" }];
+                return route.fulfill({
+                    status: 503,
+                    json: {
+                        message:
+                            "Deletion did not finish. The group and remaining items were kept.",
+                    },
+                });
+            }
+            groups = [];
+            assets = [];
+            return route.fulfill({ json: { ok: true, deleted_items: 1 } });
+        },
+    );
+    await page.evaluate(() => {
+        window.state.editor = false;
+        window.state.workspace = false;
+        window.state.output = false;
+    });
+    await page.evaluate(() => {
+        window.state.workspaceKey = "delete-group";
+        window.state.workspaceMemory = {
+            groupId: "delete-group",
+            groupDraft: false,
+            groupName: "Temporary files",
+            savedGroupName: "Temporary files",
+            addingItem: false,
+        };
+        window.state.workspace = true;
+    });
+    await page.getByRole("button", { name: "Edit group", exact: true }).click();
+    page.once("dialog", async (dialog) => {
+        assert.match(dialog.message(), /all 2 items/);
+        await dialog.accept();
+    });
+    await page
+        .getByRole("button", { name: "Delete group", exact: true })
+        .click();
+    await page
+        .getByRole("alert")
+        .filter({ hasText: "Deletion did not finish" })
+        .waitFor();
+    assert.equal(
+        await page.getByRole("button", { name: /Ungrouped files/ }).count(),
+        0,
+    );
+    assert.equal(
+        await page.getByRole("button", { name: "one", exact: true }).count(),
+        0,
+    );
+    assert.equal(
+        await page.getByRole("button", { name: "two", exact: true }).count(),
+        1,
+    );
+    page.once("dialog", async (dialog) => {
+        assert.match(dialog.message(), /all 1 items/);
+        await dialog.accept();
+    });
+    await page
+        .getByRole("button", { name: "Delete group", exact: true })
+        .click();
+    await page
+        .getByRole("heading", { name: "Create a group", exact: true })
+        .waitFor();
+    assert.equal(
+        await page.getByRole("button", { name: /Ungrouped files/ }).count(),
+        0,
+    );
+    assert.deepEqual(requests, [
+        { delete_items: true, expected_count: 2 },
+        { delete_items: true, expected_count: 1 },
+    ]);
+});
+
+test("slide colours update independently of Studio's light and dark interface themes", async () => {
+    await page.addStyleTag({
+        content: await readFile(
+            new URL("../../resources/css/studio-theme.css", import.meta.url),
+            "utf8",
+        ),
+    });
+    await page.evaluate(() => {
+        window.state.editor = false;
+        window.state.workspace = false;
+        window.state.output = false;
+        document.querySelector("#app").classList.add("studio-app");
+        document.querySelector("#app").style.display = "block";
+    });
+    for (const darkUi of [true, false]) {
+        await page
+            .locator("#app")
+            .evaluate(
+                (el, dark) => el.classList.toggle("dark-mode", dark),
+                darkUi,
+            );
+        for (const appearance of ["light", "dark"]) {
+            let previous = null;
+            for (const primary of ["#656a19", "#0f2b6a"]) {
+                await render({
+                    primary,
+                    accent: "#9bb202",
+                    appearance,
+                    slides: [
+                        {
+                            id: "colours",
+                            title: "A readable heading",
+                            layout: "content",
+                            blocks: [text("Body text stays readable.")],
+                        },
+                    ],
+                });
+                const colours = await page
+                    .locator(".native-presentation")
+                    .evaluate((el) => ({
+                        heading: getComputedStyle(el.querySelector("h2")).color,
+                        body: getComputedStyle(el.querySelector("p")).color,
+                        paper: getComputedStyle(el).backgroundColor,
+                    }));
+                assert.equal(
+                    colours.heading,
+                    colours.body,
+                    `Slide ${appearance} should use its own text colours under ${darkUi ? "dark" : "light"} Studio`,
+                );
+                if (previous) assert.notDeepEqual(colours, previous);
+                previous = colours;
+            }
+        }
+    }
+});
+
+test("editing saved presentation colours updates its Preview draft without saving or publishing", async () => {
+    const asset = {
+        id: "colour-editor",
+        status: "ready",
+        metadata: {
+            title: "Colour review",
+            template: "signal",
+            appearance: "light",
+            primary: "#656a19",
+            accent: "#0f2b6a",
+            assets: {},
+            slides: [
+                {
+                    id: "colour-slide",
+                    title: "Readable title",
+                    layout: "content",
+                    blocks: [text("Preserved words.")],
+                },
+            ],
+        },
+    };
+    let writes = 0;
+    await page.route(
+        "http://127.0.0.1:8129/studio/word-slides/colour-editor",
+        (route) => {
+            if (route.request().method() !== "GET") writes++;
+            return route.fulfill({ json: asset });
+        },
+    );
+    await page.evaluate((asset) => {
+        window.state.asset = asset;
+        window.state.editor = true;
+    }, asset);
+    await page.getByText("Design", { exact: true }).click();
+    await page.waitForFunction(
+        () => !document.querySelector(".word-editor .primary")?.disabled,
+    );
+    await page.getByLabel("Primary", { exact: true }).fill("#7d1717");
+    await page.getByLabel("Accent", { exact: true }).fill("#007744");
+    await page.getByLabel("Appearance").selectOption("dark");
+    await page.waitForFunction(
+        () =>
+            window.preview?.metadata.primary === "#7d1717" &&
+            window.preview?.metadata.accent === "#007744" &&
+            window.preview?.metadata.appearance === "dark" &&
+            !document.querySelector(".word-editor .primary")?.disabled,
+    );
+    assert.equal(writes, 0);
+    assert.equal(asset.metadata.primary, "#656a19");
+    assert.equal(
+        await page.evaluate(
+            () => window.preview.metadata.slides[0].blocks[0].runs[0].text,
+        ),
+        "Preserved words.",
+    );
+});
+
+test("document thumbnails distinguish Preview selection from the slide on Live", async () => {
+    const metadata = {
+        pages: 3,
+        title: "Slides",
+        assets: {},
+        slides: [1, 2, 3].map((n) => ({
+            id: "page-" + n,
+            title: "Slide " + n,
+            layout: "content",
+            blocks: [text("Slide content.")],
+        })),
+    };
+    const asset = {
+        id: "highlight-deck",
+        group_id: "highlight-group",
+        title: "Slides",
+        kind: "presentation",
+        source: "native",
+        status: "ready",
+        metadata,
+    };
+    const live = {
+        background: {
+            id: asset.id,
+            kind: "presentation",
+            source: "native",
+            page: 2,
+            metadata,
+        },
+    };
+    await page.route("http://127.0.0.1:8129/studio/media", (route) =>
+        route.fulfill({
+            json: {
+                assets: [asset],
+                groups: [
+                    { id: "highlight-group", name: "Slides", kind: "file" },
+                ],
+                cloud_ready: true,
+                max_upload_bytes: 10485760,
+            },
+        }),
+    );
+    await page.route("http://127.0.0.1:8129/studio/media/prepare", (route) =>
+        route.fulfill({ json: {} }),
+    );
+    await page.evaluate(() => {
+        window.state.workspace = false;
+        window.state.editor = false;
+        window.state.output = false;
+    });
+    await page.evaluate((live) => {
+        window.state.live = live;
+        window.state.workspaceKey = "highlights";
+        window.state.workspaceMemory = {
+            groupId: "highlight-group",
+            groupName: "Slides",
+            savedGroupName: "Slides",
+            selectedId: "highlight-deck",
+        };
+        window.state.workspace = true;
+    }, live);
+    const first = page.getByRole("button", {
+        name: "Preview page 1",
+        exact: true,
+    });
+    const second = page.getByRole("button", {
+        name: "Preview page 2",
+        exact: true,
+    });
+    const third = page.getByRole("button", {
+        name: "Preview page 3",
+        exact: true,
+    });
+    await first.waitFor();
+    await expectPreview(first);
+    assert.equal(await second.locator(".media-page-live").innerText(), "Live");
+    await third.click();
+    await expectPreview(third);
+    assert.equal(await first.getAttribute("aria-current"), null);
+    assert.equal(await second.locator(".media-page-live").innerText(), "Live");
+    assert.equal(
+        await page.evaluate(() => window.state.live.background.page),
+        2,
+    );
+    const box = await third.locator(".native-presentation").boundingBox();
+    assert.ok(
+        Math.abs(box.width / box.height - 16 / 9) < 0.05,
+        "Native thumbnails keep the slide aspect ratio",
+    );
+});
+async function expectPreview(button) {
+    assert.equal(await button.getAttribute("aria-current"), "page");
+    assert.equal(
+        await button.locator(".media-page-state").innerText(),
+        "Preview",
+    );
+}
+
+test("Main monitoring and publication are independent and stopping send preserves recognition tracks", async () => {
+    let starts = 0,
+        stops = 0;
+    let live = {
+        revision: 1,
+        audio: {
+            main_sent: false,
+            main_active: false,
+            main_gain: 1,
+            main_muted: false,
+            programme_gain: 1,
+            programme_muted: false,
+        },
+    };
+    const generation = "00000000-0000-4000-a000-000000000001";
+    await page.route("http://127.0.0.1:8129/studio/audio", (route) => {
+        live = {
+            ...live,
+            revision: live.revision + 1,
+            audio: { ...live.audio, ...route.request().postDataJSON() },
+        };
+        return route.fulfill({ json: live });
+    });
+    await page.route("http://127.0.0.1:8129/studio/audio/main", (route) => {
+        if (route.request().method() === "POST") {
+            starts++;
+            live = {
+                ...live,
+                revision: live.revision + 1,
+                audio: {
+                    ...live.audio,
+                    main_generation: generation,
+                    main_expires_at: Date.now() + 60000,
+                },
+            };
+            return route.fulfill({
+                json: {
+                    generation,
+                    live,
+                    credentials: {
+                        url: "ws://simulated-transport",
+                        token: "simulated",
+                    },
+                },
+            });
+        }
+        stops++;
+        live = {
+            ...live,
+            revision: live.revision + 1,
+            audio: { ...live.audio, main_active: false },
+        };
+        return route.fulfill({ json: live });
+    });
+    await page.route(
+        "http://127.0.0.1:8129/studio/audio/main/confirm",
+        (route) => {
+            live = {
+                ...live,
+                revision: live.revision + 1,
+                audio: { ...live.audio, main_active: true },
+            };
+            return route.fulfill({ json: live });
+        },
+    );
+    await page.evaluate((live) => {
+        window.state.editor = false;
+        window.state.workspace = false;
+        window.state.output = false;
+        const context = new AudioContext();
+        const destination = context.createMediaStreamDestination();
+        const oscillator = context.createOscillator();
+        const silent = context.createGain();
+        silent.gain.value = 0;
+        oscillator.connect(silent);
+        silent.connect(destination);
+        oscillator.start();
+        window.simulatedCaptureContext = context;
+        Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+            configurable: true,
+            value: async () => [
+                {
+                    kind: "audioinput",
+                    deviceId: "card",
+                    label: "Test sound card",
+                },
+            ],
+        });
+        Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+            configurable: true,
+            value: async (constraints) => {
+                window.captureConstraints = constraints;
+                return destination.stream.clone();
+            },
+        });
+        window.audioPublications = 0;
+        window.state.audioInitial = live;
+        window.state.audioHarness = true;
+    }, live);
+    await page
+        .getByLabel("Main audio input", { exact: true })
+        .selectOption("card");
+    await page
+        .getByRole("button", { name: "Connect Main", exact: true })
+        .click();
+    await page.waitForFunction(
+        () => window.audioController.state.mainStatus === "ready",
+    );
+    assert.equal(starts, 0);
+    assert.equal(await page.evaluate(() => window.audioPublications), 0);
+    await page
+        .getByRole("button", { name: "Close audio setup", exact: true })
+        .click();
+    await page.getByRole("button", { name: "Main", exact: true }).click();
+    await page.waitForFunction(
+        () => window.audioController.state.listeningTo === "main",
+    );
+    await page.evaluate(
+        () =>
+            (window.borrowedRecognition = window.audioController.borrowMain()),
+    );
+    await page
+        .getByRole("button", { name: "Send Main to OBS", exact: true })
+        .click();
+    await page.waitForFunction(
+        () =>
+            window.audioLive.value.audio.main_active ||
+            window.audioController.error.value,
+    );
+    assert.equal(
+        await page.evaluate(() => window.audioLive.value.audio.main_active),
+        true,
+        await page.evaluate(() => window.audioController.error.value),
+    );
+    assert.equal(starts, 1);
+    assert.equal(await page.evaluate(() => window.audioPublications), 1);
+    await page
+        .getByRole("button", { name: "Stop sending Main", exact: true })
+        .click();
+    await page.waitForFunction(() => !window.audioLive.value.audio.main_active);
+    assert.equal(stops, 1);
+    assert.equal(
+        await page.evaluate(
+            () =>
+                window.borrowedRecognition.stream.getAudioTracks()[0]
+                    .readyState,
+        ),
+        "live",
+    );
+    assert.equal(
+        await page.evaluate(() => window.audioController.state.mainStatus),
+        "ready",
+    );
+    assert.equal(
+        await page.evaluate(() => window.audioController.state.listeningTo),
+        "main",
+    );
+    await page.getByRole("button", { name: "Off", exact: true }).click();
+    await page.waitForFunction(
+        () => window.audioController.state.listeningTo === "off",
+    );
+    assert.equal(
+        await page.evaluate(() => window.audioController.state.mainStatus),
+        "ready",
+    );
+    await page.evaluate(async () => {
+        window.borrowedRecognition.release();
+        await window.audioController.disconnect();
+        window.audioLive.value = {
+            ...window.audioLive.value,
+            audio: { ...window.audioLive.value.audio, main_sent: true },
+        };
+    });
+    await page.waitForTimeout(50);
+    await page.evaluate(() => window.audioController.connect("card"));
+    assert.equal(starts, 1, "Reconnecting with saved send intent stays local");
+    await page
+        .getByRole("button", { name: "Start Main delivery", exact: true })
+        .click();
+    await page.waitForFunction(
+        () => window.audioController.state.mainPublishing,
+    );
+    assert.equal(starts, 2);
+    await page.evaluate(() => {
+        window.state.audioHarness = false;
+        window.simulatedCaptureContext.close();
+    });
+});
+
+test("silent output keeps video muted and never requests Main audio delivery", async () => {
+    let receivers = 0;
+    await page.route(
+        "http://127.0.0.1:8129/output/silent-test/state*",
+        (route) => route.fulfill({ json: { unchanged: true, revision: 1 } }),
+    );
+    await page.route(
+        "http://127.0.0.1:8129/output/silent-test/audio",
+        (route) => {
+            receivers++;
+            return route.fulfill({ status: 410, json: {} });
+        },
+    );
+    await page.evaluate(() => {
+        window.state.audioHarness = false;
+        window.state.workspace = false;
+        window.state.editor = false;
+        window.state.output = false;
+        window.state.projector = {
+            token: "silent-test",
+            settings: {},
+            initial: {
+                revision: 1,
+                audio: { main_active: true, main_sent: true },
+                background: {
+                    id: "clip",
+                    playback_id: "clip-1",
+                    kind: "video",
+                    source: "url",
+                    url: "http://127.0.0.1:8129/simulated.webm",
+                    playing: true,
+                    muted: false,
+                    volume: 1,
+                },
+            },
+        };
+    });
+    await page.locator(".graphic-stage video").waitFor({ state: "attached" });
+    assert.equal(
+        await page.locator(".graphic-stage video").evaluate((el) => el.muted),
+        true,
+    );
+    assert.equal(await page.locator(".main-audio-receiver").count(), 0);
+    assert.equal(receivers, 0);
+    await page.evaluate(() => (window.state.projector = null));
+});
+
+test("YouTube projector starts muted and stays silent through readiness and playback callbacks", async () => {
+    await page.route("https://www.youtube-nocookie.com/embed/**", (route) =>
+        route.fulfill({
+            contentType: "text/html",
+            body: "<html><body>Simulated YouTube iframe</body></html>",
+        }),
+    );
+    await page.route(
+        "http://127.0.0.1:8129/output/youtube-silent/state*",
+        (route) => route.fulfill({ json: { unchanged: true, revision: 1 } }),
+    );
+    await page.evaluate(() => {
+        window.state.projector = null;
+        window.state.stage = null;
+        window.youtubeMuted = false;
+        window.youtubeVolume = 100;
+        window.youtubeUnmutes = 0;
+        window.YT = {
+            Player: function (frame, options) {
+                const player = {
+                    mute() {
+                        window.youtubeMuted = true;
+                    },
+                    unMute() {
+                        window.youtubeMuted = false;
+                        window.youtubeUnmutes++;
+                    },
+                    setVolume(value) {
+                        window.youtubeVolume = value;
+                    },
+                    getCurrentTime() {
+                        return 0;
+                    },
+                    getDuration() {
+                        throw Error("Metadata not ready");
+                    },
+                    playVideo() {},
+                    pauseVideo() {},
+                    destroy() {},
+                };
+                window.youtubePlayer = player;
+                window.youtubeEvents = options.events;
+                queueMicrotask(() =>
+                    options.events.onReady({ target: player }),
+                );
+                return player;
+            },
+        };
+        window.state.projector = {
+            token: "youtube-silent",
+            settings: {},
+            initial: {
+                revision: 1,
+                background: {
+                    id: "youtube",
+                    playback_id: "youtube-1",
+                    kind: "video",
+                    source: "youtube",
+                    metadata: { video_id: "simulated" },
+                    playing: true,
+                    muted: false,
+                    volume: 1,
+                },
+            },
+        };
+    });
+    await page.waitForFunction(() => window.youtubeEvents);
+    const src = await page
+        .locator(".projector-page iframe")
+        .getAttribute("src");
+    assert.equal(new URL(src).searchParams.get("mute"), "1");
+    assert.deepEqual(
+        await page.evaluate(() => ({
+            muted: window.youtubeMuted,
+            volume: window.youtubeVolume,
+            unmutes: window.youtubeUnmutes,
+        })),
+        { muted: true, volume: 0, unmutes: 0 },
+    );
+    await page.evaluate(() => {
+        window.youtubeMuted = false;
+        window.youtubeVolume = 100;
+        window.youtubeEvents.onStateChange({
+            target: window.youtubePlayer,
+            data: 1,
+        });
+    });
+    assert.deepEqual(
+        await page.evaluate(() => ({
+            muted: window.youtubeMuted,
+            volume: window.youtubeVolume,
+            unmutes: window.youtubeUnmutes,
+        })),
+        { muted: true, volume: 0, unmutes: 0 },
+    );
+    await page.evaluate(() => {
+        window.state.projector = null;
+    });
+    await page.waitForTimeout(20);
+    await page.evaluate(() => {
+        window.state.stage = {
+            quiet: false,
+            background: {
+                id: "youtube-obs",
+                playback_id: "youtube-obs-1",
+                kind: "video",
+                source: "youtube",
+                metadata: { video_id: "simulated" },
+                playing: true,
+                muted: false,
+                volume: 0.6,
+            },
+        };
+    });
+    await page.waitForFunction(() => window.youtubeUnmutes > 0);
+    assert.deepEqual(
+        await page.evaluate(() => ({
+            muted: window.youtubeMuted,
+            volume: window.youtubeVolume,
+        })),
+        { muted: false, volume: 60 },
+    );
+    await page.evaluate(() => {
+        window.state.stage = null;
+    });
+    await page.waitForTimeout(20);
+    await page.evaluate(() => {
+        delete window.YT;
+    });
+    await page.unroute("https://www.youtube-nocookie.com/embed/**");
+});
+
+test("live feed audio follows output mute while Studio monitoring stays independent", async () => {
+    await page.route(
+        "http://127.0.0.1:8129/output/feed-test/picture",
+        (route) =>
+            route.fulfill({
+                json: {
+                    url: "ws://simulated",
+                    token: "simulated",
+                    identity: "feed-owner",
+                },
+            }),
+    );
+    await page.evaluate(() => {
+        window.state.audioHarness = false;
+        window.state.projector = null;
+        window.state.output = false;
+        window.state.editor = false;
+        window.state.workspace = false;
+        window.simulatedRooms = [];
+        window.state.stage = {
+            output: true,
+            quiet: true,
+            outputToken: "feed-test",
+            audio: { main_active: false },
+            background: {
+                id: "feed",
+                playback_id: "feed-1",
+                kind: "live_input",
+                status: "live",
+                muted: false,
+                volume: 1,
+            },
+        };
+    });
+    await page.waitForFunction(
+        () =>
+            window.simulatedRooms.length > 0 &&
+            window.simulatedRooms.at(-1).handlers.track,
+    );
+    await page.evaluate(() => {
+        const context = new AudioContext();
+        const destination = context.createMediaStreamDestination();
+        window.feedContext = context;
+        const canvas = document.createElement("canvas");
+        canvas.width = 160;
+        canvas.height = 90;
+        canvas.getContext("2d").fillRect(0, 0, 160, 90);
+        const video = canvas.captureStream(1);
+        window.feedVideo = video;
+        const room = window.simulatedRooms.at(-1);
+        for (const track of [
+            ...destination.stream.getAudioTracks(),
+            ...video.getVideoTracks(),
+        ])
+            room.handlers.track(
+                { kind: track.kind, mediaStreamTrack: track },
+                null,
+                { identity: "feed-owner" },
+            );
+    });
+    const player = page.locator(".live-picture-receiver video");
+    assert.equal(
+        await player.evaluate((el) => el.srcObject.getAudioTracks().length),
+        1,
+    );
+    assert.equal(await player.evaluate((el) => el.muted), true);
+    await page.evaluate(() => (window.state.stage.quiet = false));
+    await page.waitForFunction(
+        () =>
+            document.querySelector(".live-picture-receiver video")?.muted ===
+            false,
+    );
+    await page.evaluate(() => (window.state.stage.background.muted = true));
+    await page.waitForFunction(
+        () =>
+            document.querySelector(".live-picture-receiver video")?.muted ===
+            true,
+    );
+    await page.evaluate(() => (window.state.stage.localMonitor = true));
+    await page.waitForFunction(
+        () =>
+            document.querySelector(".live-picture-receiver video")?.muted ===
+            false,
+    );
+    await page.evaluate(() => {
+        window.state.stage = null;
+        window.feedVideo.getTracks().forEach((t) => t.stop());
+        window.feedContext.close();
+    });
 });
