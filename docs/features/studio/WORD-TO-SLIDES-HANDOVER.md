@@ -2,7 +2,7 @@
 
 Prepared: 16 December 2026. Owner: **Studio Development**, existing chat `01a26c0c-da2a-7800-bd9c-e0b40c67fa02`, branch `studio`.
 
-Status: **implemented on `studio`; release and live-service acceptance pending**. The user explicitly requested implementation after reviewing template samples. The user confirmed the heading mapping, 10 MB DOCX / 2 MB image limits and existing account logo. Image/slide count limits and any narrower list-depth policy remain pending; the earlier proposed 50 images / 200 slides / two list levels are not adopted defaults. No new dependencies, migrations or release integration are authorised by this status. This feature is separate from the pending audio acceptance and final v1 release.
+Status, updated 17 December 2026: **implemented on `studio`; source integrated into `version-1.1` under user authorisation; final combined validation, release and live-service acceptance remain pending**. The user explicitly requested implementation after reviewing template samples. The user confirmed the heading mapping, 10 MB DOCX / 2 MB image limits and existing account logo. Image/slide count limits and any narrower list-depth policy remain pending; the earlier proposed 50 images / 200 slides / two list levels are not adopted defaults. No new dependencies or migrations were added. The user explicitly authorised reconciling, merging and pushing the Studio work for release preparation on 17 December 2026. This does not authorise a `main` merge or deployment, or establish audio/device/provider acceptance. Release Integration owns the final combined validation and pinned release commit.
 
 ## Intended experience
 
@@ -12,17 +12,17 @@ Use the existing Files/Documents section rather than another top-level content s
 
 **Files → Create → Create slides from DOCX → choose/name the group and upload DOCX → select one of two templates → convert → review/adjust → save → Preview → Send Live.**
 
-The action label and exact review/editor arrangement remain design decisions. Show processing, ready and failed states. Saving, finishing conversion and switching templates must never automatically send anything Live. Preserve the existing document-upload/presentation flow; this new action creates structured slides rather than reproducing Word pages.
+The implemented action is **Create slides from DOCX**, followed by the native review/editor. Show processing, ready and failed states. Saving, finishing conversion and switching templates must never automatically send anything Live. Preserve the existing document-upload/presentation flow; this new action creates structured slides rather than reproducing Word pages.
 
 ## Two templates and shared layouts
 
-The reviewed sample approach retains two selectable visual templates: provisional **Editorial** (serif/open composition) and **Signal** (sans/structured composition). Colours come from account branding or conversion-local choices, with independent Light/Dark appearance. They share the same content model and support these layouts:
+The reviewed sample approach retains two selectable visual templates: **Editorial** (serif/open composition) and **Signal** (sans/structured composition). Colours come from account branding or conversion-local choices, with independent Light/Dark appearance. They share the same content model and support these layouts:
 
 | Layout | Content and use |
 | --- | --- |
 | Cover slide | Presentation title; subtitle/attribution only when present or supplied. Editorial/Signal cover treatments follow the reviewed samples. |
 | Content slide | Heading and paragraph content. |
-| Content and image | Text with an associated document image; choose the supported beside/above/below arrangement during ideation. |
+| Content and image | Text with an associated document image; review the supported arrangement while preserving source image associations. |
 | Content and list | Introductory paragraph/subheading plus a related list. |
 | Lists | A list-focused slide with optional heading; preserve numbering and nesting within agreed limits. |
 
@@ -53,7 +53,7 @@ Reuse an extracted image asset when it appears on multiple slides in the same pr
 Store one saved presentation containing structured slide text, order/layout, the selected template and only the images used by those slides.
 
 - The source DOCX is a temporary upload. Remove it after extraction/conversion succeeds and the resulting presentation content/images are durably saved. It is not a retained regeneration attachment.
-- Expire failed/abandoned temporary uploads and conversion artefacts through bounded cleanup. Choose the expiry during implementation planning.
+- Expire failed/abandoned temporary uploads and conversion artefacts through bounded cleanup. The implemented cleanup expires abandoned processing after 24 hours.
 - No regeneration service, original-document archive, automatic duplicate decks or presentation version history is requested. To use a revised Word document, the user makes a fresh conversion. Replacement semantics require explicit review.
 - Do not generate PPTX, PDF, server-rendered slide screenshots or thumbnail sets as a prerequisite to this feature. Browser-render the two templates for preview and presentation.
 - Parse/extract once per upload, run conversion outside latency-sensitive Studio requests and keep concurrency bounded. Processing must not interrupt Programme/audio.
@@ -72,7 +72,7 @@ Implementation reuses PHP ZIP/DOM, existing Laravel queues, MediaAsset and R2 st
 - Unsupported tables, charts, embedded/active objects, linked images, tracked changes, foot/endnotes and headers/footers currently stop conversion with an explanation; they are not silently omitted. Wider document support requires a separate scope decision.
 - Separate image/slide counts and narrower list-depth policy remain open. Existing technical package/text/pixel and media-page bounds are safety/compatibility ceilings, not adoption of the earlier proposed product limits.
 
-## Acceptance boundary for later implementation
+## Acceptance boundary
 
 - Both templates support the agreed layouts on projector/output and Studio previews.
 - Text, lists and images preserve ordering and agreed associations; no overflow/clipping or silent loss.
@@ -82,9 +82,11 @@ Implementation reuses PHP ZIP/DOM, existing Laravel queues, MediaAsset and R2 st
 - Repeated slide/image use avoids unnecessary storage copies; deleting unused material cannot break Live output.
 - Conversion resource measurements and concurrent-job behaviour are recorded separately from visual acceptance.
 
-Product Direction & Engineering Coordination retains scope and cross-area engineering oversight. Studio Development owns the feature and template tuning; Release Integration receives only accepted implementation commits. No merge into the pending v1 release is implied by this design handover.
+Product Direction & Engineering Coordination retains scope and cross-area engineering oversight. Studio Development owns the feature and template tuning; Release Integration reviews the user-authorised Studio handoff for `version-1.1`. Final acceptance, `main` and deployment remain separate decisions.
 
-## Implementation checkpoint — 16 December 2026
+## Historical implementation checkpoint — 16 December 2026
+
+The following evidence describes the original checkpoint. The status above supersedes its earlier release exclusion; later Studio changes and combined release checks are recorded separately.
 
 Implemented on Studio's existing branch/worktree:
 

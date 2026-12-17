@@ -1,6 +1,6 @@
 # CuePath documentation
 
-Current direction and ownership, adopted 16 December 2026. CuePath is a browser-based presentation and production Studio. Central audio and Live Inputs remain active; Connect is paused. Recording and direct streaming are outside current scope.
+Current direction and ownership, adopted 16 December 2026; updated 17 December 2026. CuePath is a browser-based presentation and production Studio. Central audio, Live Inputs and native Word-to-Slides remain active; Connect is paused. Studio monitoring is local, OBS receives explicitly enabled outgoing audio, and projector output is silent. Recording and direct streaming are outside current scope.
 
 ## Start here
 
@@ -8,7 +8,7 @@ Current direction and ownership, adopted 16 December 2026. CuePath is a browser-
 | --- | --- |
 | [Product direction](product/DIRECTION.md) | Retained features, paused work and scope decisions. |
 | [Branches and chat ownership](development/BRANCHES-AND-OWNERSHIP.md) | Who changes what, where they work and how releases reach main. |
-| [Studio](features/studio/README.md) | Graphics, media, Live Inputs, audio, transcription and output. |
+| [Studio](features/studio/README.md) | Graphics, media, Word-to-Slides, Live Inputs, audio, transcription and output. |
 | [Administration](features/admin/README.md) | Accounts, plans, content management and reporting. |
 | [Website and marketing](features/website/README.md) | Public pages, published content, brand and screenshots. |
 | [Releases](releases/README.md) | Acceptance, integration evidence and production boundaries. |

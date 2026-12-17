@@ -58,8 +58,8 @@ Only one agent may write a given checkout's index at a time. Do not share stagin
 
 | Branch | Current checkout |
 | --- | --- |
-| version-1.1 | Accepted integration branch; the shared app checkout temporarily runs studio for user testing. |
-| studio | /Users/dataphytefoundation/Herd/cuepath for user-requested testing; /Users/dataphytefoundation/.codex/worktrees/studio-development/cuepath is detached at the handoff checkpoint. |
+| version-1.1 | /Users/dataphytefoundation/Herd/cuepath, returned to Release Integration on 17 December 2026 for user-authorised reconciliation and release validation. |
+| studio | Published feature branch; /Users/dataphytefoundation/.codex/worktrees/studio-development/cuepath remains detached after the shared-app handoff. Coordinate before reattaching or switching for further testing. |
 | admin | /Users/dataphytefoundation/.codex/worktrees/admin-release/cuepath |
 | website | /Users/dataphytefoundation/.codex/worktrees/marketing-release/cuepath |
 | connect-v1 | Preserved remote/local branch; archive checkout is detached. Do not resume without a product decision. |
