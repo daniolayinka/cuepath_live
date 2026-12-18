@@ -28,7 +28,7 @@ class ContentManagementTest extends TestCase
         $this->assertSame(6, DB::table('content_entries')->where('kind', 'faq')->count());
         $this->seed(PublicContentSeeder::class);
         $this->assertSame(6, DB::table('content_entries')->where('kind', 'faq')->count());
-        $this->get('https://cuepathlive.com/')->assertOk()->assertSee('AO public-domain')->assertDontSee('deferred Bible integration');
+        $this->get('https://cuepathlive.com/')->assertOk()->assertSee('Bible presentation is free.')->assertDontSee('deferred Bible integration');
     }
 
     public function test_customer_support_and_unverified_staff_cannot_write_or_preview_content(): void

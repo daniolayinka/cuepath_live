@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-test("operator prepares, publishes, switches, clears, and rotates an OBS output", async ({
+test("operator prepares, publishes, switches, clears, and rotates a live output link", async ({
     page,
     context,
 }) => {
@@ -67,9 +67,9 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
             .getByRole("button", { name: "Clear Live", exact: true })
             .click();
     await page
-        .getByRole("button", { name: "OBS output link", exact: false })
+        .getByRole("button", { name: "Live output link", exact: false })
         .click();
-    const url = await page.getByLabel("OBS output URL").inputValue();
+    const url = await page.getByLabel("Live output URL").inputValue();
     await page.getByLabel("Close dialog").click();
     const output = await context.newPage();
     const frames = [];
@@ -267,13 +267,13 @@ test("operator prepares, publishes, switches, clears, and rotates an OBS output"
     await expect(output.locator(".card-body").last()).toBeVisible();
     await expect(output.locator(".canvas")).toHaveCSS("--fade", "650ms");
     await page
-        .getByRole("button", { name: "OBS output link", exact: false })
+        .getByRole("button", { name: "Live output link", exact: false })
         .click();
     await page
         .getByRole("button", { name: "Regenerate output link", exact: false })
         .click();
-    await expect(page.getByLabel("OBS output URL")).not.toHaveValue(url);
-    const nextUrl = await page.getByLabel("OBS output URL").inputValue();
+    await expect(page.getByLabel("Live output URL")).not.toHaveValue(url);
+    const nextUrl = await page.getByLabel("Live output URL").inputValue();
     await expect(output.locator(".graphic")).toHaveCount(0);
     await page.getByLabel("Close dialog").click();
     await output.goto(nextUrl);

@@ -89,7 +89,7 @@ const story = computed(
         ({
             register: {
                 heading: "Your next live\nmoment starts here.",
-                text: "Start with songs. Build your library. Prepare what comes next, on your own or with your team.",
+                text: "Start with Free Bible to search, preview and present Scripture. CuePath Studio adds live production tools for your team.",
             },
             forgot: {
                 heading: "Back to your\nnext live moment.",
@@ -108,8 +108,8 @@ const story = computed(
                 text: "Keep your songs, Scripture, graphics and media together in your own workspace.",
             },
         })[props.mode] ?? {
-            heading: "Prepare the next cue.\nKeep the moment steady.",
-            text: "Scripture, lyrics, slides and speaker graphics. Preview privately, then send it live when you are ready.",
+            heading: "Your live production studio, right in your browser.",
+            text: "Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds. Show your live output on a projector or bring it into OBS and other compatible production tools through a single URL.",
         },
 );
 </script>

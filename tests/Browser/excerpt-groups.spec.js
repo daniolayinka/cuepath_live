@@ -67,9 +67,9 @@ test("excerpt groups save a list with shared design and publish only the selecte
         "The Lord our God",
     );
     await page
-        .getByRole("button", { name: "OBS output link", exact: false })
+        .getByRole("button", { name: "Live output link", exact: false })
         .click();
-    const url = await page.getByLabel("OBS output URL").inputValue();
+    const url = await page.getByLabel("Live output URL").inputValue();
     await page.getByLabel("Close dialog").click();
     const output = await context.newPage();
     await output.goto(url);

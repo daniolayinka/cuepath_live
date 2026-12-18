@@ -134,7 +134,7 @@ const labels = {
                         {{
                             accountMode
                                 ? mode === "register"
-                                    ? "START WITH YOUR NEXT SONG"
+                                    ? "YOUR CUEPATH WORKSPACE"
                                     : "YOUR WORKSPACE AWAITS"
                                 : ["forgot", "reset"].includes(mode)
                                   ? "ACCOUNT RECOVERY"

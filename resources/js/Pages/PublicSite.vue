@@ -1,4 +1,5 @@
 <script setup>
+import StudioPlanBenefits from "../Components/StudioPlanBenefits.vue";
 import { computed, ref } from "vue";
 import { Head } from "@inertiajs/vue3";
 import { ArrowRight, Check, Menu, X, Play, ChevronDown } from "lucide-vue-next";
@@ -151,7 +152,7 @@ const price = computed(() =>
                                 >
                             </div>
                             <p class="hero-footnote">
-                                Free for song presentation · Works in your
+                                Free for Bible presentation · Works in your
                                 browser
                             </p>
                         </div>
@@ -291,7 +292,7 @@ const price = computed(() =>
                             <h3>Keep the words flowing.</h3>
                             <p>
                                 A searchable song library, saved favourites and
-                                numbered slides. Song presentation is free.
+                                numbered slides are included with paid access.
                             </p>
                         </article>
                         <article>
@@ -344,7 +345,7 @@ const price = computed(() =>
                     <div class="pricing-heading">
                         <p class="public-kicker">SIMPLE, HONEST PRICING</p>
                         <h2>
-                            Start free with Songs.<br />Grow into the full
+                            Present Scripture for free.<br />Grow into the full
                             studio.
                         </h2>
                         <div class="billing-toggle" aria-label="Billing period">
@@ -381,23 +382,25 @@ const price = computed(() =>
                     </div>
                     <div class="pricing-grid">
                         <article class="public-plan">
-                            <h3>Free</h3>
+                            <h3>Free Bible</h3>
                             <p class="plan-price">₦0</p>
                             <p>
-                                Everything you need to present your song lyrics.
+                                Present Scripture on a projector, or add
+                                CuePath’s live output link as a source in OBS.
                             </p>
                             <ul>
                                 <li>
-                                    <Check :size="18" />Add, edit and present
-                                    Songs
+                                    <Check :size="18" />Search for passages in
+                                    your chosen Bible translation
                                 </li>
                                 <li>
-                                    <Check :size="18" />Preview and live song
-                                    output
+                                    <Check :size="18" />Bookmark passages and
+                                    preview the next verse
                                 </li>
                                 <li>
-                                    <Check :size="18" />Other sections visible
-                                    as inactive previews
+                                    <Check :size="18" />Present verses full
+                                    screen, on either side or in the lower
+                                    quarter
                                 </li>
                             </ul>
                             <a
@@ -409,7 +412,10 @@ const price = computed(() =>
                         <article class="public-plan paid-plan">
                             <div class="paid-plan-heading">
                                 <h3>
-                                    {{ defaultPaidPlan?.name || "Paid Studio" }}
+                                    {{
+                                        defaultPaidPlan?.name ||
+                                        "CuePath Studio"
+                                    }}
                                 </h3>
                                 <span>Paid access</span>
                             </div>
@@ -420,41 +426,13 @@ const price = computed(() =>
                                 >
                             </p>
                             <p>
-                                More ways to prepare, present and work together.
+                                Switch cameras, mix audio and bring graphics,
+                                captions and media on screen as the event
+                                unfolds.
                             </p>
-                            <ul>
-                                <li>
-                                    <Check :size="18" />Tools included in
-                                    {{ defaultPaidPlan?.name || "Paid" }}
-                                </li>
-                                <li
-                                    v-if="
-                                        defaultPaidPlan?.features.includes(
-                                            'companion',
-                                        ) || !defaultPaidPlan
-                                    "
-                                >
-                                    <Check :size="18" />Phone companion
-                                </li>
-                                <li>
-                                    <Check :size="18" />{{
-                                        (
-                                            (defaultPaidPlan?.storage_bytes ||
-                                                2000000000) / 1e9
-                                        ).toFixed(0)
-                                    }}
-                                    GB of media storage
-                                </li>
-                                <li>
-                                    <Check :size="18" />Owner plus
-                                    {{
-                                        defaultPaidPlan?.additional_members ?? 2
-                                    }}
-                                    additional teammates
-                                </li>
-                            </ul>
+                            <StudioPlanBenefits :plan="defaultPaidPlan" />
                             <a :href="'/start/billing'" class="public-button"
-                                >Get Paid Studio <ArrowRight :size="17" /></a
+                                >Choose paid access <ArrowRight :size="17" /></a
                             ><small class="renewal-note"
                                 >Renew manually. No automatic card
                                 debits.</small

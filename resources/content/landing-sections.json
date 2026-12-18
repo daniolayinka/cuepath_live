@@ -307,7 +307,7 @@
             {
                 "key": "features_4",
                 "label": "Plan availability note",
-                "default": "Song presentation is free. Additional tools are available with paid access."
+                "default": "Bible presentation is free. Songs, graphics and media are available with paid access."
             },
             {
                 "key": "feature_1_title",
@@ -394,7 +394,7 @@
             {
                 "key": "outputs_4",
                 "label": "Description",
-                "default": "Open the dedicated projector view, or bring your Live composition into OBS as a browser source. Prepare in the studio; present on the destination you choose."
+                "default": "CuePath provides a live output URL. Add it as a browser source in OBS or another production tool that accepts a browser source. Send Live controls what appears there."
             },
             {
                 "key": "outputs_5",
@@ -403,8 +403,8 @@
             },
             {
                 "key": "outputs_6",
-                "label": "OBS benefit",
-                "default": "OBS browser-source output"
+                "label": "Live output link benefit",
+                "default": "Live output link for browser sources"
             },
             {
                 "key": "outputs_7",
@@ -487,7 +487,7 @@
             {
                 "key": "pricing_1",
                 "label": "Eyebrow",
-                "default": "Start with your next song"
+                "default": "Studio plans"
             },
             {
                 "key": "pricing_2",
@@ -497,7 +497,7 @@
             {
                 "key": "pricing_3",
                 "label": "Introduction",
-                "default": "Present songs for free. Add the tools your live moments need."
+                "default": "Present Bible passages for free. Choose a paid plan for songs and production tools."
             },
             {
                 "key": "pricing_4",
@@ -512,12 +512,12 @@
             {
                 "key": "pricing_6",
                 "label": "Free plan category",
-                "default": "For song presentation"
+                "default": "For Bible presentation"
             },
             {
                 "key": "pricing_7",
                 "label": "Free plan name",
-                "default": "Free"
+                "default": "Free Bible"
             },
             {
                 "key": "pricing_8",
@@ -527,22 +527,22 @@
             {
                 "key": "pricing_9",
                 "label": "Free plan description",
-                "default": "Get your words ready for the room."
+                "default": "Present Scripture on a projector, or add CuePath’s live output link as a source in OBS."
             },
             {
                 "key": "pricing_10",
                 "label": "Free plan benefit 1",
-                "default": "Add, edit and organise songs"
+                "default": "Search for passages in your chosen Bible translation"
             },
             {
                 "key": "pricing_11",
                 "label": "Free plan benefit 2",
-                "default": "Preview title and lyric slides"
+                "default": "Bookmark passages and preview the next verse"
             },
             {
                 "key": "pricing_12",
                 "label": "Free plan benefit 3",
-                "default": "Send songs to your live output"
+                "default": "Present verses full screen, on either side or in the lower quarter"
             },
             {
                 "key": "pricing_13",
@@ -557,7 +557,7 @@
             {
                 "key": "pricing_15",
                 "label": "Paid plan description",
-                "default": "Everything in Free, plus tools included in your paid plan."
+                "default": "Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds."
             },
             {
                 "key": "pricing_16",
@@ -572,12 +572,12 @@
             {
                 "key": "pricing_18",
                 "label": "Compare plans link label",
-                "default": "Compare full plan details"
+                "default": "View plan details"
             },
             {
-                "key": "paid_feature_bible",
-                "label": "Paid benefit: Bible passages and bookmarks",
-                "default": "Bible passages and bookmarks"
+                "key": "paid_feature_song",
+                "label": "Paid benefit: Song library",
+                "default": "Song library — Organise songs and bring the right lyrics on screen as the music moves."
             },
             {
                 "key": "paid_feature_lower_third",
@@ -596,23 +596,83 @@
             },
             {
                 "key": "paid_feature_video",
-                "label": "Paid benefit: Images, video and slideshows",
-                "default": "Images, video and slideshows"
+                "label": "Paid benefit: Media playback",
+                "default": "Media playback — Cue images, videos and slideshows in Preview while your audience watches the current output."
             },
             {
                 "key": "paid_feature_file",
-                "label": "Paid benefit: PDF, PowerPoint and Word text",
-                "default": "PDF, PowerPoint and Word text"
+                "label": "Paid benefit: Word to Slides",
+                "default": "Word to Slides — Turn even a last-minute Word document into styled slides, ready to go live."
             },
             {
                 "key": "paid_feature_transcribe",
-                "label": "Paid benefit: Capture and review spoken words",
-                "default": "Capture and review spoken words"
+                "label": "Paid benefit: Live Transcription",
+                "default": "Live Transcription — Transcribe a meeting as it happens. Review and edit the wording in Preview, then select Send Live when you’re ready for the audience to see it."
             },
             {
                 "key": "paid_feature_companion",
                 "label": "Paid benefit: Phone companion",
-                "default": "Phone companion"
+                "default": "Phone companion — Control slides from your phone, whether you’re in the room or across the ocean."
+            },
+            {
+                "key": "paid_feature_live_inputs",
+                "label": "Paid benefit: Live Inputs",
+                "default": "Live Inputs — Switch between remote cameras and capture-card feeds. Layer graphics over live video without a dedicated hardware video mixer."
+            },
+            {
+                "key": "paid_feature_audio",
+                "label": "Paid benefit: Central audio control",
+                "default": "Central audio control — Listen before you go live and balance your main audio with sound from clips and live feeds."
+            },
+            {
+                "key": "paid_feature_graphics",
+                "label": "Paid benefit: Live graphics",
+                "default": "Live graphics — Introduce speakers with lower thirds, highlight quotes and keep announcements moving with a scrolling ticker."
+            },
+            {
+                "key": "paid_feature_team",
+                "label": "Paid benefit: Shared Workspace for team collaboration",
+                "default": "Shared Workspace for team collaboration."
+            },
+            {
+                "key": "pricing_summary_camera",
+                "label": "Plan summary: Camera and audio",
+                "default": "Live camera switching and audio mixing"
+            },
+            {
+                "key": "pricing_summary_transcribe",
+                "label": "Plan summary: Transcription",
+                "default": "Live Transcription — Edit the transcript and send it live as captions."
+            },
+            {
+                "key": "pricing_summary_media",
+                "label": "Plan summary: Media, songs and documents",
+                "default": "Media playback, song lyrics and Word to Slides"
+            },
+            {
+                "key": "pricing_short_video",
+                "label": "Plan summary: Media only",
+                "default": "Media playback"
+            },
+            {
+                "key": "pricing_short_song",
+                "label": "Plan summary: Song library only",
+                "default": "Song lyrics"
+            },
+            {
+                "key": "pricing_short_file",
+                "label": "Plan summary: Documents only",
+                "default": "Word to Slides"
+            },
+            {
+                "key": "pricing_summary_companion",
+                "label": "Plan summary: Companion",
+                "default": "Slide control from your phone"
+            },
+            {
+                "key": "pricing_shared_output",
+                "label": "Plan summary: Shared output",
+                "default": "Both plans include projector display and a live output URL for OBS and other compatible tools."
             }
         ],
         "images": []

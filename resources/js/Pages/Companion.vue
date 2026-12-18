@@ -463,7 +463,8 @@ onBeforeUnmount(() => {
                     :href="data.output_url"
                     target="_blank"
                     rel="noopener"
-                    >OBS output ↗</a
+                    title="Open the live output for a browser source such as OBS"
+                    >Live output link ↗</a
                 >
             </div>
         </section>

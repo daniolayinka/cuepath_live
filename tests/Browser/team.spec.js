@@ -81,10 +81,10 @@ const tab = (page, name) =>
         .getByRole("button", { name, exact: true });
 async function outputUrl(page) {
     await page
-        .getByRole("button", { name: "OBS output link", exact: true })
+        .getByRole("button", { name: "Live output link", exact: true })
         .click();
     const url = await page
-        .getByLabel("OBS output URL", { exact: true })
+        .getByLabel("Live output URL", { exact: true })
         .inputValue();
     await page
         .getByRole("button", { name: "Close dialog", exact: true })

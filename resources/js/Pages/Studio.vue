@@ -101,13 +101,15 @@ const props = defineProps({
 });
 const { state: workspace, flush: flushWorkspace } = useWorkspace(props.user);
 const requestedKind = new URLSearchParams(location.search).get("section");
-const initialChoice =
-    requestedKind === "live_input"
-        ? "live_input"
-        : requestedKind === "song" ||
-            props.plan?.features?.[workspace.activeKind] === false
-          ? "song"
-          : workspace.activeKind;
+const freeWorkspace = computed(() => props.plan?.plan === "free");
+const initialChoice = freeWorkspace.value
+    ? "bible"
+    : requestedKind === "live_input"
+      ? "live_input"
+      : requestedKind === "song" ||
+          props.plan?.features?.[workspace.activeKind] === false
+        ? "song"
+        : workspace.activeKind;
 const initialKind = [
     "lower_third",
     "excerpt",
@@ -123,6 +125,7 @@ const initialKind = [
     : "lower_third";
 const featureLocked = computed(
     () =>
+        (freeWorkspace.value && kind.value !== "bible") ||
         props.plan?.features?.[
             kind.value === "live_input" ? "video" : kind.value
         ] === false,
@@ -383,7 +386,7 @@ tabs.push({
     key: "transcribe",
     label: "Transcribe",
     icon: Mic,
-    description: "Capture and review spoken words",
+    description: "Transcribe meetings live and edit captions before they go on screen",
 });
 const transcribeMounted = ref(initialKind === "transcribe");
 const transcribeBusy = ref(false);
@@ -947,7 +950,7 @@ function changeKind(next) {
     contentEditing.value = false;
     songEditing.value = false;
     kind.value = next;
-    restoreSection();
+    if (!featureLocked.value) restoreSection();
 }
 function newItem() {
     if (kind.value === "song") {
@@ -1261,6 +1264,7 @@ async function remove() {
     }, "Item deleted.");
 }
 async function publish(bibleSelection) {
+    if (featureLocked.value) return;
     if (kind.value === "live_input") {
         await run(() =>
             liveInputsWorkspace.value.publish(
@@ -1370,13 +1374,13 @@ async function copyLink() {
             await navigator.clipboard.writeText(outputUrl.value);
         } else {
             const input = document.querySelector(
-                'input[aria-label="OBS output URL"]',
+                'input[aria-label="Live output URL"]',
             );
             input.focus();
             input.select();
             if (!document.execCommand("copy")) throw new Error();
         }
-        notice.value = "OBS link copied.";
+        notice.value = "Live output link copied.";
     } catch {
         error.value = "Select the link and copy it manually.";
     }
@@ -1384,7 +1388,7 @@ async function copyLink() {
 async function regenerate() {
     if (
         !confirm(
-            "Replace the OBS link? The previous link will stop displaying graphics. You will need to update your OBS Browser Source.",
+            "Replace the live output link? The old link will stop working. Update every browser source that uses it.",
         )
     )
         return;
@@ -1392,7 +1396,7 @@ async function regenerate() {
         const result = await api("/studio/output/regenerate", "POST");
         token.value = result.token;
         outputUrl.value = result.url;
-    }, "New OBS link created. Update the Browser Source in OBS.");
+    }, "New live output link created. Update your browser sources.");
 }
 function beforeLeave(e) {
     captureWorkspace();
@@ -1447,7 +1451,7 @@ async function refreshLibrary() {
     }
 }
 onMounted(() => {
-    libraryTimer = setInterval(refreshLibrary, 5000);
+    if (!freeWorkspace.value) libraryTimer = setInterval(refreshLibrary, 5000);
     window.addEventListener("click", closeProfile);
     window.addEventListener("beforeunload", beforeLeave);
     window.addEventListener("scroll", rememberPageScroll, { passive: true });
@@ -1539,8 +1543,8 @@ onUnmounted(() => {
             <div class="top-actions">
                 <button
                     class="icon-button obs-link-button"
-                    aria-label="OBS output link"
-                    title="OBS output link"
+                    aria-label="Live output link"
+                    title="Live output link"
                     @click="modal = 'output'"
                 >
                     <Link2 :size="19" />
@@ -1554,6 +1558,7 @@ onUnmounted(() => {
                     <Cast :size="19" />
                 </button>
                 <button
+                    v-if="!freeWorkspace"
                     class="icon-button"
                     title="Branding and transitions"
                     aria-label="Branding and transitions"
@@ -1586,7 +1591,7 @@ onUnmounted(() => {
                         />
                         <strong>{{ user?.name }}</strong>
                         <button
-                            v-if="user?.is_owner"
+                            v-if="user?.is_owner && !freeWorkspace"
                             @click="
                                 plan?.features?.team
                                     ? (teamOpen = true)
@@ -1596,7 +1601,10 @@ onUnmounted(() => {
                         >
                             <Users :size="16" />Team members
                         </button>
-                        <button @click="router.visit('/companion')">
+                        <button
+                            v-if="!freeWorkspace"
+                            @click="router.visit('/companion')"
+                        >
                             Phone companion
                         </button>
                         <button
@@ -1701,7 +1709,7 @@ onUnmounted(() => {
                         />
                         <strong>{{ user?.name }}</strong>
                         <button
-                            v-if="user?.is_owner"
+                            v-if="user?.is_owner && !freeWorkspace"
                             @click="
                                 plan?.features?.team
                                     ? (teamOpen = true)
@@ -1711,7 +1719,10 @@ onUnmounted(() => {
                         >
                             <Users :size="16" />Team members
                         </button>
-                        <button @click="router.visit('/companion')">
+                        <button
+                            v-if="!freeWorkspace"
+                            @click="router.visit('/companion')"
+                        >
                             Phone companion
                         </button>
                         <button
@@ -1744,10 +1755,10 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <PaidFeaturePreview v-if="featureLocked" :kind="kind" :live="live" />
+        <PaidFeaturePreview v-if="featureLocked" :kind="kind" />
         <section v-else class="workspace">
             <TickerWorkspace
-                v-if="tickerMounted"
+                v-if="!freeWorkspace && tickerMounted"
                 v-show="kind === 'ticker'"
                 ref="tickerWorkspace"
                 :active="kind === 'ticker'"
@@ -1761,7 +1772,7 @@ onUnmounted(() => {
                 @live="mediaChanged"
             />
             <LiveInputsWorkspace
-                v-if="liveInputsMounted"
+                v-if="!freeWorkspace && liveInputsMounted"
                 :active="kind === 'live_input'"
                 ref="liveInputsWorkspace"
                 :live="live"
@@ -1770,7 +1781,7 @@ onUnmounted(() => {
                 @live="mediaChanged"
             />
             <MediaWorkspace
-                v-if="videoMounted"
+                v-if="!freeWorkspace && videoMounted"
                 v-show="kind === 'video'"
                 ref="videoWorkspace"
                 kind="video"
@@ -1786,7 +1797,7 @@ onUnmounted(() => {
                 @send="publish"
             />
             <MediaWorkspace
-                v-if="filesMounted"
+                v-if="!freeWorkspace && filesMounted"
                 v-show="kind === 'file'"
                 ref="filesWorkspace"
                 kind="file"
@@ -1802,7 +1813,7 @@ onUnmounted(() => {
                 @send="publish"
             />
             <TranscribeWorkspace
-                v-if="transcribeMounted"
+                v-if="!freeWorkspace && transcribeMounted"
                 v-show="kind === 'transcribe'"
                 :main-input="
                     studioAudio.state.mainStatus === 'ready'
@@ -2533,6 +2544,7 @@ onUnmounted(() => {
                     </GraphicStage>
                 </div>
                 <StudioAudioPanel
+                    v-if="!freeWorkspace"
                     :audio="live?.audio"
                     :controller="studioAudio"
                     :listen="audibleMonitor"
@@ -2582,7 +2594,7 @@ onUnmounted(() => {
                 role="dialog"
                 aria-modal="true"
                 :aria-label="
-                    modal === 'output' ? 'OBS output link' : 'Studio branding'
+                    modal === 'output' ? 'Live output link' : 'Studio branding'
                 "
             >
                 <div class="modal-heading">
@@ -2597,7 +2609,7 @@ onUnmounted(() => {
                         <h2>
                             {{
                                 modal === "output"
-                                    ? "One link. Every moment."
+                                    ? "Live output link"
                                     : "Branding & transitions"
                             }}
                         </h2>
@@ -2612,14 +2624,16 @@ onUnmounted(() => {
                 </div>
                 <template v-if="modal === 'output'"
                     ><p class="muted">
-                        Add this link to an OBS Browser Source. It always
-                        displays the current Live item.
+                        CuePath provides a live output URL. Add it as a browser source in OBS or another production tool that accepts a browser source. Send Live controls what appears there.
+                    </p>
+                    <p class="muted">
+                        Keep this link private. Anyone with it can view the live output and hear enabled programme audio. The projector view is silent.
                     </p>
                     <label
-                        >OBS output URL<input
+                        >Live output URL<input
                             :value="outputUrl"
                             readonly
-                            aria-label="OBS output URL"
+                            aria-label="Live output URL"
                             @focus="$event.target.select()"
                     /></label>
                     <div class="modal-actions">
@@ -2648,7 +2662,7 @@ onUnmounted(() => {
                     <div class="regenerate">
                         <p>
                             Need a new link? Regenerating disconnects the old
-                            output. You will need to replace the URL in OBS.
+                            output. Replace the URL in each browser source that uses it.
                         </p>
                         <button
                             class="text-button danger"

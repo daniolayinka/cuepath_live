@@ -9,6 +9,7 @@ use App\Models\StudioState;
 use App\Models\User;
 use App\WorkspaceAccess;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
@@ -29,15 +30,23 @@ class PlanAccessTest extends TestCase
         return User::factory()->create(['paid_until' => now()->addMonth()]);
     }
 
-    public function test_free_has_working_songs_but_direct_requests_cannot_unlock_paid_features(): void
+    public function test_free_has_working_bible_but_direct_requests_cannot_unlock_paid_features(): void
     {
+        config(['billing.bible_enabled' => true]);
         $user = User::factory()->create();
         $this->actingAs($user);
         $song = GraphicItem::factory()->create(['kind' => 'song', 'user_id' => $user->id]);
         $paidItem = GraphicItem::factory()->create(['kind' => 'excerpt', 'user_id' => $user->id]);
-        $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page->where('plan.plan', 'free')->where('plan.features.song', true)->where('plan.features.video', false)->has('items', 1)->etc());
-        $this->patchJson('/studio/items/'.$song->id.'/content', ['title' => 'Free song', 'artist' => 'Artist', 'lyrics' => "Verse one\n\nVerse two"])->assertOk();
-        foreach (['/studio/media/uploads', '/studio/ticker/live', '/studio/transcribe/groups', '/studio/team/invitations', '/studio/bible/live', '/studio/logos'] as $url) {
+        $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page->where('plan.plan', 'free')->where('plan.features.song', false)->where('plan.features.bible', true)->where('plan.features.video', false)->etc());
+        $this->patchJson('/studio/items/'.$song->id.'/content', ['title' => 'Free song', 'artist' => 'Artist', 'lyrics' => "Verse one\n\nVerse two"])->assertForbidden();
+        Http::fake(['*/available_translations.json' => Http::response(['translations' => []])]);
+        $this->getJson('/studio/bible/translations')->assertOk();
+        $state = StudioState::forUser($user);
+        $state->update(['snapshot' => ['kind' => 'bible', 'body' => 'Fixture passage']]);
+        $this->getJson('/output/'.$state->output_token.'/state')->assertOk()->assertJsonPath('snapshot.body', 'Fixture passage');
+        $this->deleteJson('/studio/live')->assertOk();
+        $this->getJson('/output/'.$state->output_token.'/state')->assertOk()->assertJsonPath('snapshot', null);
+        foreach (['/studio/media/uploads', '/studio/ticker/live', '/studio/transcribe/groups', '/studio/team/invitations', '/studio/songs/import', '/studio/logos'] as $url) {
             $this->postJson($url, ['plan' => 'paid', 'paid_until' => '2099-01-01'])->assertForbidden();
         }
         $this->putJson('/studio/branding', ['plan' => 'paid'])->assertForbidden();
@@ -53,12 +62,17 @@ class PlanAccessTest extends TestCase
         $owner = $this->paid();
         $member = User::factory()->create(['account_owner_id' => $owner->id]);
         $access = app(WorkspaceAccess::class);
+        config(['billing.bible_enabled' => true]);
+        $this->assertTrue($access->allows($member, 'bible'));
+        $this->assertTrue($access->allows($owner, 'song'));
         $this->assertTrue($access->allows($member, 'video'));
         $owner->paid_until = now()->subSecond();
         $owner->save();
         $this->actingAs($member)->getJson('/studio/library')->assertForbidden();
+        $this->assertFalse($access->allows($member, 'bible'));
+        $this->assertTrue($access->allows($owner, 'bible'));
         $this->assertFalse($access->allows($member, 'song'));
-        $this->assertTrue($access->allows($owner, 'song'));
+        $this->assertFalse($access->allows($owner, 'song'));
     }
 
     public function test_disabled_bible_is_unavailable_even_on_paid(): void

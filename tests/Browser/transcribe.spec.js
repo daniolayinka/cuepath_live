@@ -243,7 +243,7 @@ test("capture survives all sections, saves final results once, resumes and relea
             .filter({ hasText: "Reviewed transcript with a corrected name." }),
     ).toBeVisible();
     await expect(
-        page.getByRole("button", { name: "OBS output link", exact: true }),
+        page.getByRole("button", { name: "Live output link", exact: true }),
     ).toHaveText("");
     await expect(
         page.getByRole("button", { name: "Open projector", exact: true }),

@@ -1,8 +1,24 @@
 # Product direction
 
-Adopted 16 December 2026; updated 17 December 2026. Owner: Product Direction & Engineering Coordination.
+Adopted 16 December 2026. Updated 18 December 2026. Owner: Product Direction & Engineering Coordination.
 
-CuePath remains browser-based. Its value is preparing and presenting content, graphics and media with reliable Preview, explicit Send Live and clean projector/OBS output.
+The public headline is “Your live production studio, right in your browser.”
+
+The homepage supporting line is “Switch the camera. Mix the sound. Cue what’s next.” Omit the hero eyebrow and tagline.
+
+Operators prepare in Preview and control audience output with Send Live. The projector has a dedicated display. CuePath provides a live output URL. Add it as a browser source in OBS or another production tool that accepts a browser source. Send Live controls what appears there. Keep the output link private.
+
+## Free Bible and CuePath Studio
+
+Free Bible covers the complete Scripture presentation flow. An operator can select an available translation, find and bookmark a passage, preview it, send it to the projector or output link, advance verses and clear the screen without payment. Offer every YouVersion translation available and authorised for CuePath's use, subject to its publisher agreement. Verify availability and permitted use before naming a translation publicly.
+
+YouVersion content is free to end users and excluded from the church's subscription. Keep Scripture and its presentation features free of advertising, sponsorship and paid-plan promotions. Describe CuePath Studio in terms of its production tools.
+
+CuePath Studio is the paid production plan. Its card opens with “Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds.” Keep the homepage card brief, retain the price and action, and link “View plan details” to /pricing. Show projector display and the live output URL as shared capabilities. On Pricing, list entitled benefits in order: Live Inputs, Central audio control, Live graphics, Live Transcription, Media playback, Word to Slides, Song library, Phone companion and Shared Workspace for team collaboration. Put the actual storage allowance and supported formats beneath the benefits under Plan details. Preserve custom plan names and entitlements.
+
+The plan covers all other production sections, including songs and lyrics, lower thirds, excerpts, ticker, media, documents, Live Inputs, central audio, transcription, companion and team production tools. Free users see static, labelled screenshots of those sections. Their controls are inactive. Provide one separate upgrade action and enforce the same access boundary on the server. Shared Preview and output controls remain available for free Bible presentation.
+
+Public pricing, billing, onboarding, Studio access and administration should reflect the same plan boundary. The pricing correction preserves the existing subscription price and billing terms.
 
 ## Active scope
 

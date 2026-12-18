@@ -306,7 +306,7 @@ const stages = [
                         ></textarea>
                     </label>
                     <p class="help">
-                        Free Songs remains available separately. Retiring a plan
+                        Bible presentation is free for every workspace. Retiring a plan
                         stops new purchases; existing access is preserved.
                         Server storage cap: {{ hardStorageLimit / 1e9 }} GB.
                     </p>

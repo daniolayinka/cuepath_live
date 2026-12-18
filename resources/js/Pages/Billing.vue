@@ -1,4 +1,5 @@
 <script setup>
+import StudioPlanBenefits from "../Components/StudioPlanBenefits.vue";
 import { computed } from "vue";
 import { Head, Link, useForm } from "@inertiajs/vue3";
 import { Check, ArrowLeft, CreditCard } from "lucide-vue-next";
@@ -22,19 +23,6 @@ const form = useForm({
     interval: "monthly",
     plan_slug: props.plan.plan_slug || "paid",
 });
-const featureNames = {
-    song: "Songs and slide controls",
-    branding: "Workspace branding",
-    lower_third: "Speaker names and lower thirds",
-    excerpt: "Quotes and excerpts",
-    ticker: "Scrolling announcements",
-    video: "Videos and images",
-    file: "Document presentation",
-    transcribe: "Live transcription",
-    bible: "Public-domain Bible editions when enabled",
-    team: "Shared workspace and team",
-    companion: "Mobile companion",
-};
 const selectedPlan = computed(
     () =>
         props.planCatalog.find((plan) => plan.slug === form.plan_slug) ||
@@ -104,7 +92,7 @@ function checkout() {
                 {{
                     plan.plan === "paid"
                         ? "Your workspace is on CuePath Paid."
-                        : "Songs are free. Unlock the full studio with CuePath Paid."
+                        : "Bible presentation is free. Paid plans include Songs and other production tools."
                 }}
             </p>
             <p v-if="status" role="status" class="billing-notice">
@@ -115,24 +103,29 @@ function checkout() {
             </p>
             <div class="billing-grid">
                 <article class="billing-card">
-                    <h2>Free</h2>
+                    <h2>Free Bible</h2>
                     <p class="billing-price">₦0</p>
-                    <p>Your personal song presentation library.</p>
+                    <p>
+                        Present Scripture on a projector, or add CuePath’s live
+                        output link as a source in OBS.
+                    </p>
                     <ul>
                         <li>
-                            <Check :size="17" />Create, import and present songs
+                            <Check :size="17" />Search for passages in your
+                            chosen Bible translation
                         </li>
                         <li>
-                            <Check :size="17" />Song design and slide controls
+                            <Check :size="17" />Bookmark passages and preview
+                            the next verse
                         </li>
                         <li>
-                            <Check :size="17" />OBS and projector output for
-                            songs
+                            <Check :size="17" />Present verses full screen, on
+                            either side or in the lower quarter
                         </li>
                     </ul>
                     <p class="billing-note">
-                        Other sections remain visible so you can explore what
-                        Paid offers.
+                        Other production sections appear as static previews on
+                        the Free plan.
                     </p>
                     <span
                         v-if="authenticated && plan.plan === 'free'"
@@ -148,7 +141,7 @@ function checkout() {
                 </article>
                 <article class="billing-card billing-paid">
                     <div class="billing-card-heading">
-                        <h2>{{ selectedPlan?.name || "CuePath Paid" }}</h2>
+                        <h2>{{ selectedPlan?.name || "CuePath Studio" }}</h2>
                         <span
                             v-if="plan.plan === 'paid'"
                             class="billing-current"
@@ -211,25 +204,11 @@ function checkout() {
                                 }}</small
                             >
                         </p>
-                        <ul>
-                            <li
-                                v-for="feature in selectedPlan?.features || []"
-                                :key="feature"
-                            >
-                                <Check :size="17" />{{ featureNames[feature] }}
-                            </li>
-                            <li>
-                                <Check :size="17" />{{
-                                    gb(selectedPlan?.storage_bytes || 0)
-                                }}
-                                GB shared media storage
-                            </li>
-                            <li v-if="selectedPlan?.features.includes('team')">
-                                <Check :size="17" />Owner plus
-                                {{ selectedPlan.additional_members }} team
-                                members
-                            </li>
-                        </ul>
+                        <p>
+                            Switch cameras, mix audio and bring graphics,
+                            captions and media on screen as the event unfolds.
+                        </p>
+                        <StudioPlanBenefits :plan="selectedPlan" />
                         <p v-if="plan.complimentary_until" class="billing-note">
                             Complimentary access through
                             {{ date(plan.complimentary_until) }}. This is
@@ -289,6 +268,15 @@ function checkout() {
                     </form>
                 </article>
             </div>
+            <section class="billing-output">
+                <h2>Projector and live output</h2>
+                <p>
+                    Both plans include a silent projector view and a private
+                    live output URL. Add the URL as a browser source in OBS or
+                    another compatible production tool. Select Send Live to
+                    change what your audience sees.
+                </p>
+            </section>
             <section
                 v-if="authenticated && testCheckout"
                 class="billing-card billing-usage"

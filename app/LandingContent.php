@@ -8,6 +8,12 @@ use Illuminate\Validation\ValidationException;
 
 class LandingContent
 {
+    public const HERO_TITLE = 'Your live production studio, right in your browser.';
+
+    public const HERO_DESCRIPTION = 'Switch the camera. Mix the sound. Cue what’s next.';
+
+    public const HOME_META_DESCRIPTION = 'Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds. Show your live output on a projector or bring it into OBS and other compatible production tools through a single URL.';
+
     public function sections(): array
     {
         return json_decode(file_get_contents(resource_path('content/landing-sections.json')), true, flags: JSON_THROW_ON_ERROR);
@@ -40,13 +46,15 @@ class LandingContent
         if (($data['slug'] ?? '') !== 'home') {
             return $data;
         }
-        if (! isset($data['landing_copy'])) {
-            if (($data['hero_title'] ?? '') === "From cue to screen.\nStay in control.") {
-                $data['hero_title'] = "Run your live\npresentations\nwith confidence.";
-            }
-            if (str_starts_with($data['hero_description'] ?? '', 'Prepare songs, slides and media.')) {
-                $data['hero_description'] = 'Scripture, lyrics, slides and speaker graphics. Prepare the next cue while the current moment stays on screen.';
-            }
+        if (in_array($data['hero_title'] ?? '', ["From cue to screen.\nStay in control.", "Run your live\npresentations\nwith confidence."], true)) {
+            $data['hero_title'] = self::HERO_TITLE;
+        }
+        if (in_array($data['hero_description'] ?? '', [
+            'Prepare songs, slides and media. Preview every moment, then send it live—from your computer or phone.',
+            self::HOME_META_DESCRIPTION,
+            'Scripture, lyrics, slides and speaker graphics. Prepare the next cue while the current moment stays on screen.',
+        ], true)) {
+            $data['hero_description'] = self::HERO_DESCRIPTION;
         }
         foreach ($this->sections() as $section) {
             foreach ($section['copy'] as $field) {

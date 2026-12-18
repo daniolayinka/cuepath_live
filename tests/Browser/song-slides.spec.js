@@ -40,9 +40,9 @@ test("blank-line lyrics produce selectable slides with a title and artist only o
         "A new morning",
     );
     await page
-        .getByRole("button", { name: "OBS output link", exact: false })
+        .getByRole("button", { name: "Live output link", exact: false })
         .click();
-    const url = await page.getByLabel("OBS output URL").inputValue();
+    const url = await page.getByLabel("Live output URL").inputValue();
     await page.getByLabel("Close dialog").click();
     const output = await context.newPage();
     await output.goto(url);

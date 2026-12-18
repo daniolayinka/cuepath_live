@@ -133,6 +133,22 @@ class BibleWorkflowTest extends TestCase
         Event::assertDispatchedTimes(LiveStateChanged::class, 1);
     }
 
+    public function test_free_scripture_reaches_output_and_projector_and_can_be_cleared(): void
+    {
+        config(['billing.enforce' => true]);
+        $state = $this->owner();
+        $this->fakeSource();
+        $this->getJson('/studio/library')->assertOk()->assertJsonPath('items', [])->assertJsonPath('songBookmarks', [])->assertJsonPath('logos', []);
+        $this->postJson('/studio/bible/preview', $this->selection())->assertOk();
+        $this->assertNull($state->fresh()->snapshot);
+        $this->postJson('/studio/bible/live', $this->selection())->assertOk()->assertJsonPath('snapshot.kind', 'bible');
+        foreach (['output', 'projector'] as $display) {
+            $this->get('/'.$display.'/'.$state->output_token)->assertInertia(fn ($page) => $page->where('initial.snapshot.kind', 'bible')->etc());
+        }
+        $this->deleteJson('/studio/live')->assertOk()->assertJsonPath('snapshot', null);
+        $this->getJson('/output/'.$state->output_token.'/state')->assertOk()->assertJsonPath('snapshot', null);
+    }
+
     public function test_long_selections_paginate_at_verse_boundaries_and_allow_noncontiguous_ranges(): void
     {
         $this->owner();

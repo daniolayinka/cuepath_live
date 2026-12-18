@@ -19,9 +19,9 @@ class EnsurePlanAccess
         }
         $feature = match (true) {
             $request->is('companion', 'studio/companion/*') => 'companion',
-            $request->is('studio/documents', 'studio/documents/*') => 'file',
+            $request->is('studio/documents', 'studio/documents/*', 'studio/word-slides', 'studio/word-slides/*') => 'file',
             $request->is('studio/bible/*') => 'bible',
-            $request->is('studio/media', 'studio/media/*') => 'video',
+            $request->is('studio/media', 'studio/media/*', 'studio/audio', 'studio/audio/*', 'studio/live-inputs/*', 'studio/live-inputs') => 'video',
             $request->is('studio/transcribe/*') => 'transcribe',
             $request->is('studio/ticker/*') => 'ticker',
             $request->is('studio/team', 'studio/team/*') => 'team',

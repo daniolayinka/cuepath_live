@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 class PlanCatalog
 {
-    public const FEATURES = ['song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'bible', 'team', 'companion', 'branding'];
+    public const FEATURES = ['song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'team', 'companion', 'branding'];
 
     /** @return array<string, mixed> */
     public function find(string $slug = 'paid'): array
@@ -16,11 +16,11 @@ class PlanCatalog
             return [...(array) $record, 'monthly_amount' => (int) $record->monthly_amount, 'annual_amount' => (int) $record->annual_amount,
                 'storage_bytes' => (int) $record->storage_bytes, 'additional_members' => (int) $record->additional_members,
                 'active' => (bool) $record->active, 'public' => (bool) $record->public, 'version' => (int) $record->version,
-                'features' => json_decode($record->features, true, flags: JSON_THROW_ON_ERROR)];
+                'features' => array_values(array_diff(json_decode($record->features, true, flags: JSON_THROW_ON_ERROR), ['bible']))];
         }
         abort_unless($slug === 'paid', 422, 'This plan is unavailable.');
 
-        return ['slug' => 'paid', 'name' => 'CuePath Paid', 'monthly_amount' => (int) config('billing.prices.monthly'),
+        return ['slug' => 'paid', 'name' => 'CuePath Studio', 'monthly_amount' => (int) config('billing.prices.monthly'),
             'annual_amount' => (int) config('billing.prices.annual'), 'storage_bytes' => (int) config('billing.storage_bytes'),
             'additional_members' => (int) config('billing.additional_members'), 'features' => self::FEATURES,
             'active' => true, 'public' => true, 'version' => 0];

@@ -57,9 +57,9 @@ test("publishing keeps controls still, holds the previous graphic during a fade,
         "1",
     );
     await page
-        .getByRole("button", { name: "OBS output link", exact: false })
+        .getByRole("button", { name: "Live output link", exact: false })
         .click();
-    const url = await page.getByLabel("OBS output URL").inputValue();
+    const url = await page.getByLabel("Live output URL").inputValue();
     await page.getByLabel("Close dialog").click();
     const output = await context.newPage();
     await output.goto(url);

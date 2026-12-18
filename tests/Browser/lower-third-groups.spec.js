@@ -69,9 +69,9 @@ test("a lower-third group reuses its design across a saved list of names", async
         "Brendy Mba",
     );
     await page
-        .getByRole("button", { name: "OBS output link", exact: false })
+        .getByRole("button", { name: "Live output link", exact: false })
         .click();
-    const outputUrl = await page.getByLabel("OBS output URL").inputValue();
+    const outputUrl = await page.getByLabel("Live output URL").inputValue();
     await page.getByLabel("Close dialog").click();
     const output = await context.newPage();
     await output.goto(outputUrl);

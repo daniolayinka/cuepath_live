@@ -1,4 +1,5 @@
 <script setup>
+import StudioPlanBenefits from "./StudioPlanBenefits.vue";
 import {
     computed,
     nextTick,
@@ -206,12 +207,12 @@ function openDemo() {
 const title = computed(
     () =>
         props.content?.hero_title ??
-        "Run your live\npresentations\nwith confidence.",
+        "Your live production studio, right in your browser.",
 );
 const description = computed(
     () =>
         props.content?.hero_description ??
-        "Scripture, lyrics, slides and speaker graphics. Prepare the next cue while the current moment stays on screen.",
+        "Switch the camera. Mix the sound. Cue what’s next.",
 );
 const money = (value) =>
     new Intl.NumberFormat("en-NG", {
@@ -227,32 +228,6 @@ const saving = computed(() =>
 const price = computed(() =>
     money(annual.value ? annualAmount.value : monthlyAmount.value),
 );
-const paidFeatures = computed(() => {
-    const available = props.defaultPaidPlan?.features ?? [
-        "bible",
-        "lower_third",
-        "excerpt",
-        "ticker",
-        "video",
-        "file",
-        "transcribe",
-        "branding",
-        "companion",
-        "team",
-    ];
-    return [
-        ["bible", "Bible passages and bookmarks"],
-        ["lower_third", "Speaker names and lower thirds"],
-        ["excerpt", "Excerpts and quotations"],
-        ["ticker", "Scrolling announcements"],
-        ["video", "Images, video and slideshows"],
-        ["file", "PDF, PowerPoint and Word text"],
-        ["transcribe", "Capture and review spoken words"],
-        ["companion", "Phone companion"],
-    ]
-        .filter(([key]) => available.includes(key))
-        .map(([key]) => copy(`paid_feature_${key}`));
-});
 const highlights = computed(() => [
     {
         icon: BookOpen,
@@ -360,13 +335,11 @@ const highlights = computed(() => [
             <section class="hero" aria-labelledby="hero-title">
                 <div class="wide hero-inner">
                     <div class="hero-copy">
-                        <p class="eyebrow">{{ copy("hero_1") }}</p>
                         <h1 id="hero-title">{{ title }}</h1>
                         <p class="hero-description">{{ description }}</p>
                         <a class="button hero-button" href="/start/register"
                             >{{ copy("hero_2") }}<ArrowRight :size="18"
                         /></a>
-                        <p class="hero-signature">{{ copy("hero_3") }}</p>
                     </div>
                     <div
                         class="output-gallery"
@@ -809,7 +782,7 @@ const highlights = computed(() => [
                                 copy("pricing_14")
                             }}</span>
                             <h3>
-                                {{ defaultPaidPlan?.name || "CuePath Paid" }}
+                                {{ defaultPaidPlan?.name || "CuePath Studio" }}
                             </h3>
                             <p class="plan-price" aria-live="polite">
                                 {{ price
@@ -818,31 +791,11 @@ const highlights = computed(() => [
                                 >
                             </p>
                             <p>{{ copy("pricing_15") }}</p>
-                            <ul>
-                                <li
-                                    v-for="feature in paidFeatures"
-                                    :key="feature"
-                                >
-                                    <Check :size="16" /> {{ feature }}
-                                </li>
-                                <li>
-                                    <Check :size="16" />
-                                    {{
-                                        (
-                                            (defaultPaidPlan?.storage_bytes ??
-                                                2000000000) / 1e9
-                                        ).toLocaleString("en-NG")
-                                    }}
-                                    GB media storage
-                                </li>
-                                <li>
-                                    <Check :size="16" /> Owner +
-                                    {{
-                                        defaultPaidPlan?.additional_members ?? 2
-                                    }}
-                                    additional teammates
-                                </li>
-                            </ul>
+                            <StudioPlanBenefits
+                                summary
+                                :plan="defaultPaidPlan"
+                                :overrides="content?.landing_copy"
+                            />
                             <a href="/start/billing" class="button"
                                 >{{ copy("pricing_16")
                                 }}<ArrowRight :size="17" /></a
@@ -851,6 +804,9 @@ const highlights = computed(() => [
                             }}</small>
                         </article>
                     </div>
+                    <p class="shared-output">
+                        {{ copy("pricing_shared_output") }}
+                    </p>
                     <a class="text-link pricing-link" href="/pricing"
                         >{{ copy("pricing_18") }}<ArrowUpRight :size="18"
                     /></a>
@@ -1199,11 +1155,6 @@ const highlights = computed(() => [
     min-height: var(--cuepath-button-height-lg);
     padding: var(--cuepath-button-padding-lg);
     font-size: var(--cuepath-button-font-size-lg);
-}
-.hero-signature {
-    font-size: 14px;
-    color: var(--cuepath-on-brand-muted);
-    margin: 14px 0 0 !important;
 }
 .output-gallery {
     position: absolute;
@@ -2106,9 +2057,6 @@ const highlights = computed(() => [
         font-size: var(--cuepath-type-lead);
         max-width: 340px;
         margin-bottom: 30px !important;
-    }
-    .hero-signature {
-        font-size: 11px;
     }
     .output-gallery {
         height: 240px;

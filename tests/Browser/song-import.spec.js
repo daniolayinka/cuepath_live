@@ -476,11 +476,11 @@ test("one Save song action persists a new song title, lyrics, artist and design"
         0,
     );
     await page
-        .getByRole("button", { name: "OBS output link", exact: true })
+        .getByRole("button", { name: "Live output link", exact: true })
         .click();
     await page.getByRole("button", { name: "Copy link", exact: true }).click();
     await expect(page.locator('.modal [role="status"]')).toHaveText(
-        "OBS link copied.",
+        "Live output link copied.",
     );
     await page
         .getByRole("button", { name: "Close dialog", exact: true })
@@ -587,10 +587,10 @@ test("song slides use smaller margins and fit long lyrics into the larger text a
     ).toHaveCSS("padding", "20px");
     await page.getByRole("button", { name: "Send Live", exact: true }).click();
     await page
-        .getByRole("button", { name: "OBS output link", exact: true })
+        .getByRole("button", { name: "Live output link", exact: true })
         .click();
     const link = await page
-        .getByLabel("OBS output URL", { exact: true })
+        .getByLabel("Live output URL", { exact: true })
         .inputValue();
     await page
         .getByRole("button", { name: "Close dialog", exact: true })

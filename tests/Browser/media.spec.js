@@ -71,10 +71,10 @@ async function uploadVideo(page) {
 }
 async function outputLink(page) {
     await page
-        .getByRole("button", { name: "OBS output link", exact: true })
+        .getByRole("button", { name: "Live output link", exact: true })
         .click();
     const url = await page
-        .getByLabel("OBS output URL", { exact: true })
+        .getByLabel("Live output URL", { exact: true })
         .inputValue();
     await page
         .getByRole("button", { name: "Close dialog", exact: true })
@@ -106,7 +106,7 @@ test("direct cloud upload plays in an independent output page and keeps running 
         document.querySelector('a[href^="/output/"]')?.getAttribute("href"),
     );
     await page
-        .getByRole("button", { name: "OBS output link", exact: true })
+        .getByRole("button", { name: "Live output link", exact: true })
         .click();
     const modal = page.locator(".modal");
     const link = await modal.locator("input[readonly]").first().inputValue();
