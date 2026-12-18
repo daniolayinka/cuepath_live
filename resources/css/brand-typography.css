@@ -1,5 +1,21 @@
 @font-face {
     font-family: "CuePath Display";
+    src: url("/fonts/cuepath-display-medium.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "CuePath Display";
+    src: url("/fonts/cuepath-display-semibold.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "CuePath Display";
     src: url("/fonts/cuepath-display-bold.woff2") format("woff2");
     font-style: normal;
     font-weight: 700;
@@ -9,9 +25,9 @@
 /* Brand lettering and selected large headings; controls and audience content retain their fonts. */
 .auth-layout .auth-story h1,
 .billing-page #billing-title {
-    font-family: "CuePath Display", "Plus Jakarta Sans", Arial, sans-serif;
-    font-weight: 700;
-    letter-spacing: -0.015em;
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-heading);
+    letter-spacing: normal;
     line-height: 1.25;
 }
 
@@ -21,8 +37,8 @@
 .auth-brand.auth-brand > span,
 .billing-brand.billing-brand > strong,
 .companion-brand.companion-brand > strong {
-    font-family: "CuePath Display", Arial, sans-serif;
-    font-weight: 700;
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-hero);
     letter-spacing: 0;
 }
 
@@ -39,6 +55,11 @@
  * audience-output typography when adjusting public-page typography.
  */
 :root {
+    --cuepath-font-display:
+        "CuePath Display", "Plus Jakarta Sans", Arial, sans-serif;
+    --cuepath-weight-hero: 700;
+    --cuepath-weight-heading: 600;
+    --cuepath-weight-secondary: 500;
     --cuepath-type-display: clamp(30px, calc(8px + 3.6vw), 60px);
     --cuepath-type-page-title: clamp(28px, calc(14px + 2.4vw), 48px);
     --cuepath-type-section: clamp(24px, calc(14px + 1.8vw), 42px);

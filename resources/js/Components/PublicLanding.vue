@@ -884,12 +884,6 @@ const highlights = computed(() => [
 </template>
 
 <style scoped>
-@font-face {
-    font-family: "CuePath Display";
-    src: url("/fonts/cuepath-display-bold.woff2") format("woff2");
-    font-weight: 700;
-    font-display: swap;
-}
 .landing {
     font:
         400 var(--cuepath-type-body)/1.65 Inter,
@@ -920,8 +914,8 @@ const highlights = computed(() => [
 .landing h1,
 .landing h2 {
     white-space: pre-line;
-    font-family: "CuePath Display", "Plus Jakarta Sans", sans-serif;
-    font-weight: 700;
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-hero);
     letter-spacing: -0.025em;
 }
 .landing h1 {
@@ -931,6 +925,8 @@ const highlights = computed(() => [
     margin: 0 0 30px;
 }
 .landing h2 {
+    font-weight: var(--cuepath-weight-heading);
+    letter-spacing: normal;
     font-size: var(--cuepath-type-section);
     line-height: 1.16;
     margin: 0 0 24px;
@@ -1404,6 +1400,9 @@ const highlights = computed(() => [
     color: var(--cuepath-lime);
 }
 .workflow-steps h3 {
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-secondary);
+    letter-spacing: normal;
     color: var(--cuepath-white);
     font-size: var(--cuepath-type-card-title);
     margin-bottom: 10px;
@@ -1950,6 +1949,9 @@ const highlights = computed(() => [
         margin-bottom: 20px;
     }
     .workflow-steps h3 {
+        font-family: var(--cuepath-font-display);
+        font-weight: var(--cuepath-weight-secondary);
+        letter-spacing: normal;
         font-size: var(--cuepath-type-card-title);
     }
     .workflow-steps p {
@@ -2065,10 +2067,7 @@ const highlights = computed(() => [
     .hero {
         padding-bottom: 0;
     }
-    .landing h2 {
-        font-size: var(--cuepath-type-section);
-        letter-spacing: -0.025em;
-    }
+
     .demo-section h2 {
         font-size: var(--cuepath-type-display);
     }
