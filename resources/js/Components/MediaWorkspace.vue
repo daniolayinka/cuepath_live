@@ -718,6 +718,10 @@ const preview = computed(() =>
                   selected.value.kind === "slideshow"
                       ? {
                             ...selected.value.metadata,
+                            transition:
+                                slideshowDraft.value?.id === selected.value.id
+                                    ? slideshowDraft.value.transition
+                                    : selected.value.metadata.transition,
                             slides: (selected.value.metadata.image_ids || [])
                                 .map((id) => {
                                     const image = assets.value.find(
@@ -758,10 +762,17 @@ watch(
     },
     { immediate: true },
 );
+const transitionNeedsSave = computed(
+    () =>
+        selected.value?.kind === "slideshow" &&
+        slideshowDraft.value?.id === selected.value.id &&
+        slideshowDraft.value.transition !== selected.value.metadata.transition,
+);
 const ready = computed(
     () =>
         !!selected.value &&
         selected.value.status === "ready" &&
+        !transitionNeedsSave.value &&
         !working.value &&
         !wordEditor.value &&
         !selected.value.metadata?.native_summary,
@@ -1587,6 +1598,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     "
                     @click="
                         control('page', {
+                            direction: 'reverse',
                             page:
                                 liveSlide > 1
                                     ? liveSlide - 1
@@ -1605,6 +1617,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     "
                     @click="
                         control('page', {
+                            direction: 'forward',
                             page:
                                 liveSlide <
                                 liveBackground.metadata.slides.length
@@ -1976,6 +1989,10 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                 >
                                     <option value="cut">Cut</option>
                                     <option value="fade">Fade</option>
+                                    <option value="zoom-dissolve">
+                                        Zoom Dissolve
+                                    </option>
+                                    <option value="push">Push</option>
                                 </select></label
                             >
                             <label class="media-checkbox"
@@ -1985,6 +2002,9 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                 />Loop slideshow</label
                             >
                         </details>
+                        <p v-if="transitionNeedsSave" class="field-help">
+                            Save the transition before sending this slideshow live.
+                        </p>
                         <div class="button-row">
                             <button
                                 class="primary"
@@ -2325,6 +2345,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                 "
                                 @click="
                                     control('page', {
+                                        direction: 'reverse',
                                         page:
                                             liveSlide > 1
                                                 ? liveSlide - 1
@@ -2360,6 +2381,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                 "
                                 @click="
                                     control('page', {
+                                        direction: 'forward',
                                         page:
                                             liveSlide <
                                             liveBackground.metadata.slides

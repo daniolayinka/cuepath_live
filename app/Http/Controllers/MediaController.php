@@ -183,7 +183,7 @@ class MediaController extends Controller
             'interval' => ['required', 'numeric', 'between:2,300'],
             'automatic' => ['required', 'boolean'],
             'loop' => ['required', 'boolean'],
-            'transition' => ['required', Rule::in(['cut', 'fade'])],
+            'transition' => ['required', Rule::in(['cut', 'fade', 'zoom-dissolve', 'push'])],
         ]);
         $this->validateGroup($request, $data['group_id'] ?? null, 'slideshow');
 
@@ -347,7 +347,7 @@ class MediaController extends Controller
 
     public function control(Request $request): JsonResponse
     {
-        $data = $request->validate(['asset_id' => ['required', 'uuid'], 'playback_id' => ['required', 'uuid'], 'action' => ['required', Rule::in(['play', 'pause', 'seek', 'settings', 'page'])], 'position' => ['required_if:action,seek', 'numeric', 'between:0,864000'], 'page' => ['required_if:action,page', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'hidden' => ['sometimes', 'boolean'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
+        $data = $request->validate(['asset_id' => ['required', 'uuid'], 'playback_id' => ['required', 'uuid'], 'action' => ['required', Rule::in(['play', 'pause', 'seek', 'settings', 'page'])], 'direction' => ['sometimes', Rule::in(['forward', 'reverse'])], 'position' => ['required_if:action,seek', 'numeric', 'between:0,864000'], 'page' => ['required_if:action,page', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'hidden' => ['sometimes', 'boolean'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
         $asset = MediaAsset::findOrFail($data['asset_id']);
         $this->authorizeAsset($request, $asset);
         $state = DB::transaction(function () use ($data, $asset): StudioState {
@@ -377,6 +377,7 @@ class MediaController extends Controller
                 abort_unless(in_array($asset->kind, ['pdf', 'docx', 'presentation', 'slides', 'slideshow']), 422);
                 abort_if($data['page'] > ($asset->kind === 'slideshow' ? count($background['metadata']['slides']) : ($background['metadata']['pages'] ?? 2000)), 422);
                 if ($asset->kind === 'slideshow') {
+                    $background['slide_direction'] = $data['direction'] ?? null;
                     $background['position'] = ($data['page'] - 1) * $background['metadata']['interval'];
                 }
                 $background['page'] = $data['page'];

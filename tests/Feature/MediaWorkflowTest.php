@@ -309,16 +309,18 @@ class MediaWorkflowTest extends TestCase
         foreach (['One', 'Two', 'Three'] as $title) {
             $ids[] = $this->postJson('/studio/media/assets', ['title' => $title, 'kind' => 'image', 'url' => 'https://media.example.test/'.$title.'.png'])->json('id');
         }
-        $data = ['title' => 'Announcements', 'images' => $ids, 'interval' => 5, 'automatic' => true, 'loop' => false, 'transition' => 'fade'];
+        $data = ['title' => 'Announcements', 'images' => $ids, 'interval' => 5, 'automatic' => true, 'loop' => false, 'transition' => 'zoom-dissolve'];
         $id = $this->postJson('/studio/media/slideshows', $data)->assertCreated()->assertJsonPath('metadata.image_ids', $ids)->json('id');
         $bg = $this->postJson('/studio/media/live', ['asset_id' => $id, 'playing' => true])->assertOk()->assertJsonCount(3, 'background.metadata.slides')->json('background');
-        $this->putJson("/studio/media/slideshows/$id", [...$data, 'images' => array_reverse($ids), 'interval' => 10])->assertOk();
+        $this->assertSame('zoom-dissolve', $bg['metadata']['transition']);
+        $this->putJson("/studio/media/slideshows/$id", [...$data, 'images' => array_reverse($ids), 'interval' => 10, 'transition' => 'push'])->assertOk()->assertJsonPath('metadata.transition', 'push');
+        $this->assertSame('zoom-dissolve', $state->fresh()->background['metadata']['transition']);
         $this->assertSame($ids[0], $state->fresh()->background['metadata']['slides'][0]['id']);
-        $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'page', 'page' => 2])->assertOk()->assertJsonPath('background.position', 5);
+        $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'page', 'page' => 2, 'direction' => 'reverse'])->assertOk()->assertJsonPath('background.slide_direction', 'reverse')->assertJsonPath('background.position', 5);
         $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'page', 'page' => 4])->assertUnprocessable();
         $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'pause'])->assertOk()->assertJsonPath('background.playing', false);
         $this->deleteJson('/studio/media/assets/'.$ids[0])->assertConflict();
-        $this->postJson('/studio/media/live', ['asset_id' => $id])->assertOk()->assertJsonPath('background.metadata.slides.0.id', $ids[2]);
+        $this->postJson('/studio/media/live', ['asset_id' => $id])->assertOk()->assertJsonPath('background.metadata.transition', 'push')->assertJsonPath('background.metadata.slides.0.id', $ids[2]);
         $this->patchJson('/studio/media/live', ['asset_id' => $id, 'playback_id' => $bg['playback_id'], 'action' => 'play'])->assertConflict();
     }
 

@@ -8,6 +8,9 @@ const props = defineProps({
 const emit = defineEmits(["ready", "error"]);
 const current = ref(null),
     failed = ref(false);
+const reverse = ref(false);
+let displayedIndex = -1,
+    displayedAnchor;
 let timer,
     generation = 0,
     requested = "",
@@ -44,6 +47,14 @@ async function sync() {
     try {
         await preload(slide);
         if (token !== generation) return;
+        const commanded =
+            bg.anchor_at !== displayedAnchor && bg.page === index + 1;
+        reverse.value =
+            commanded && bg.slide_direction
+                ? bg.slide_direction === "reverse"
+                : !bg.playing && index < displayedIndex;
+        displayedIndex = index;
+        displayedAnchor = bg.anchor_at;
         current.value = slide;
         failed.value = false;
         emit("ready");
@@ -86,7 +97,8 @@ onBeforeUnmount(() => {
         class="slideshow-layer"
         :class="{
             cover: background.fit === 'cover',
-            fade: background.metadata?.transition === 'fade',
+            [background.metadata?.transition || 'cut']: true,
+            reverse,
         }"
     >
         <Transition name="slide"
@@ -106,6 +118,7 @@ onBeforeUnmount(() => {
     position: absolute;
     inset: 0;
     background: #000;
+    overflow: hidden;
 }
 img {
     position: absolute;
@@ -121,9 +134,50 @@ img {
 .fade .slide-leave-active {
     transition: opacity 300ms ease;
 }
-.slide-enter-from,
-.slide-leave-to {
+.fade .slide-enter-from,
+.fade .slide-leave-to,
+.zoom-dissolve .slide-enter-from,
+.zoom-dissolve .slide-leave-to {
     opacity: 0;
+}
+.zoom-dissolve .slide-enter-active,
+.zoom-dissolve .slide-leave-active {
+    transition:
+        opacity 500ms ease,
+        transform 500ms ease;
+}
+.zoom-dissolve .slide-enter-from {
+    transform: scale(1.04);
+}
+.push {
+    --entry: 100%;
+    --exit: -100%;
+}
+.push.reverse {
+    --entry: -100%;
+    --exit: 100%;
+}
+.push .slide-enter-active,
+.push .slide-leave-active {
+    transition: transform 500ms ease;
+}
+.push .slide-enter-from {
+    transform: translateX(var(--entry));
+}
+.push .slide-leave-to {
+    transform: translateX(var(--exit));
+}
+@media (prefers-reduced-motion: reduce) {
+    .slideshow-layer img {
+        transition: none !important;
+        transform: none !important;
+    }
+    .slideshow-layer img.slide-enter-from {
+        opacity: 1;
+    }
+    .slideshow-layer img.slide-leave-active {
+        visibility: hidden;
+    }
 }
 .slide-retry {
     position: absolute;
