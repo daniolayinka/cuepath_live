@@ -153,7 +153,7 @@ for (const [label, kind] of [
             ),
         ).toHaveValue("Revised independent content");
         await editor
-            .getByRole("button", { name: "Save group", exact: true })
+            .getByRole("button", { name: "Save changes", exact: true })
             .click();
         await expect(editor.getByRole("status")).toHaveText("Group saved.");
         if (kind !== "ticker") {
@@ -170,6 +170,29 @@ for (const [label, kind] of [
         }
         await choose("second");
         await expect(middle).toContainText("Revised independent content");
+        if (kind === "lower_third") {
+            await library
+                .getByRole("button", {
+                    name: `Edit ${name} second`,
+                    exact: true,
+                })
+                .click();
+            await editor
+                .getByLabel("Title 1", { exact: true })
+                .fill("New organisation");
+            await editor
+                .getByRole("button", { name: "Save changes", exact: true })
+                .click();
+            await expect(middle).toContainText("New organisation");
+            await expect(
+                page
+                    .locator(".monitor:not(.live-monitor) .tag-subtitle")
+                    .last(),
+            ).toHaveText("New organisation");
+            await expect(page.locator(".live-monitor .canvas")).toContainText(
+                firstWords,
+            );
+        }
         expect(errors).toEqual([]);
     });
 }
