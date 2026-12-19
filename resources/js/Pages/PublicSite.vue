@@ -536,9 +536,9 @@ const price = computed(() =>
     line-height: 1.25;
 }
 .public-site h2 {
-    font-family: "CuePath Display", "Plus Jakarta Sans", sans-serif;
-    font-weight: 700;
-    letter-spacing: -0.015em;
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-heading);
+    letter-spacing: normal;
     font-size: var(--cuepath-type-section);
     margin: 0 0 20px;
 }
@@ -688,8 +688,8 @@ const price = computed(() =>
     background: #b1c51b;
 }
 .public-site h1 {
-    font-family: "CuePath Display", "Plus Jakarta Sans", sans-serif;
-    font-weight: 700;
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-hero);
     font-size: var(--cuepath-type-page-title);
     line-height: 1.14;
     margin: 0 0 24px;
@@ -1231,6 +1231,9 @@ const price = computed(() =>
     color: #73800e;
 }
 .workflow-grid h3 {
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-secondary);
+    letter-spacing: normal;
     font-size: var(--cuepath-type-card-title);
 }
 .product-gallery {

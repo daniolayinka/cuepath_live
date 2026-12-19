@@ -27,3 +27,7 @@ Other page titles cap at 48px, section headings at 42px, form headings at 34px a
 ## Product demonstration surface
 
 The product-demo section and its pinned screenshot stage use the user-approved `--cuepath-surface-demo` (#F1F2F9). Keep both surfaces identical through the scroll sequence. This is a supporting surface, not a replacement for the three brand colours. Crossfade screenshots using opacity only, preserve their aspect ratio, and switch without animation for reduced-motion users.
+
+## Public display typography
+
+Use the locally hosted faces registered in `resources/css/brand-typography.css`. Pair `--cuepath-font-display` with `--cuepath-weight-hero` (700) for hero headlines and wordmarks, `--cuepath-weight-heading` (600) for major page and section headings, and `--cuepath-weight-secondary` (500) for short supporting headings such as workflow steps and plan names. Use normal tracking at 500 and 600 and the existing fluid size scale. Keep body copy, buttons, form labels and audience output on their established type styles.

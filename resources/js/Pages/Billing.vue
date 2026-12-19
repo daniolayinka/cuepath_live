@@ -465,6 +465,9 @@ function checkout() {
     letter-spacing: -1px;
 }
 .billing-main h2 {
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-secondary);
+    letter-spacing: normal;
     font-size: var(--cuepath-type-card-title);
     margin: 0 0 15px;
 }

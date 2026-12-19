@@ -164,10 +164,9 @@ main {
     max-width: 800px;
 }
 h1 {
-    font:
-        700 var(--cuepath-type-page-title)/1.15 "CuePath Display",
-        sans-serif;
-    letter-spacing: -0.025em;
+    font: var(--cuepath-weight-heading) var(--cuepath-type-page-title)/1.15
+        var(--cuepath-font-display);
+    letter-spacing: normal;
     margin: 16px 0 24px;
     overflow-wrap: anywhere;
 }
@@ -203,6 +202,9 @@ h1 {
     padding: 24px;
 }
 .post-copy h2 {
+    font-family: var(--cuepath-font-display);
+    font-weight: var(--cuepath-weight-secondary);
+    letter-spacing: normal;
     font-size: var(--cuepath-type-card-title);
     line-height: 1.4;
     margin: 14px 0;

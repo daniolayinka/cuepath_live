@@ -432,10 +432,9 @@ const labels = {
     margin: 0 0 10px;
 }
 .customer-auth .auth-panel h1 {
-    font:
-        700 var(--cuepath-type-form-title)/1.22 "CuePath Display",
-        sans-serif;
-    letter-spacing: -0.025em;
+    font: var(--cuepath-weight-heading) var(--cuepath-type-form-title)/1.22
+        var(--cuepath-font-display);
+    letter-spacing: normal;
     margin: 0 0 10px;
 }
 .customer-auth .auth-panel .muted {
