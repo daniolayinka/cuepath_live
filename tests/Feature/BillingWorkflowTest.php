@@ -22,10 +22,10 @@ class BillingWorkflowTest extends TestCase
         Http::preventStrayRequests();
     }
 
-    private function order(User $user, string $interval = 'monthly'): string
+    private function order(User $user, string $interval = 'monthly', ?int $amount = null): string
     {
         $ref = 'CuePath'.str_replace('-', '', (string) Str::uuid());
-        DB::table('billing_payments')->insert(['id' => (string) Str::uuid(), 'reference' => $ref, 'user_id' => $user->id, 'interval' => $interval, 'amount' => config('billing.prices.'.$interval), 'currency' => 'NGN', 'environment' => 'sandbox', 'email' => $user->email, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('billing_payments')->insert(['id' => (string) Str::uuid(), 'reference' => $ref, 'user_id' => $user->id, 'interval' => $interval, 'amount' => $amount ?? config('billing.prices.'.$interval), 'currency' => 'NGN', 'environment' => 'sandbox', 'email' => $user->email, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
 
         return $ref;
     }
@@ -192,18 +192,18 @@ class BillingWorkflowTest extends TestCase
         $this->assertDatabaseMissing('billing_payments', ['user_id' => $user->id, 'interval' => 'test']);
     }
 
-    public function test_private_500_naira_payment_uses_normal_verification_and_webhooks_and_grants_one_day_once(): void
+    public function test_private_1000_naira_payment_uses_normal_verification_and_webhooks_and_grants_one_day_once(): void
     {
         $this->freezeTime();
         $user = User::factory()->create();
         config(['billing.test_checkout.enabled' => true, 'billing.test_checkout.emails' => [$user->email]]);
         Http::fake(['*/transaction/initiate' => Http::response(['data' => ['checkout_url' => 'https://sandbox-pay.squadco.com/test-checkout']])]);
-        $this->actingAs($user)->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout.amount', 50000)->where('testCheckout.days', 1)->etc());
+        $this->actingAs($user)->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout.amount', 100000)->where('testCheckout.days', 1)->etc());
         $this->post('/billing/checkout', ['interval' => 'test'])->assertRedirect('https://sandbox-pay.squadco.com/test-checkout');
         $payment = DB::table('billing_payments')->where('user_id', $user->id)->sole();
-        $this->assertSame(50000, (int) $payment->amount);
+        $this->assertSame(100000, (int) $payment->amount);
         $this->assertSame('test', $payment->interval);
-        Http::assertSent(fn ($request) => $request['amount'] === 50000 && $request['is_recurring'] === false && $request['pass_charge'] === false);
+        Http::assertSent(fn ($request) => $request['amount'] === 100000 && $request['is_recurring'] === false && $request['pass_charge'] === false);
         $this->assertNull($user->fresh()->paid_until);
         Http::fake(['*/transaction/verify/'.$payment->reference => Http::response($this->verified($user, $payment->reference))]);
         $this->get('/billing/return/'.$payment->reference)->assertRedirect('/billing');
@@ -216,6 +216,16 @@ class BillingWorkflowTest extends TestCase
         $this->assertDatabaseHas('billing_payments', ['reference' => $payment->reference, 'status' => 'paid', 'access_until' => $until]);
         $this->travel(25)->hours();
         $this->assertFalse(app(WorkspaceAccess::class)->paid($user->fresh()));
+    }
+
+    public function test_previously_initiated_private_payment_verifies_at_its_recorded_price(): void
+    {
+        $this->freezeTime();
+        $user = User::factory()->create();
+        $ref = $this->order($user, 'test', 50000);
+        Http::fake(['*/transaction/verify/'.$ref => Http::response($this->verified($user, $ref))]);
+        $this->actingAs($user)->get('/billing/return/'.$ref)->assertRedirect('/billing');
+        $this->assertDatabaseHas('billing_payments', ['reference' => $ref, 'amount' => 50000, 'status' => 'paid', 'access_until' => now()->addDay()->toDateTimeString()]);
     }
 
     public function test_private_checkout_switch_must_be_enabled_even_for_an_allowlisted_owner(): void

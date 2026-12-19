@@ -12,6 +12,8 @@ use Throwable;
 
 class SquadPayments
 {
+    private const TEST_CHECKOUT_AMOUNT_KOBO = 100_000;
+
     public function configured(): bool
     {
         $environment = config('billing.squad.environment');
@@ -31,7 +33,7 @@ class SquadPayments
 
     public function testCheckoutDetails(User $user): ?array
     {
-        return $this->testCheckoutAvailable($user) ? ['amount' => 50000, 'days' => 1] : null;
+        return $this->testCheckoutAvailable($user) ? ['amount' => self::TEST_CHECKOUT_AMOUNT_KOBO, 'days' => 1] : null;
     }
 
     private function endpoint(): string
@@ -49,7 +51,7 @@ class SquadPayments
         $plan = app(PlanCatalog::class)->find($planSlug);
         abort_unless($plan['active'] && ($plan['public'] || $interval === 'test'), 422, 'This plan is not open for checkout.');
         abort_if($interval !== 'test' && $user->paid_until?->isFuture() && ($user->billing_plan_slug ?: 'paid') !== $planSlug, 422, 'You can switch plans after your current paid period ends. Renew your existing plan to extend it.');
-        $amount = $interval === 'test' ? 50000 : $plan[$interval === 'annual' ? 'annual_amount' : 'monthly_amount'];
+        $amount = $interval === 'test' ? self::TEST_CHECKOUT_AMOUNT_KOBO : $plan[$interval === 'annual' ? 'annual_amount' : 'monthly_amount'];
         abort_unless(is_int($amount) && $amount > 0, 422);
         $reference = 'CuePath'.str_replace('-', '', (string) Str::uuid());
         $id = (string) Str::uuid();
