@@ -309,7 +309,7 @@ function checkout() {
                         <CreditCard :size="18" />{{
                             testForm.processing
                                 ? "Opening checkout…"
-                                : "Open ₦500 test checkout"
+                                : `Open ${money(testCheckout.amount)} test checkout`
                         }}
                     </button>
                 </form>
