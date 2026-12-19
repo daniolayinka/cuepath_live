@@ -1505,7 +1505,7 @@ onUnmounted(() => {
         }"
         @scroll.capture="rememberScroll"
     >
-        <Head title="Control room" />
+        <Head title="Studio - CuePath" />
         <TeamMembers v-if="teamOpen" @close="teamOpen = false" />
         <header class="topbar">
             <a
