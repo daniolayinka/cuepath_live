@@ -149,7 +149,9 @@ class TranscriptController extends Controller
         $state = DB::transaction(function () use ($group, $config, $transcriptEntry, $request): StudioState {
             $group->update(['config' => $config]);
             $state = StudioState::forUser(lock: true);
-            $state->snapshot = ['kind' => 'transcribe', ...$config, 'body' => $transcriptEntry->body, 'reference' => '', 'entry_id' => $transcriptEntry->id, 'logo_url' => empty($config['logo_id']) ? null : LogoAsset::findOrFail($config['logo_id'])->url];
+            $logo = LogoAsset::workspaceSelection($request->user());
+            $config['logo_id'] = $logo?->id;
+            $state->snapshot = ['kind' => 'transcribe', ...$config, 'body' => $transcriptEntry->body, 'reference' => '', 'entry_id' => $transcriptEntry->id, 'logo_url' => $logo?->url];
             app(PreviewComposition::class)->apply($request, $state);
             $state->revision++;
             $state->save();

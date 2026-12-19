@@ -142,7 +142,9 @@ class BibleApi
         if ($page) {
             $pages[] = $page;
         }
-        $logoUrl = empty($config['logo_id']) ? null : LogoAsset::findOrFail($config['logo_id'])->url;
+        $logo = LogoAsset::workspaceSelection(auth()->user());
+        $config['logo_id'] = $logo?->id;
+        $logoUrl = $logo?->url;
 
         return array_map(function ($page) use ($config, $chapter, $selection, $logoUrl) {
             $ranges = [];

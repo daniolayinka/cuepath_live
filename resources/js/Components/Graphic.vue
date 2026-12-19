@@ -24,7 +24,7 @@ const fontSize = computed(() => {
         const edge = partial.value ? 17 : 20;
         const width = partial.value ? 926 : quarter ? 1886 : 1880;
         const height =
-            (quarter ? 251 : 1080 - (s.value.logo_url ? 120 : edge) - edge) -
+            (quarter ? 251 : 1080 - (s.value.logo_url ? 175 : edge) - edge) -
             (s.value.reference ? (quarter ? 84 : 100) : 0);
         return fitsText(s.value.body, width, height, s.value.font_size || 86);
     }

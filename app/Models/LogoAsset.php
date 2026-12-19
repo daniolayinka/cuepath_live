@@ -23,6 +23,14 @@ class LogoAsset extends Model
 
     protected $appends = ['url'];
 
+    public static function workspaceSelection(User $user): ?self
+    {
+        $branding = StudioState::where('user_id', $user->workspaceId())->value('branding');
+        $id = $branding['logo_id'] ?? null;
+
+        return $id ? static::where('user_id', $user->workspaceId())->find($id) : null;
+    }
+
     public function getUrlAttribute(): string
     {
         return Storage::disk('public')->url($this->path);

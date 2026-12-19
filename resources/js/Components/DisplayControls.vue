@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from "vue";
+import { ref, inject } from "vue";
 import { SlidersHorizontal, ChevronDown, Blend } from "lucide-vue-next";
 import TypographyToolbar from "./TypographyToolbar.vue";
 import ScreenFormats from "./ScreenFormats.vue";
@@ -12,7 +12,8 @@ const props = defineProps({
     formats: { type: Boolean, default: true },
     disabled: Boolean,
 });
-const emit = defineEmits(["update:modelValue"]);
+const emit = defineEmits(["update:modelValue", "select-logo"]);
+const workspaceLogoDisabled = inject("workspaceLogoDisabled", false);
 const expanded = ref(false);
 function update(key, value) {
     emit("update:modelValue", { ...props.modelValue, [key]: value });
@@ -106,11 +107,12 @@ function update(key, value) {
                 ></label>
             </div>
             <label
-                >Logo<select
-                    :value="modelValue.logo_id ?? ''"
+                >Workspace logo<select
+                    :disabled="workspaceLogoDisabled"
+                    :value="branding.logo_id ?? ''"
                     @change="
-                        update(
-                            'logo_id',
+                        emit(
+                            'select-logo',
                             $event.target.value === ''
                                 ? null
                                 : Number($event.target.value),

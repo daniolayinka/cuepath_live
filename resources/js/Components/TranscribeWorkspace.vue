@@ -52,6 +52,7 @@ const props = defineProps({
     liveSnapshot: Object,
 });
 const emit = defineEmits([
+    "select-logo",
     "session-state",
     "open",
     "preview",
@@ -200,9 +201,10 @@ const preview = computed(() =>
               body: paragraph.value.body,
               reference: "",
               entry_id: paragraph.value.id,
+              logo_id: props.branding.logo_id,
               logo_url:
                   props.logos?.find(
-                      (l) => l.id === Number(config.value.logo_id),
+                      (l) => l.id === Number(props.branding.logo_id),
                   )?.url || null,
           }
         : null,
@@ -224,7 +226,7 @@ async function saveDesign() {
     mutating.value = true;
     try {
         await api(`/studio/transcribe/groups/${selectedId.value}`, "PATCH", {
-            config: config.value,
+            config: { ...config.value, logo_id: props.branding.logo_id },
         });
         selected.value.config = { ...config.value };
         flash("Design saved.");
@@ -241,7 +243,7 @@ async function publish(entry = paragraph.value, composition) {
     const result = await api(
         `/studio/transcribe/entries/${entry.id}/live`,
         "POST",
-        { config: config.value, composition },
+        { config: { ...config.value, logo_id: props.branding.logo_id }, composition },
     );
     if (selected.value) selected.value.config = { ...config.value };
     return result;
@@ -942,6 +944,7 @@ onBeforeUnmount(() => {
                     </button>
                 </nav>
                 <DisplayControls
+                    @select-logo="emit('select-logo', $event)"
                     :layout-controls="false"
                     v-model="config"
                     :branding="props.branding"

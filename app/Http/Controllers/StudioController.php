@@ -39,10 +39,12 @@ class StudioController extends Controller
     private function libraryData(User $user): array
     {
         if (! app(WorkspaceAccess::class)->paid($user)) {
-            return ['audioTransportAvailable' => false, 'songBookmarks' => [], 'items' => [], 'logos' => []];
+            return ['canSelectLogo' => false, 'audioTransportAvailable' => false, 'songBookmarks' => [], 'items' => [], 'logos' => []];
         }
 
         return [
+            'canSelectLogo' => app(WorkspaceAccess::class)->allows($user, 'branding'),
+            'branding' => StudioState::forUser(User::findOrFail($user->workspaceId()))->branding,
             'audioTransportAvailable' => app(StudioAudioTransport::class)->configured(),
             'songBookmarks' => DB::table('song_bookmarks')->where('user_id', $user->id)->pluck('graphic_item_id'),
             'items' => GraphicItem::where('user_id', $user->workspaceId())->latest('updated_at')->get(),
@@ -169,10 +171,9 @@ class StudioController extends Controller
         if (trim($data['kind'] === 'lower_third' ? $config['name'] : $config['body']) === '') {
             throw ValidationException::withMessages(['content' => 'Add text before sending this item to Live.']);
         }
-        if ($data['kind'] === 'lower_third' && $config['template'] === 'logo' && empty($config['logo_id'])) {
-            throw ValidationException::withMessages(['logo' => 'Choose a logo or use the template without a logo.']);
-        }
-        $config['logo_url'] = empty($config['logo_id']) ? null : LogoAsset::findOrFail($config['logo_id'])->url;
+        $logo = LogoAsset::workspaceSelection($request->user());
+        $config['logo_id'] = $logo?->id;
+        $config['logo_url'] = $logo?->url;
         $state = DB::transaction(function () use ($data, $config, $request) {
             $state = StudioState::forUser(lock: true);
             $state->snapshot = ['kind' => $data['kind'], ...$config];
@@ -202,13 +203,28 @@ class StudioController extends Controller
         return response()->json($state->livePayload());
     }
 
+    public function selectLogo(Request $request): JsonResponse
+    {
+        $ownerId = $request->user()->workspaceId();
+        $data = $request->validate(['logo_id' => ['present', 'nullable', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', $ownerId)]]);
+        $branding = DB::transaction(function () use ($ownerId, $data) {
+            $state = StudioState::forUser(User::findOrFail($ownerId), lock: true);
+            $state->branding = [...$state->branding, 'logo_id' => $data['logo_id']];
+            $state->save();
+
+            return $state->branding;
+        });
+
+        return response()->json(['branding' => $branding]);
+    }
+
     public function branding(Request $request): JsonResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'foreground' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo_id' => ['nullable', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', $request->user()->workspaceId())], 'fade_ms' => ['required', 'integer', 'between:100,1500'], 'reduced_motion' => ['required', 'boolean']]);
         $state = DB::transaction(function () use ($data) {
             $state = StudioState::forUser(lock: true);
             $shared = StudioState::forUser(User::findOrFail(auth()->user()->workspaceId()), lock: true);
-            $shared->branding = collect($data)->except(['fade_ms', 'reduced_motion'])->all();
+            $shared->branding = ['logo_id' => $shared->branding['logo_id'] ?? null, ...collect($data)->except(['fade_ms', 'reduced_motion'])->all()];
             $shared->save();
             $state->branding = $shared->branding;
             $state->fade_ms = $data['fade_ms'];

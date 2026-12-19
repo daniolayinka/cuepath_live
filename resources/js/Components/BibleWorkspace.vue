@@ -15,7 +15,7 @@ const props = defineProps({
     memory: { type: Object, default: () => ({}) },
     liveSnapshot: Object,
 });
-const emit = defineEmits(["preview", "ready", "send"]);
+const emit = defineEmits(["select-logo", "preview", "ready", "send"]);
 props.memory.bookmarks ||= [];
 delete props.memory.recent;
 if (props.memory.libraryView === "recent") props.memory.libraryView = "browse";
@@ -376,12 +376,12 @@ function payload() {
         book: book.value,
         chapter: chapter.value,
         verses: [...selected.value],
-        config: { ...config.value },
+        config: { ...config.value, logo_id: props.branding.logo_id },
         slide_index: slideIndex.value,
     };
 }
 watch(
-    [selected, config, canUsePassage],
+    [selected, config, canUsePassage, () => props.branding.logo_id, () => props.logos],
     () => {
         if (!canUsePassage.value) return;
         const desiredSlide = restoringSlide ?? slideIndex.value;
@@ -393,7 +393,7 @@ watch(
         slides.value = bibleSlides(
             passage.value,
             selected.value,
-            config.value,
+            { ...config.value, logo_id: props.branding.logo_id },
             loadedLocation.value.translation,
             props.logos,
         );
@@ -631,6 +631,7 @@ onUnmounted(() => {
                 >
             </div>
             <DisplayControls
+                    @select-logo="emit('select-logo', $event)"
                 :layout-controls="false"
                 v-model="config"
                 :branding="branding"

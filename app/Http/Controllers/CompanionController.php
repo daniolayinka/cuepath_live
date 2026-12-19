@@ -152,7 +152,8 @@ class CompanionController extends Controller
                     $slides = array_map(fn ($entry) => ['name' => $entry['name'], 'subtitle' => $entry['subtitle'] ?? ''], $item->people ?? []);
                 }
                 abort_unless(isset($slides[$index]), 422, 'No more slides in this item.');
-                $logo = empty($config['logo_id']) ? null : LogoAsset::where('user_id', $target->workspaceId())->find($config['logo_id']);
+                $logo = LogoAsset::workspaceSelection($target);
+                $config['logo_id'] = $logo?->id;
                 $state->snapshot = ['kind' => $item->kind, ...$config, ...$slides[$index], 'logo_url' => $logo?->url];
                 $state->companion_cursor = ['type' => 'item', 'id' => $item->id, 'index' => $index, 'count' => count($slides), 'revision' => $state->revision + 1];
             } else {

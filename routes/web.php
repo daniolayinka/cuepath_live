@@ -238,6 +238,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
     Route::post('/studio/logos', [StudioController::class, 'upload']);
     Route::post('/studio/live', [StudioController::class, 'publish']);
     Route::delete('/studio/live', [StudioController::class, 'clear']);
+    Route::patch('/studio/branding', [StudioController::class, 'selectLogo']);
     Route::put('/studio/branding', [StudioController::class, 'branding']);
     Route::post('/studio/output/regenerate', [StudioController::class, 'regenerate'])->middleware('throttle:10,1');
 });

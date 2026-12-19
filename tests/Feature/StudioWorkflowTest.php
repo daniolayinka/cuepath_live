@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Events\LiveStateChanged;
 use App\Models\GraphicItem;
+use App\Models\LogoAsset;
 use App\Models\MediaAsset;
 use App\Models\StudioState;
 use App\Models\User;
@@ -441,9 +442,6 @@ class StudioWorkflowTest extends TestCase
         $body = $this->graphic();
         $body['config']['logo_id'] = 999;
         $this->postJson('/studio/live', $body)->assertUnprocessable();
-        $body = $this->graphic();
-        $body['config']['template'] = 'logo';
-        $this->postJson('/studio/live', $body)->assertUnprocessable();
         $this->assertSame(1, $state->fresh()->revision);
     }
 
@@ -455,9 +453,36 @@ class StudioWorkflowTest extends TestCase
         Storage::disk('public')->assertExists($asset['path']);
         $body = $this->graphic();
         $body['config']['template'] = 'logo';
-        $body['config']['logo_id'] = $asset['id'];
+        $this->patchJson('/studio/branding', ['logo_id' => $asset['id']])->assertOk();
         $this->postJson('/studio/live', $body)->assertOk()->assertJsonPath('snapshot.logo_url', $asset['url']);
         $this->postJson('/studio/logos', ['logo' => UploadedFile::fake()->create('script.svg', 1, 'image/svg+xml')])->assertUnprocessable();
+    }
+
+    public function test_workspace_logo_is_shared_by_songs_and_lower_thirds_until_explicitly_cleared(): void
+    {
+        $state = $this->owner();
+        $before = $state->branding;
+        $owner = auth()->user();
+        $first = LogoAsset::create(['name' => 'First', 'path' => 'logos/first.png']);
+        $second = LogoAsset::create(['name' => 'Second', 'path' => 'logos/second.png']);
+        $song = [...$this->graphic(), 'kind' => 'song', 'lyrics' => 'Verse one'];
+        $song['config']['layout'] = 'full';
+        $song['config']['logo_id'] = $first->id;
+        $this->postJson('/studio/live', $song)->assertOk()->assertJsonPath('snapshot.logo_url', null);
+        $onAir = $state->fresh()->snapshot;
+        $this->patchJson('/studio/branding', ['logo_id' => $second->id])->assertOk()->assertJsonPath('branding.logo_id', $second->id);
+        $this->assertSame($onAir, $state->fresh()->snapshot);
+        $this->assertEquals([...$before, 'logo_id' => $second->id], $state->fresh()->branding);
+        foreach ([$song, [...$song, 'title' => 'Another song'], $this->graphic()] as $graphic) {
+            $this->postJson('/studio/live', $graphic)->assertOk()->assertJsonPath('snapshot.logo_url', $second->url);
+        }
+        $this->actingAs(User::factory()->create());
+        $this->patchJson('/studio/branding', ['logo_id' => $second->id])->assertUnprocessable();
+        $this->postJson('/studio/live', $this->graphic())->assertOk()->assertJsonPath('snapshot.logo_url', null);
+        $this->actingAs($owner);
+        $this->patchJson('/studio/branding', ['logo_id' => null])->assertOk();
+        $this->assertSame($second->url, $state->fresh()->snapshot['logo_url']);
+        $this->postJson('/studio/live', $song)->assertOk()->assertJsonPath('snapshot.logo_url', null);
     }
 
     public function test_regeneration_revokes_the_old_url_and_channel_without_leaking_the_new_token(): void

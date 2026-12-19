@@ -3,7 +3,7 @@ import BrandLogo from "../Components/BrandLogo.vue";
 import ThemePicker from "../Components/ThemePicker.vue";
 import { readBrowserValue } from "../lib/browser-storage";
 import "../../css/studio-theme.css";
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { ref, computed, provide, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import {
     CreditCard,
@@ -89,6 +89,7 @@ import { stillSlideshow, mediaPosition } from "../lib/media";
 import { usePreviewBackground } from "../lib/preview-background";
 const props = defineProps({
     audioTransportAvailable: Boolean,
+    canSelectLogo: Boolean,
     items: Array,
     songBookmarks: { type: Array, default: () => [] },
     logos: Array,
@@ -777,6 +778,7 @@ const snapshot = computed(() => {
         selectedSection.value,
         selectedEntry.value,
     );
+    s.logo_id = branding.value.logo_id;
     s.logo_url =
         logos.value.find((l) => l.id === Number(s.logo_id))?.url || null;
     return s;
@@ -1067,7 +1069,7 @@ function payload() {
     return {
         kind: draft.value.kind,
         title: draft.value.title,
-        config: copy(draft.value.config),
+        config: { ...copy(draft.value.config), logo_id: branding.value.logo_id ?? null },
         sections: copy(draft.value.sections),
         people: copy(draft.value.people || []),
         excerpts: copy(draft.value.excerpts || []),
@@ -1235,6 +1237,7 @@ function entryIsLive(index) {
         kind.value === "song" ? index : selectedSection.value,
         kind.value === "song" ? selectedEntry.value : index,
     );
+    snapshot.logo_id = branding.value.logo_id;
     snapshot.logo_url =
         logos.value.find((logo) => logo.id === Number(snapshot.logo_id))?.url ||
         null;
@@ -1338,6 +1341,19 @@ async function clear() {
         if (next.revision >= (live.value?.revision || 0)) live.value = next;
     });
 }
+provide("workspaceLogoDisabled", computed(() => !props.canSelectLogo || busy.value));
+async function persistWorkspaceLogo(id) {
+    libraryGeneration++;
+    try {
+        const result = await api("/studio/branding", "PATCH", { logo_id: id });
+        branding.value = result.branding;
+    } finally {
+        libraryGeneration++;
+    }
+}
+function selectWorkspaceLogo(id) {
+    return run(() => persistWorkspaceLogo(id));
+}
 async function upload(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1346,8 +1362,7 @@ async function upload(event) {
         body.append("logo", file);
         const logo = await api("/studio/logos", "POST", body);
         logos.value.unshift(logo);
-        draft.value.config.logo_id = logo.id;
-        if (modal.value === "branding") preferences.value.logo_id = logo.id;
+        await persistWorkspaceLogo(logo.id);
     }, "Logo uploaded.");
     event.target.value = "";
 }
@@ -1365,10 +1380,11 @@ async function savePreferences() {
             const result = await api(
                 "/studio/branding",
                 "PUT",
-                preferences.value,
+                { ...preferences.value, logo_id: undefined },
             );
             branding.value = result.branding;
             live.value = {
+                ...live.value,
                 snapshot: result.snapshot,
                 revision: result.revision,
                 fade_ms: result.fade_ms,
@@ -1457,6 +1473,7 @@ async function refreshLibrary() {
         if (generation !== libraryGeneration) return;
         items.value = data.items.map((item) => identifiedItem(item));
         logos.value = data.logos;
+        if (data.branding) branding.value = data.branding;
         if (!bookmarking.value.size)
             songBookmarks.value = new Set(data.songBookmarks || []);
     } catch {
@@ -1827,6 +1844,7 @@ onUnmounted(() => {
                 @send="publish"
             />
             <TranscribeWorkspace
+                @select-logo="selectWorkspaceLogo"
                 v-if="!freeWorkspace && transcribeMounted"
                 v-show="kind === 'transcribe'"
                 :main-input="
@@ -1848,6 +1866,7 @@ onUnmounted(() => {
                 @open="changeKind('transcribe')"
             />
             <BibleWorkspace
+                @select-logo="selectWorkspaceLogo"
                 v-if="bibleMounted"
                 v-show="kind === 'bible'"
                 ref="bibleWorkspace"
@@ -2133,6 +2152,7 @@ onUnmounted(() => {
                 <details class="display-controls-shell" :open="!songEditing">
                     <summary v-show="songEditing">Display options</summary>
                     <DisplayControls
+                        @select-logo="selectWorkspaceLogo"
                         :layout-controls="false"
                         :model-value="draft.config"
                         @update:model-value="updateAppearance"
@@ -2715,8 +2735,8 @@ onUnmounted(() => {
                         ></label>
                     </div>
                     <label
-                        >Default logo<select v-model="preferences.logo_id">
-                            <option :value="null">No logo</option>
+                        >Workspace logo<select :value="branding.logo_id ?? ''" :disabled="busy || !canSelectLogo" @change="selectWorkspaceLogo(Number($event.target.value) || null)">
+                            <option value="">No logo</option>
                             <option
                                 v-for="logo in logos"
                                 :key="logo.id"
