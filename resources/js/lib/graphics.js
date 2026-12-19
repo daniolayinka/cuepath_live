@@ -105,6 +105,27 @@ export function songSlides(item) {
         }),
     ];
 }
+export function savedGroupContent(active, saved, selectedIndex) {
+    if (active.id !== saved.id || active.kind !== saved.kind) return null;
+    const field = { lower_third: "people", excerpt: "excerpts" }[saved.kind];
+    if (!field) return null;
+
+    const rows = saved[field];
+    const selectedId = active[field]?.[selectedIndex]?.id;
+    const position = rows.findIndex((row) => row.id === selectedId);
+    return {
+        content: {
+            title: saved.title,
+            [field]: rows,
+            updated_at: saved.updated_at,
+        },
+        index:
+            position >= 0
+                ? position
+                : Math.max(0, Math.min(selectedIndex, rows.length - 1)),
+    };
+}
+
 export function snapshotFor(item, section = 0, entry = 0) {
     const { kind, config } = item;
     return {

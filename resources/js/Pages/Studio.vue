@@ -71,6 +71,7 @@ import {
     blankItem,
     copy,
     snapshotFor,
+    savedGroupContent,
     songLyrics,
     songSlides,
     splitLyrics,
@@ -238,12 +239,25 @@ watch(songLibraryView, (value) => {
 function openSongEditor(item = null) {
     if (songLibraryEditor.value?.open(item)) songLibraryView.value = "editor";
 }
-function songContentSaved(item) {
+function libraryContentSaved(item) {
+    const saved = identifiedItem(
+        item,
+        items.value.find((current) => current.id === item.id),
+    );
     libraryGeneration++;
     items.value = [
-        identifiedItem(item),
+        saved,
         ...items.value.filter((saved) => saved.id !== item.id),
     ];
+    if (kind.value !== saved.kind) return;
+    const update = savedGroupContent(draft.value, saved, selectedEntry.value);
+    if (!update) return;
+    draft.value = { ...draft.value, ...copy(update.content) };
+    baseline.value = JSON.stringify({
+        ...JSON.parse(baseline.value || "{}"),
+        ...update.content,
+    });
+    selectedEntry.value = update.index;
 }
 function libraryItemRemoved(id) {
     libraryGeneration++;
@@ -1958,7 +1972,7 @@ onUnmounted(() => {
                     :memory="groupEditorMemory"
                     :session="groupEditorSessions[kind]"
                     :branding="branding"
-                    :commit="songContentSaved"
+                    :commit="libraryContentSaved"
                     :remove="libraryItemRemoved"
                     @cancel="libraryView = 'all'"
                 />
@@ -1969,7 +1983,7 @@ onUnmounted(() => {
                     :memory="workspace.songEditor"
                     :branding="branding"
                     :session="songEditorSession"
-                    :commit="songContentSaved"
+                    :commit="libraryContentSaved"
                     @cancel="libraryView = onlyBookmarks ? 'bookmarked' : 'all'"
                 />
                 <div
