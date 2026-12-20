@@ -1353,23 +1353,6 @@ small {
     justify-content: center;
     padding: 95px 140px;
 }
-.card-brand {
-    height: 100px;
-    position: absolute;
-    top: 65px;
-    left: 140px;
-    right: 140px;
-    display: flex;
-    justify-content: center;
-}
-.card-brand img {
-    max-width: 230px;
-    max-height: 100px;
-    object-fit: contain;
-    background: #fff;
-    padding: 10px;
-    border-radius: 4px;
-}
 .card-content {
     max-height: 850px;
     display: flex;
@@ -1412,11 +1395,6 @@ small {
 .layout-right .text-card {
     left: auto;
 }
-.layout-left .card-brand,
-.layout-right .card-brand {
-    left: 90px;
-    right: 90px;
-}
 .layout-quarter .text-card {
     top: auto;
     bottom: 0;
@@ -1442,14 +1420,6 @@ small {
 .kind-song.layout-left .text-card,
 .kind-song.layout-right .text-card {
     padding: 17px;
-}
-.kind-song.has-logo .text-card {
-    padding-top: 175px;
-}
-.kind-song .card-brand {
-    top: 65px;
-    left: 20px;
-    right: 20px;
 }
 .kind-song .card-content {
     max-height: none;

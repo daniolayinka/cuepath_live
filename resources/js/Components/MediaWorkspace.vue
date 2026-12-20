@@ -1351,6 +1351,32 @@ function leave(event) {
         event.returnValue = "";
     }
 }
+const presenterMode = ref("off");
+watch([() => props.active, selectedId, () => liveBackground.value?.playback_id, wordEditor], () => {
+    presenterMode.value = "off";
+});
+function presenterKey(event) {
+    if (presenterMode.value === "off" || !props.active || wordEditor.value || props.busy ||
+        event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.target?.isContentEditable || event.target?.closest?.("input, textarea, select, [role=textbox]") ||
+        document.querySelector("dialog[open], [aria-modal=true]")) return;
+    if (!["pdf", "docx", "presentation"].includes(selected.value?.kind)) return;
+    const delta = { PageDown: 1, ArrowRight: 1, PageUp: -1, ArrowLeft: -1 }[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    if (event.repeat || working.value) return;
+    const toLive = presenterMode.value === "live";
+    if (toLive && !selectedLive.value) return;
+    const current = Number(toLive ? liveBackground.value.page : page.value) || 1;
+    const last = toLive ? liveBackground.value.metadata?.pages || pages.value : pages.value;
+    const next = current + delta;
+    if (next < 1 || next > last) return;
+    if (toLive) void control("page", { page: next });
+    else {
+        page.value = next;
+        pageWindow.value = Math.floor((next - 1) / 12) * 12;
+    }
+}
 onMounted(() => {
     load();
     clockTimer = setInterval(() => (now.value = Date.now()), 500);
@@ -1368,6 +1394,7 @@ onMounted(() => {
     window.addEventListener("beforeunload", leave);
     document.addEventListener("click", closeGroupTypes);
     document.addEventListener("keydown", closeMediaMenus);
+    document.addEventListener("keydown", presenterKey);
 });
 onBeforeUnmount(() => {
     request?.abort();
@@ -1377,6 +1404,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("beforeunload", leave);
     document.removeEventListener("click", closeGroupTypes);
     document.removeEventListener("keydown", closeMediaMenus);
+    document.removeEventListener("keydown", presenterKey);
 });
 function rememberMetadata(data) {
     const asset = all.value.find((a) => a.id === data.id);
@@ -2184,6 +2212,14 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             <h3>Document pages</h3>
                             <span>{{ page }} / {{ pages }}</span>
                         </div>
+                        <div class="field-row" role="group" aria-label="Presenter control">
+                            <span>Presenter control</span>
+                            <div class="button-row">
+                                <button v-for="mode in ['off','preview','live']" :key="mode" type="button" class="secondary"
+                                    :aria-pressed="presenterMode === mode" :disabled="mode === 'live' && !selectedLive"
+                                    @click="presenterMode = mode">{{ {off:'Off', preview:'Preview', live:'Live'}[mode] }}</button>
+                            </div>
+                        </div>
                         <label
                             >Go to page<input
                                 v-model.number="page"
@@ -2989,4 +3025,8 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
     font-size: 11px;
     font-weight: 600;
 }
+</style>
+
+<style scoped>
+[aria-label="Presenter control"] button[aria-pressed="true"] { outline: 2px solid currentColor; }
 </style>

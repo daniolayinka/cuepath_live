@@ -55,6 +55,7 @@ onUnmounted(() => {
                 :audio="state?.audio"
                 :output-token="token"
                 :snapshot="state?.snapshot"
+                :logo-overlay="state?.logo_overlay"
                 :ticker="state?.ticker"
                 :background="state?.background"
                 :prepared="state?.prepared_media"

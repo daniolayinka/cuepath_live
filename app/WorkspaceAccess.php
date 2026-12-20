@@ -103,9 +103,12 @@ class WorkspaceAccess
 
     public function filterOutput(?User $user, array $payload): array
     {
+        if (isset($payload['logo_overlay']) && (! $user || ! $this->allows($user, 'branding'))) {
+            $payload['logo_overlay'] = null;
+        }
         if ($user && (! $user->is_active || ! $this->owner($user)?->is_active)) {
             $payload['entitlement'] = 'disabled';
-            foreach (['snapshot', 'ticker', 'background', 'prepared_media', 'audio'] as $key) {
+            foreach (['snapshot', 'logo_overlay', 'ticker', 'background', 'prepared_media', 'audio'] as $key) {
                 $payload[$key] = null;
             }
 

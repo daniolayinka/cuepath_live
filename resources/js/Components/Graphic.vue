@@ -24,7 +24,7 @@ const fontSize = computed(() => {
         const edge = partial.value ? 17 : 20;
         const width = partial.value ? 926 : quarter ? 1886 : 1880;
         const height =
-            (quarter ? 251 : 1080 - (s.value.logo_url ? 175 : edge) - edge) -
+            (quarter ? 251 : 1080 - 2 * edge) -
             (s.value.reference ? (quarter ? 84 : 100) : 0);
         return fitsText(s.value.body, width, height, s.value.font_size || 86);
     }
@@ -50,7 +50,6 @@ const fontSize = computed(() => {
         :class="[
             `kind-${s.kind}`,
             `layout-${s.layout}`,
-            { 'has-logo': s.logo_url && s.layout !== 'quarter' },
         ]"
         :style="{
             '--bg': s.transparent ? 'transparent' : s.background,
@@ -88,9 +87,6 @@ const fontSize = computed(() => {
             </div>
         </div>
         <div v-else class="text-card">
-            <div v-if="s.logo_url && s.layout !== 'quarter'" class="card-brand">
-                <img :src="s.logo_url" alt="" />
-            </div>
             <div class="card-content">
                 <div class="card-body" :style="{ fontSize: `${fontSize}px` }">
                     {{ s.body }}

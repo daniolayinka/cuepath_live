@@ -17,7 +17,8 @@ document.documentElement.classList.add("obs-document");
 
             :output-token="token"
             :snapshot="state?.snapshot"
-            :ticker="state?.ticker"
+            :logo-overlay="state?.logo_overlay"
+                :ticker="state?.ticker"
             :background="state?.background"
             :prepared="state?.prepared_media"
             :quiet="false"

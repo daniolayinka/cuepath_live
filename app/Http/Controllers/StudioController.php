@@ -203,6 +203,29 @@ class StudioController extends Controller
         return response()->json($state->livePayload());
     }
 
+    public function setLogoOverlay(Request $request): JsonResponse
+    {
+        app(WorkspaceAccess::class)->requireFeature($request->user(), 'branding');
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'logo_id' => ['nullable', 'required_if:enabled,true', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', $request->user()->workspaceId())],
+            'corner' => ['required', Rule::in(['top-left', 'top-right', 'bottom-left', 'bottom-right'])],
+            'avoid_ticker' => ['required', 'boolean'],
+        ]);
+        $state = DB::transaction(function () use ($data, $request) {
+            $state = StudioState::forUser(lock: true);
+            $logo = isset($data['logo_id']) ? LogoAsset::where('user_id', $request->user()->workspaceId())->findOrFail($data['logo_id']) : null;
+            $state->logo_overlay = [...$data, 'url' => $logo?->url];
+            $state->revision++;
+            $state->save();
+
+            return $state;
+        });
+        $this->notify($state);
+
+        return response()->json($state->livePayload());
+    }
+
     public function selectLogo(Request $request): JsonResponse
     {
         $ownerId = $request->user()->workspaceId();

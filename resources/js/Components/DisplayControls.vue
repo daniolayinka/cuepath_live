@@ -1,10 +1,12 @@
 <script setup>
-import { ref, inject } from "vue";
+import { inject } from "vue";
 import { SlidersHorizontal, ChevronDown, Blend } from "lucide-vue-next";
 import TypographyToolbar from "./TypographyToolbar.vue";
+import StudioPopover from "./StudioPopover.vue";
 import ScreenFormats from "./ScreenFormats.vue";
 const props = defineProps({
     modelValue: Object,
+    showLogo: Boolean,
     logos: { type: Array, default: () => [] },
     branding: { type: Object, default: () => ({}) },
     defaultAlign: { type: String, default: "center" },
@@ -14,7 +16,6 @@ const props = defineProps({
 });
 const emit = defineEmits(["update:modelValue", "select-logo"]);
 const workspaceLogoDisabled = inject("workspaceLogoDisabled", false);
-const expanded = ref(false);
 function update(key, value) {
     emit("update:modelValue", { ...props.modelValue, [key]: value });
 }
@@ -31,16 +32,81 @@ function update(key, value) {
                 :default-align="defaultAlign"
                 @update:model-value="emit('update:modelValue', $event)"
             />
-            <button
-                type="button"
-                class="appearance-toggle"
-                :aria-expanded="expanded"
-                @click="expanded = !expanded"
-            >
-                <SlidersHorizontal :size="16" />Appearance<ChevronDown
-                    :size="14"
-                />
-            </button>
+            <StudioPopover label="Appearance" button-class="appearance-toggle">
+                <template #trigger
+                    ><SlidersHorizontal :size="16" />Appearance<ChevronDown
+                        :size="14"
+                /></template>
+                <div class="appearance-options">
+                    <div class="field-row">
+                        <strong>Appearance</strong
+                        ><button
+                            type="button"
+                            class="text-button"
+                            @click="
+                                emit('update:modelValue', {
+                                    ...modelValue,
+                                    background:
+                                        branding.background || '#172239',
+                                    foreground:
+                                        branding.foreground || '#FFFFFF',
+                                    accent: branding.accent || '#B89A5A',
+                                    logo_id: branding.logo_id || null,
+                                })
+                            "
+                        >
+                            Use defaults
+                        </button>
+                    </div>
+                    <div class="colour-fields">
+                        <label
+                            v-for="[field, title] in [
+                                ['background', 'Background'],
+                                ['foreground', 'Text'],
+                                ['accent', 'Accent'],
+                            ]"
+                            :key="field"
+                            ><span>{{ title }}</span>
+                            <div class="colour-input">
+                                <input
+                                    type="color"
+                                    :value="modelValue[field]"
+                                    :aria-label="`${title} colour`"
+                                    @input="update(field, $event.target.value)"
+                                /><input
+                                    :value="modelValue[field]"
+                                    maxlength="7"
+                                    :aria-label="`${title} hex colour`"
+                                    @input="update(field, $event.target.value)"
+                                /></div
+                        ></label>
+                    </div>
+                    <label v-if="showLogo"
+                        >Workspace logo<select
+                            :disabled="workspaceLogoDisabled"
+                            :value="branding.logo_id ?? ''"
+                            @change="
+                                emit(
+                                    'select-logo',
+                                    $event.target.value === ''
+                                        ? null
+                                        : Number($event.target.value),
+                                )
+                            "
+                        >
+                            <option value="">No logo</option>
+                            <option
+                                v-for="logo in logos"
+                                :key="logo.id"
+                                :value="logo.id"
+                            >
+                                {{ logo.name }}
+                            </option>
+                        </select></label
+                    >
+                    <slot />
+                </div>
+            </StudioPopover>
         </div>
         <div v-if="layoutControls" class="display-layout">
             <ScreenFormats
@@ -64,77 +130,17 @@ function update(key, value) {
                 <Blend :size="18" aria-hidden="true" />
             </button>
         </div>
-        <div v-if="expanded" class="appearance-options">
-            <div class="field-row">
-                <strong>Appearance</strong
-                ><button
-                    type="button"
-                    class="text-button"
-                    @click="
-                        emit('update:modelValue', {
-                            ...modelValue,
-                            background: branding.background || '#172239',
-                            foreground: branding.foreground || '#FFFFFF',
-                            accent: branding.accent || '#B89A5A',
-                            logo_id: branding.logo_id || null,
-                        })
-                    "
-                >
-                    Use defaults
-                </button>
-            </div>
-            <div class="colour-fields">
-                <label
-                    v-for="[field, title] in [
-                        ['background', 'Background'],
-                        ['foreground', 'Text'],
-                        ['accent', 'Accent'],
-                    ]"
-                    :key="field"
-                    ><span>{{ title }}</span>
-                    <div class="colour-input">
-                        <input
-                            type="color"
-                            :value="modelValue[field]"
-                            :aria-label="`${title} colour`"
-                            @input="update(field, $event.target.value)"
-                        /><input
-                            :value="modelValue[field]"
-                            maxlength="7"
-                            :aria-label="`${title} hex colour`"
-                            @input="update(field, $event.target.value)"
-                        /></div
-                ></label>
-            </div>
-            <label
-                >Workspace logo<select
-                    :disabled="workspaceLogoDisabled"
-                    :value="branding.logo_id ?? ''"
-                    @change="
-                        emit(
-                            'select-logo',
-                            $event.target.value === ''
-                                ? null
-                                : Number($event.target.value),
-                        )
-                    "
-                >
-                    <option value="">No logo</option>
-                    <option
-                        v-for="logo in logos"
-                        :key="logo.id"
-                        :value="logo.id"
-                    >
-                        {{ logo.name }}
-                    </option>
-                </select></label
-            >
-            <slot />
-        </div>
     </fieldset>
 </template>
 
 <style scoped>
+.appearance-options {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    max-height: none;
+    overflow: visible;
+}
 .display-layout {
     flex-wrap: nowrap;
     gap: 8px;

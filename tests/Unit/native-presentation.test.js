@@ -1094,6 +1094,25 @@ test("document thumbnails distinguish Preview selection from the slide on Live",
         await page.evaluate(() => window.state.live.background.page),
         2,
     );
+    const presenter = page.getByRole("group", {name:"Presenter control"});
+    await page.keyboard.press("PageUp");
+    await expectPreview(third);
+    await presenter.getByRole("button", {name:"Preview", exact:true}).click();
+    await page.keyboard.press("PageUp");
+    await expectPreview(second);
+    await page.getByRole("spinbutton", {name:"Go to page"}).focus();
+    await page.keyboard.press("ArrowRight");
+    await expectPreview(second);
+    const commands = [];
+    await page.route("**/studio/media/live", route => {
+        commands.push(route.request().postDataJSON());
+        return route.fulfill({json: live});
+    });
+    await presenter.getByRole("button", {name:"Live", exact:true}).click();
+    await Promise.all([page.waitForResponse(response => response.url().endsWith("/studio/media/live")), page.keyboard.press("PageDown")]);
+    assert.deepEqual(commands.map(command => command.page), [3]);
+    await expectPreview(second);
+    await page.unroute("**/studio/media/live");
     const box = await third.locator(".native-presentation").boundingBox();
     assert.ok(
         Math.abs(box.width / box.height - 16 / 9) < 0.05,
@@ -1565,4 +1584,29 @@ test("live feed audio follows output mute while Studio monitoring stays independ
         window.feedVideo.getTracks().forEach((t) => t.stop());
         window.feedContext.close();
     });
+});
+
+test("central logo follows a visible ticker and lower thirds keep their authored logo", async () => {
+    await page.evaluate(() => {
+        window.state.projector = null;
+        window.state.stage = {
+            snapshot: {kind:"lower_third", template:"logo", logo_url:"/tag.png", name:"Speaker"},
+            logoOverlay: { enabled:true, url:"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='50'/%3E", corner:"bottom-left", avoid_ticker:true },
+            ticker: {config:{position:"bottom", speed:50, loop:true}, messages:[{body:"Notice"}]}
+        };
+    });
+    const overlay = page.locator(".studio-overlay-logo");
+    await page.locator(".graphic-stage").evaluate(el => Object.assign(el.style, {width:"960px", height:"540px"}));
+    await overlay.waitFor();
+    assert.equal(await overlay.evaluate(el => el.style.top), "60px");
+    assert.equal(await page.locator(".tag-logo img").count(), 1);
+    await page.evaluate(()=>window.state.stage.ticker = null);
+    assert.equal(await overlay.evaluate(el => el.style.bottom), "60px");
+    await page.evaluate(()=>window.state.stage.logoOverlay.enabled = false);
+    assert.equal(await overlay.count(), 0);
+    assert.equal(await page.locator(".tag-logo img").count(), 1);
+    await page.evaluate(()=>{window.state.stage.snapshot.kind = "song";});
+    await page.locator(".graphic.kind-lower_third").waitFor({state:"detached"});
+    assert.equal(await page.locator(".graphic.kind-song img").count(),0);
+    await page.evaluate(()=>window.state.stage = null);
 });

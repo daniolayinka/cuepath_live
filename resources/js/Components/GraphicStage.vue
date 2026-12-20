@@ -16,6 +16,7 @@ const props = defineProps({
     outputToken: String,
     snapshot: Object,
     ticker: Object,
+    logoOverlay: Object,
     background: Object,
     prepared: Object,
     quiet: { type: Boolean, default: true },
@@ -50,6 +51,14 @@ onMounted(() => {
     observer.observe(container.value);
 });
 onUnmounted(() => observer?.disconnect());
+const tickerVisible = ref(true);
+const overlayStyle = computed(() => {
+    if (!props.logoOverlay?.enabled || !props.logoOverlay.url) return null;
+    const [vertical, horizontal] = props.logoOverlay.corner.split("-");
+    const move = props.logoOverlay.avoid_ticker && tickerVisible.value &&
+        props.ticker?.config?.position === vertical;
+    return { [move ? (vertical === "top" ? "bottom" : "top") : vertical]: "60px", [horizontal]: "72px" };
+});
 const duration = computed(() => (props.reduced ? 0 : props.fade));
 const programmeBackground = computed(() =>
     props.localMonitor && props.background
@@ -151,14 +160,16 @@ const contentKey = computed(() =>
             </div>
             <TickerLayer
                 v-if="ticker"
+                @visibility="tickerVisible = $event"
                 :ticker="ticker"
                 :clock-offset="clockOffset"
                 :reduced="reduced"
             />
+            <img v-if="overlayStyle" class="studio-overlay-logo" :src="logoOverlay.url" :style="overlayStyle" alt="" />
         </div>
         <slot v-if="!output" name="controls" />
         <div
-            v-if="!snapshot && !background && !ticker && !output && !localInput"
+            v-if="!snapshot && !background && !ticker && !overlayStyle && !output && !localInput"
             class="empty-stage"
         >
             <span>OUTPUT CLEAR</span><small>Your camera stays visible</small>
@@ -167,6 +178,13 @@ const contentKey = computed(() =>
 </template>
 
 <style scoped>
+.studio-overlay-logo {
+    position: absolute;
+    z-index: 6;
+    max-width: 220px;
+    max-height: 120px;
+    pointer-events: none;
+}
 .graphic-layer {
     pointer-events: none;
     position: absolute;

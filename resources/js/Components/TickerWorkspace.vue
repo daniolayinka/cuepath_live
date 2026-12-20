@@ -64,6 +64,7 @@ const groups = ref([]),
     tab = ref("messages"),
     working = ref(false),
     error = ref(""),
+    refreshError = ref(""),
     notice = ref(""),
     previewPlaying = ref(false),
     previewAnchor = ref(Date.now()),
@@ -194,6 +195,7 @@ async function load() {
         groups.value = await api("/studio/ticker/groups", "GET", undefined, {
             signal: AbortSignal.timeout(10000),
         });
+        refreshError.value = "";
         if (!dirty.value && draft.value.id) {
             const saved = groups.value.find(
                 (group) => group.id === draft.value.id,
@@ -201,7 +203,9 @@ async function load() {
             if (!saved) setDraft();
         }
     } catch (e) {
-        error.value = e.message;
+        refreshError.value = ["TimeoutError","AbortError"].includes(e.name) || /timed out/i.test(e.message)
+            ? "Couldn’t refresh ticker groups. Retrying…"
+            : e.message;
     } finally {
         loading = false;
     }
@@ -472,8 +476,8 @@ defineExpose({ publish });
                 </div>
             </section>
             <div class="editor-scroll">
-                <p v-if="error" class="ticker-error" role="alert">
-                    {{ error }}
+                <p v-if="error || refreshError" class="ticker-error" role="alert">
+                    {{ error || refreshError }}
                 </p>
                 <div class="ticker-display-settings">
                     <h3>Scrolling</h3>

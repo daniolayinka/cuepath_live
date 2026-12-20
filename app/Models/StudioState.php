@@ -21,7 +21,7 @@ class StudioState extends Model
 
     protected function casts(): array
     {
-        return ['audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+        return ['logo_overlay' => 'array', 'audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
     }
 
     protected static function booted(): void
@@ -56,7 +56,7 @@ class StudioState extends Model
 
     public function livePayload(): array
     {
-        $payload = $this->only('snapshot', 'ticker', 'revision', 'fade_ms', 'reduced_motion');
+        $payload = $this->only('snapshot', 'logo_overlay', 'ticker', 'revision', 'fade_ms', 'reduced_motion');
         $payload['background'] = $this->mediaPayload($this->background);
         $payload['prepared_media'] = $this->mediaPayload($this->prepared_media);
         $payload['audio'] = app(StudioAudioSettings::class)->payload($this);

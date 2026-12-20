@@ -36,6 +36,24 @@ class StudioWorkflowTest extends TestCase
         return GraphicItem::factory()->make()->only('kind', 'title', 'config', 'sections');
     }
 
+    public function test_independent_logo_overlay_is_scoped_persisted_and_filtered(): void
+    {
+        $state = $this->owner();
+        $logo = LogoAsset::create(['name' => 'Overlay', 'path' => 'logos/overlay.png']);
+        $lower = ['kind' => 'lower_third', 'template' => 'logo', 'logo_url' => '/original.png'];
+        $state->update(['snapshot' => $lower]);
+        $data = ['enabled' => true, 'logo_id' => $logo->id, 'corner' => 'bottom-right', 'avoid_ticker' => true];
+        $this->putJson('/studio/branding/overlay', [...$data, 'logo_id' => null])->assertUnprocessable();
+        $this->putJson('/studio/branding/overlay', $data)->assertOk()->assertJsonPath('logo_overlay.url', $logo->url)->assertJsonPath('snapshot', $lower);
+        $this->getJson("/output/$state->output_token/state")->assertOk()->assertJsonPath('logo_overlay.corner', 'bottom-right');
+        $this->putJson('/studio/branding/overlay', [...$data, 'enabled' => false])->assertOk()->assertJsonPath('logo_overlay.enabled', false)->assertJsonPath('snapshot', $lower);
+        $this->actingAs(User::factory()->create());
+        $this->putJson('/studio/branding/overlay', $data)->assertUnprocessable();
+        config(['billing.enforce' => true]);
+        $this->putJson('/studio/branding/overlay', $data)->assertForbidden();
+        $this->getJson("/output/$state->output_token/state")->assertOk()->assertJsonPath('logo_overlay', null);
+    }
+
     public function test_preview_composition_publishes_text_and_its_image_together(): void
     {
         $state = $this->owner();

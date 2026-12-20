@@ -1,5 +1,6 @@
 <script setup>
 import BrandLogo from "../Components/BrandLogo.vue";
+import StudioPopover from "../Components/StudioPopover.vue";
 import ThemePicker from "../Components/ThemePicker.vue";
 import { readBrowserValue } from "../lib/browser-storage";
 import "../../css/studio-theme.css";
@@ -452,6 +453,25 @@ const tickerMounted = ref(initialKind === "ticker"),
     tickerWorkspace = ref(null),
     tickerPreview = ref(null),
     tickerReady = ref(false);
+const overlayDraft = ref(null);
+const overlaySettings = computed(() => overlayDraft.value || live.value?.logo_overlay || {
+    enabled: false, logo_id: branding.value.logo_id || null, corner: "top-right", avoid_ticker: true,
+});
+const previewLogo = computed(() => ({
+    ...overlaySettings.value,
+    url: logos.value.find(logo => logo.id === Number(overlaySettings.value.logo_id))?.url || null,
+}));
+function changeOverlay(field, value) {
+    overlayDraft.value = { ...overlaySettings.value, [field]: value };
+}
+async function sendOverlay() {
+    const { enabled, logo_id, corner, avoid_ticker } = overlaySettings.value;
+    await run(async () => {
+        const next = await api("/studio/branding/overlay", "PUT", { enabled, logo_id, corner, avoid_ticker });
+        if (next.revision >= (live.value?.revision || 0)) live.value = next;
+        overlayDraft.value = null;
+    });
+}
 const previewTickerCleared = ref(false);
 watch(
     () => tickerPreview.value?.group_id,
@@ -842,7 +862,7 @@ const liveKind = computed(
                 : "Video"
             : live.value?.ticker
               ? "Ticker"
-              : "Output clear"),
+              : live.value?.logo_overlay?.enabled ? "Logo overlay" : "Output clear"),
 );
 function rememberBaseline() {
     baseline.value = JSON.stringify(draft.value);
@@ -1572,6 +1592,44 @@ onUnmounted(() => {
                 </button>
             </nav>
             <div class="top-actions">
+                <StudioPopover v-if="canSelectLogo" label="Logo overlay" button-class="icon-button" align-end>
+                    <template #trigger><ImageIcon :size="19" /></template>
+                    <fieldset class="overlay-controls" :disabled="busy">
+                        <legend>
+                            Logo overlay
+                            <span class="overlay-status">{{ live?.logo_overlay?.enabled ? 'Live' : 'Off' }}</span>
+                        </legend>
+                        <label class="overlay-check">
+                            Show logo
+                            <input type="checkbox" :checked="overlaySettings.enabled" @change="changeOverlay('enabled', $event.target.checked)" />
+                        </label>
+                        <label class="overlay-field">
+                            Logo
+                            <select :value="overlaySettings.logo_id || ''" @change="changeOverlay('logo_id', Number($event.target.value) || null)">
+                                <option value="">Choose a logo</option>
+                                <option v-for="logo in logos" :key="logo.id" :value="logo.id">{{ logo.name }}</option>
+                            </select>
+                        </label>
+                        <label class="overlay-field">
+                            Corner
+                            <select :value="overlaySettings.corner" @change="changeOverlay('corner', $event.target.value)">
+                                <option value="top-left">Top left</option>
+                                <option value="top-right">Top right</option>
+                                <option value="bottom-left">Bottom left</option>
+                                <option value="bottom-right">Bottom right</option>
+                            </select>
+                        </label>
+                        <label class="overlay-check">
+                            Move away from ticker
+                            <input type="checkbox" :checked="overlaySettings.avoid_ticker" @change="changeOverlay('avoid_ticker', $event.target.checked)" />
+                        </label>
+                        <div class="overlay-footer">
+                            <button type="button" class="secondary" :disabled="!overlayDraft || (overlaySettings.enabled && !previewLogo.url)" @click="sendOverlay">
+                                Apply logo to Live
+                            </button>
+                        </div>
+                    </fieldset>
+                </StudioPopover>
                 <button
                     class="icon-button obs-link-button"
                     aria-label="Live output link"
@@ -2158,6 +2216,7 @@ onUnmounted(() => {
                         @update:model-value="updateAppearance"
                         :logos="logos"
                         :branding="branding"
+                        :show-logo="kind === 'lower_third'"
                         :formats="kind !== 'lower_third'"
                         :default-align="
                             kind === 'lower_third' ? 'left' : 'center'
@@ -2179,7 +2238,7 @@ onUnmounted(() => {
                                 <option value="plain">Without logo</option>
                             </select></label
                         >
-                        <button class="text-button" @click="fileInput.click()">
+                        <button v-if="kind === 'lower_third'" class="text-button" @click="fileInput.click()">
                             <Upload :size="15" />Upload a logo
                         </button>
                     </DisplayControls>
@@ -2245,6 +2304,8 @@ onUnmounted(() => {
                         </div>
                     </div>
                     <div class="preview-composition-controls">
+
+                        <div class="preview-toolbar">
                         <div class="preview-composition-row">
                             <label
                                 class="preview-fit-control"
@@ -2398,6 +2459,7 @@ onUnmounted(() => {
                                 />
                             </button>
                         </div>
+                        </div>
                         <span
                             class="preview-background-name"
                             :title="previewBackground?.title"
@@ -2422,6 +2484,7 @@ onUnmounted(() => {
                         "
                         @input-status="liveInputsWorkspace?.status($event)"
                         :quiet="audibleMonitor !== 'preview'"
+                        :logo-overlay="previewLogo"
                         :ticker="previewTicker"
                         :output-token="token"
                         :background="previewBackground"
@@ -2470,7 +2533,7 @@ onUnmounted(() => {
                                     on:
                                         live?.snapshot ||
                                         live?.background ||
-                                        live?.ticker,
+                                        live?.ticker || live?.logo_overlay?.enabled,
                                 }"
                             ></span
                             >Live
@@ -2486,12 +2549,12 @@ onUnmounted(() => {
                                     on:
                                         live?.snapshot ||
                                         live?.background ||
-                                        live?.ticker,
+                                        live?.ticker || live?.logo_overlay?.enabled,
                                 }"
                                 >{{
                                     live?.snapshot ||
                                     live?.background ||
-                                    live?.ticker
+                                    live?.ticker || live?.logo_overlay?.enabled
                                         ? "ON AIR"
                                         : "CLEAR"
                                 }}</span
@@ -2544,6 +2607,7 @@ onUnmounted(() => {
                         :output-token="token"
                         :snapshot="live?.snapshot"
                         :quiet="audibleMonitor !== 'live'"
+                        :logo-overlay="live?.logo_overlay"
                         :ticker="live?.ticker"
                         :background="live?.background"
                         :prepared="live?.prepared_media"
@@ -2825,6 +2889,55 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
+.overlay-controls {
+    display: grid;
+    gap: 10px;
+    min-inline-size: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    text-align: start;
+}
+.overlay-controls legend {
+    box-sizing: border-box;
+    width: 100%;
+    margin-bottom: 6px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--ui-divider);
+    font-weight: 700;
+}
+.overlay-status {
+    float: inline-end;
+    color: var(--ui-muted);
+    font-weight: 500;
+}
+.overlay-controls label {
+    display: grid;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    font-size: 13px;
+}
+.overlay-field { grid-template-columns: 56px minmax(0, 1fr); }
+.overlay-field select {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    text-overflow: ellipsis;
+}
+.overlay-check {
+    grid-template-columns: 1fr auto;
+    min-height: 32px;
+    cursor: pointer;
+}
+.overlay-check input { width: 16px; height: 16px; margin: 0; }
+.overlay-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-divider);
+}
 .preview-composition-controls {
     padding: 8px 14px;
     background: var(--ui-inset);
@@ -2845,11 +2958,6 @@ onUnmounted(() => {
     white-space: nowrap;
     text-overflow: ellipsis;
     color: var(--ui-ink);
-}
-@media (min-width: 901px) {
-    .workspace .monitor-column {
-        grid-template-rows: minmax(150px, 1.8fr) minmax(120px, 0.7fr) auto auto;
-    }
 }
 </style>
 
@@ -2995,12 +3103,65 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
-@media (min-width: 901px) {
+/* Keep the format and layer controls together whenever the monitor is wide enough. */
+.preview-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+}
+.preview-toolbar .preview-composition-row,
+.preview-toolbar :deep(.layout-options) {
+    gap: 3px;
+}
+.preview-toolbar :deep(.compact .layout-options button) {
+    width: 31px;
+}
+.preview-toolbar .preview-layer-toggle {
+    min-width: 0;
+    padding-inline: 5px;
+    gap: 3px;
+}
+.preview-layer-toggles {
+    flex-wrap: wrap;
+}
+.studio-app .monitor:not(.live-monitor) > .monitor-heading {
+    min-height: 36px;
+    padding: 2px 12px;
+}
+@media (min-width: 961px) {
     .studio-app .workspace .monitor-column {
-        grid-template-rows: minmax(150px, 1.8fr) minmax(120px, 0.7fr) auto auto;
+        grid-template-rows: minmax(0, 1.8fr) minmax(max-content, 0.8fr) auto auto;
+        overflow: visible;
+    }
+    .studio-app .workspace .monitor:not(.live-monitor) > .graphic-stage {
+        flex: 1 1 0;
         min-height: 0;
-        overflow-y: auto;
-        overflow-x: visible;
+        width: calc(100% - 16px);
+        aspect-ratio: auto;
+        margin: 4px 8px 0;
+    }
+    .studio-app.studio-app .workspace .live-monitor {
+        grid-template-columns: 146px minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    .studio-app.studio-app .workspace .live-controls {
+        overflow: visible;
+        padding: 6px;
+        gap: 4px;
+    }
+    .studio-app.studio-app .live-control-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+        align-items: center;
+    }
+}
+@media (pointer: coarse) {
+    .preview-toolbar button,
+    .preview-toolbar :deep(.layout-options button) {
+        min-height: 44px;
+        min-width: 44px;
     }
 }
 </style>
