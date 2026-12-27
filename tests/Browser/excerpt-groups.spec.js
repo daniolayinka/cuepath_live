@@ -1,3 +1,4 @@
+import { copyProgrammeLink } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 
 test("excerpt groups save a list with shared design and publish only the selected text", async ({
@@ -66,11 +67,9 @@ test("excerpt groups save a list with shared design and publish only the selecte
     await expect(page.locator(".live-monitor .card-body").last()).toHaveText(
         "The Lord our God",
     );
-    await page
-        .getByRole("button", { name: "Live output link", exact: false })
-        .click();
-    const url = await page.getByLabel("Live output URL").inputValue();
-    await page.getByLabel("Close dialog").click();
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const url = await copyProgrammeLink(page);
+    await page.getByLabel("Close Outputs").click();
     const output = await context.newPage();
     await output.goto(url);
     await expect(output.locator(".card-body").last()).toHaveText(

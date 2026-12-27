@@ -29,7 +29,7 @@ const benefits = computed(() => {
         return summary;
     }
     const keys = [];
-    if (has("video")) keys.push("live_inputs", "audio");
+    if (has("video")) keys.push("audio");
     const graphics = ["lower_third", "excerpt", "ticker"].filter(has);
     keys.push(...(graphics.length === 3 ? ["graphics"] : graphics));
     keys.push(
@@ -50,6 +50,10 @@ const benefits = computed(() => {
             <li v-for="benefit in benefits" :key="benefit">{{ benefit }}</li>
         </ul>
         <div v-if="plan && !summary" class="plan-details">
+            <p>
+                Live output link — Add your private Studio URL once as a Browser
+                Source in OBS. Each cue you send live appears there.
+            </p>
             <strong>Plan details</strong>
             <p v-if="plan.storage_bytes != null">
                 {{
@@ -61,9 +65,9 @@ const benefits = computed(() => {
             </p>
             <p v-if="has('video')">Images, videos and slideshows</p>
             <p v-if="has('video')">
-                Preview the camera before you send it live. Listen monitors
-                audio locally. Separate send controls choose which audio goes to
-                OBS.
+                Video playback — Preview a video and play it on cue. Audio
+                playback · Coming soon — Upload and play audio tracks from your
+                Studio library.
             </p>
             <p v-if="has('file')">PDF, PowerPoint and Word documents</p>
             <p v-if="has('team') && plan.additional_members != null">

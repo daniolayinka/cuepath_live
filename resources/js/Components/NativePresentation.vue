@@ -73,7 +73,7 @@ async function ready() {
         );
     emit("overflow", { id: slide.value.id, overflow, imageError });
     if (imageError)
-        emit("error", "A presentation image or logo could not load.");
+        emit("error", "A presentation image could not load.");
     else emit("ready");
 }
 onMounted(() => {
@@ -110,15 +110,6 @@ onBeforeUnmount(() => observer?.disconnect());
                 <img :src="image.url" alt="" @load="ready" />
                 <div class="scrim"></div>
             </div>
-            <header>
-                <img
-                    v-if="metadata.logo_url"
-                    class="account-logo"
-                    :src="metadata.logo_url"
-                    alt="Account logo"
-                    @load="ready"
-                />
-            </header>
             <main
                 ref="body"
                 :class="{
@@ -220,7 +211,6 @@ onBeforeUnmount(() => observer?.disconnect());
 .native-sheet * {
     box-sizing: border-box;
 }
-header,
 footer {
     position: relative;
     z-index: 1;
@@ -230,16 +220,8 @@ footer {
     gap: 36px;
     color: var(--slide-muted);
 }
-header {
-    justify-content: flex-end;
-}
-.account-logo {
-    width: 160px;
-    height: 160px;
-    object-fit: contain;
-    background: var(--slide-paper);
-}
 main {
+    grid-row: 2;
     position: relative;
     z-index: 1;
     min-height: 0;

@@ -26,13 +26,13 @@ const selectedTitle = computed(
     () =>
         props.options.find((book) => book.id === props.modelValue)?.name || "",
 );
+const searchText = (value) =>
+    value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const filtered = computed(() =>
     !props.filterOptions
         ? props.options
         : props.options.filter((book) =>
-              book.name
-                  .toLowerCase()
-                  .includes(query.value.trim().toLowerCase()),
+              searchText(book.name).includes(searchText(query.value)),
           ),
 );
 watch(
@@ -77,7 +77,10 @@ function placeResults() {
         desiredHeight,
         Math.max(40, openAbove ? above : below),
     );
-    const width = Math.min(bounds.width, window.innerWidth - 16);
+    const width = Math.min(
+        props.editable ? bounds.width : Math.max(bounds.width, 250),
+        window.innerWidth - 16,
+    );
     position.value = {
         left: `${Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8))}px`,
         top: `${openAbove ? bounds.top - height - 5 : bounds.bottom + 5}px`,
@@ -94,6 +97,7 @@ watch(
 );
 async function expand() {
     if (props.disabled || open.value) return;
+    if (!props.editable) query.value = "";
     active.value = 0;
     open.value = true;
     placeResults();
@@ -170,7 +174,11 @@ onUnmounted(() => {
                         : undefined
                 "
                 :value="editable ? query : open ? query : selectedTitle"
-                :placeholder="selectedTitle || placeholder"
+                :placeholder="
+                    open && !editable
+                        ? placeholder
+                        : selectedTitle || placeholder
+                "
                 :disabled="disabled"
                 autocomplete="off"
                 @focus="expand"

@@ -1,11 +1,37 @@
 <script setup>
-import { ref, computed, markRaw, onMounted, onBeforeUnmount, watch } from "vue";
+import { nextTick, ref, computed, markRaw, onMounted, onBeforeUnmount, watch } from "vue";
+import PhoneCameraInvite from "./PhoneCameraInvite.vue";
+import CaptureDeviceSelect from "./CaptureDeviceSelect.vue";
 import { api } from "../lib/api";
 import { createLiveInputCapture } from "../lib/live-input-capture";
 import { createVdoLiveInput } from "../lib/vdo-live-input";
-const props = defineProps({ live: Object, active: Boolean });
-const emit = defineEmits(["preview", "ready", "live"]);
+import remoteGlyph from "../assets/live-inputs/remote-camera.svg?raw";
+import receiverGlyph from "../assets/live-inputs/receiver-link.svg?raw";
+import localGlyph from "../assets/live-inputs/local-camera.svg?raw";
+
+import { Ellipsis } from "lucide-vue-next";
+import StudioPopover from "./StudioPopover.vue";
+import audioOn from "../assets/live-inputs/audio-on.svg?raw";
+import audioMuted from "../assets/live-inputs/audio-muted.svg?raw";
+import previewGlyph from "../assets/live-inputs/preview.svg?raw";
+import refreshGlyph from "../assets/live-inputs/refresh.svg?raw";
+
+const sourceTypes = [
+    { value: "camera", label: "Local camera", glyph: localGlyph },
+    { value: "phone", label: "Remote camera", glyph: remoteGlyph },
+    { value: "vdo", label: "VDO.Ninja link", glyph: receiverGlyph },
+];
+const props = defineProps({
+    live: Object,
+    active: Boolean,
+    programmeBuffer: Object,
+});
+const emit = defineEmits(["preview", "ready", "live", "audio-setup"]);
 const deliveryReady = ref(false);
+const bufferEnabled = ref(false);
+const decoded = ref(new Set());
+let requestedGeneration = "",
+    requestingBuffer = false;
 const publishers = new Map(),
     remoteInputs = new Map();
 const canSend = computed(
@@ -19,6 +45,7 @@ function updateStatus(id, value) {
         ["interrupted", "error", "disconnected"].includes(value) &&
         was !== value
     ) {
+        decoded.value.delete(id);
         const publisher = publishers.get(id);
         publishers.delete(id);
         publisher?.room.disconnect();
@@ -31,12 +58,17 @@ function updateStatus(id, value) {
                 client_id: client,
                 generation: lease.generation,
                 input_id: id,
+                playback_id: props.live.background.playback_id,
             })
                 .then((live) => emit("live", live))
                 .catch((e) => (error.value = e.message));
     }
 }
-async function publishPicture(id = selectedId.value, fit = "contain") {
+async function publishPicture(
+    id = selectedId.value,
+    fit = "contain",
+    recoveryId = null,
+) {
     if (statuses.value[id] !== "ready" || !deliveryReady.value)
         throw Error(
             "Connect the selected source and wait for decoded video before sending it Live.",
@@ -68,7 +100,7 @@ async function publishPicture(id = selectedId.value, fit = "contain") {
                 },
             );
             const { Room, RoomEvent, Track } = await import("livekit-client");
-            const room = new Room();
+            const room = new Room({ dynacast: true });
             publisher = { room };
             publishers.set(id, publisher);
             room.on(RoomEvent.Disconnected, () => {
@@ -86,7 +118,7 @@ async function publishPicture(id = selectedId.value, fit = "contain") {
                 {
                     source: Track.Source.Camera,
                     name: "Live picture",
-                    simulcast: false,
+                    simulcast: true,
                     videoEncoding: { maxBitrate: 2500000, maxFramerate: 30 },
                 },
             );
@@ -156,15 +188,25 @@ async function publishPicture(id = selectedId.value, fit = "contain") {
                     "Picture delivery has not begun transmitting. Current Live stays unchanged.",
                 );
         }
-        const live = await api("/studio/live-inputs/live", "POST", {
-            client_id: client,
-            generation: lease.generation,
-            input_id: id,
-            fit,
-            audio_enabled: stream
-                .getAudioTracks()
-                .some((track) => track.readyState === "live"),
-        });
+        const live = await api(
+            recoveryId
+                ? "/studio/live-inputs/recover"
+                : "/studio/live-inputs/live",
+            "POST",
+            {
+                ...(recoveryId ? { playback_id: recoveryId } : {}),
+                client_id: client,
+                generation: lease.generation,
+                input_id: id,
+                fit,
+                source_audio_muted: descriptor.type === "vdo" && phoneMuted(id),
+                audio_enabled:
+                    descriptor.type === "vdo" &&
+                    stream
+                        .getAudioTracks()
+                        .some((track) => track.readyState === "live"),
+            },
+        );
         emit("live", live);
         return live;
     } catch (e) {
@@ -179,28 +221,22 @@ async function publishPicture(id = selectedId.value, fit = "contain") {
     }
 }
 const inputs = ref([]),
-    groups = ref([]),
     selectedId = ref(""),
-    group = ref(""),
     search = ref(""),
     error = ref(""),
     busy = ref(false),
     loaded = ref(false),
     adding = ref(false),
-    creatingGroup = ref(false),
-    choosingType = ref(false),
-    type = ref("vdo"),
+    type = ref("camera"),
     name = ref(""),
     url = ref(""),
     deviceSelections = ref({}),
-    devices = ref([]),
-    feedAudioDevices = ref([]),
-    audioSelections = ref({}),
-    newGroup = ref("");
+    devices = ref([]);
 const statuses = ref({}),
     prepared = ref([]),
     limit = ref(2);
 let lease, timer, taking;
+let unmounted = false;
 watch(canSend, (value) => emit("ready", value), { immediate: true });
 watch(
     () => props.live?.background?.id,
@@ -218,49 +254,82 @@ const client = crypto.randomUUID(),
 const selected = computed(() =>
     inputs.value.find((i) => i.id === selectedId.value),
 );
-const ungroupedId = "__ungrouped__";
-const libraryGroups = computed(() => [
-    ...groups.value,
-    ...(inputs.value.some((input) => !input.group_id)
-        ? [{ id: ungroupedId, name: "Ungrouped inputs", legacy: true }]
-        : []),
-]);
-const shownGroups = computed(() =>
-    libraryGroups.value.filter((g) =>
-        g.name.toLowerCase().includes(search.value.trim().toLowerCase()),
+const shownInputs = computed(() =>
+    inputs.value.filter((input) =>
+        input.name.toLowerCase().includes(search.value.trim().toLowerCase()),
     ),
 );
-const selectedGroup = computed(() =>
-    libraryGroups.value.find((g) => g.id === group.value),
-);
-function inputsForGroup(id) {
-    return inputs.value.filter((input) =>
-        id === ungroupedId ? !input.group_id : input.group_id === id,
-    );
+const selectedCard = ref(null);
+function sourceOption(input) {
+    return sourceTypes.find(option => option.value === (input.is_phone_camera ? "phone" : input.type));
 }
-const groupInputs = computed(() => inputsForGroup(group.value));
-function openGroup(id = group.value) {
-    group.value = id;
-    search.value = "";
+function liveInterrupted(input) {
+    return isLive(input.id) && props.live.background.status === "interrupted";
+}
+function interrupted(input) {
+    return ["interrupted","error"].includes(statuses.value[input.id]) ||
+        liveInterrupted(input);
+}
+function sourceStatus(input) {
+    if (isLive(input.id)) {
+        if (liveInterrupted(input)) return "Live · Signal lost";
+        return interrupted(input) ? "Live · Local Preview interrupted" : "Live";
+    }
+    return {
+        waiting: "Waiting for camera",
+        connecting: "Connecting",
+        connected: "Connecting",
+        ready: "Ready in Preview",
+        interrupted: "Signal lost",
+        error: "Connection failed",
+    }[statuses.value[input.id]] || "Not connected";
+}
+function beginInput() {
     selectedId.value = "";
-    adding.value = false;
-    creatingGroup.value = false;
-    choosingType.value = false;
+    draftDevice.value = "";
+    adding.value = true;
+    type.value = "camera";
+    name.value = "";
+    url.value = "";
     error.value = "";
     emit("preview", null);
 }
-function beginGroup() {
-    openGroup("");
-    creatingGroup.value = true;
-    newGroup.value = "";
+const draftDevice = ref("");
+function selectDevice(id, device) {
+    deviceSelections.value[id] = device;
+    try {
+        const key = `cuepath.capture-device.${id}`;
+        if (device) localStorage.setItem(key, device);
+        else localStorage.removeItem(key);
+    } catch {
+        /* Device selection still works for this session. */
+    }
 }
-function beginInput() {
-    if (!selectedGroup.value || selectedGroup.value.legacy) return;
-    selectedId.value = "";
+const editing = computed(() => adding.value && !!selected.value);
+const connectionLocked = computed(
+    () =>
+        editing.value &&
+        (prepared.value.includes(selectedId.value) || isLive(selectedId.value)),
+);
+async function editInput(input) {
+    await run(async () => {
+        const config =
+            input.type === "vdo" && !input.is_phone_camera
+                ? await api(
+                      `/studio/live-inputs/sources/${input.id}/configuration`,
+                  )
+                : null;
+        draftDevice.value = deviceSelections.value[input.id] || "";
+        type.value = input.is_phone_camera ? "phone" : input.type;
+        name.value = input.name;
+        url.value = config?.receiver_url || "";
+        adding.value = true;
+    });
+}
+function closeForm() {
     adding.value = false;
-    creatingGroup.value = false;
-    choosingType.value = true;
-    emit("preview", null);
+    url.value = "";
+    error.value = "";
 }
 const capture = createLiveInputCapture({
     limit: 2,
@@ -286,77 +355,83 @@ async function load() {
     await run(async () => {
         const d = await api("/studio/live-inputs");
         inputs.value = d.inputs;
-        groups.value = d.groups;
+        for (const input of d.inputs) {
+            if (input.type !== "camera" || deviceSelections.value[input.id])
+                continue;
+            try {
+                deviceSelections.value[input.id] =
+                    localStorage.getItem(
+                        `cuepath.capture-device.${input.id}`,
+                    ) || "";
+            } catch {
+                /* Storage may be disabled in this browser. */
+            }
+        }
+        if (!selected.value && d.inputs.length) choose(d.inputs[0]);
         limit.value = d.prepared_limit || 2;
         loaded.value = true;
         deliveryReady.value = !!d.media_ready;
+        bufferEnabled.value = !!d.buffer_enabled;
     });
 }
 function choose(input) {
     selectedId.value = input.id;
-    group.value = input.group_id || ungroupedId;
-    adding.value = false;
-    creatingGroup.value = false;
-    choosingType.value = false;
+    closeForm();
     emit("preview", descriptors.get(input.id) || null);
 }
-function add(kind) {
-    if (!selectedGroup.value || selectedGroup.value.legacy) return;
-    choosingType.value = false;
-    creatingGroup.value = false;
-    adding.value = true;
-    type.value = kind;
-    name.value = "";
-    url.value = "";
-    emit("preview", null);
-}
+const cameraPermission = ref("prompt");
 async function refreshDevices() {
-    await run(async () => {
-        const all = await navigator.mediaDevices.enumerateDevices();
-        feedAudioDevices.value = all.filter(
-            (d) =>
-                d.kind === "audioinput" &&
-                d.deviceId &&
-                !["default", "communications"].includes(d.deviceId),
-        );
-        devices.value = all.filter(
-            (d) =>
-                d.kind === "videoinput" &&
-                d.deviceId &&
-                !["default", "communications"].includes(d.deviceId),
-        );
-    });
+    const all = await navigator.mediaDevices.enumerateDevices();
+    devices.value = all.filter(d => d.kind === "videoinput" && d.deviceId && !["default", "communications"].includes(d.deviceId));
+    try {
+        const status = await navigator.permissions.query({ name: "camera" });
+        cameraPermission.value = status.state;
+    } catch {
+        if (devices.value.some(d => d.label)) cameraPermission.value = "granted";
+    }
 }
 async function grant() {
     await run(async () => {
-        const s = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false,
-        });
-        s.getTracks().forEach((t) => t.stop());
-        await refreshDevices();
-    });
-}
-async function grantFeedAudio() {
-    await run(async () => {
-        const permission = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: false,
-        });
-        permission.getTracks().forEach((track) => track.stop());
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            stream.getTracks().forEach(track => track.stop());
+            cameraPermission.value = "granted";
+        } catch (error) {
+            if (error.name !== "NotAllowedError") throw error;
+            cameraPermission.value = "denied";
+            return;
+        }
         await refreshDevices();
     });
 }
 async function save() {
     await run(async () => {
-        const row = await api("/studio/live-inputs/sources", "POST", {
-            name: name.value,
-            type: type.value,
-            group_id: group.value || null,
-            ...(type.value === "vdo" ? { receiver_url: url.value } : {}),
-        });
-        inputs.value.push(row);
+        const input = editing.value ? selected.value : null;
+        const endpoint = "/studio/live-inputs/sources";
+        const row = await api(
+            input ? `${endpoint}/${input.id}` : endpoint,
+            input ? "PUT" : "POST",
+            {
+                name: name.value,
+                type: type.value,
+                ...(type.value === "vdo" ? { receiver_url: url.value } : {}),
+            },
+        );
+        if (input) {
+            inputs.value.splice(inputs.value.indexOf(input), 1, row);
+            const descriptor = descriptors.get(input.id);
+            if (descriptor) descriptor.name = row.name;
+        } else {
+            inputs.value.push(row);
+        }
+        if (!connectionLocked.value)
+            selectDevice(
+                row.id,
+                row.type === "camera" ? draftDevice.value : "",
+            );
         choose(row);
+        await nextTick();
+        (selectedCard.value?.querySelector("[data-copy-invite]") || selectedCard.value)?.focus();
     });
 }
 function stopLocal() {
@@ -367,6 +442,7 @@ function stopLocal() {
     capture.dispose();
     descriptors.clear();
     prepared.value = [];
+    decoded.value.clear();
     emit("preview", null);
 }
 async function ownership() {
@@ -374,6 +450,10 @@ async function ownership() {
     lease = await api("/studio/live-inputs/ownership", "POST", {
         client_id: client,
     });
+    if (unmounted) {
+        await api("/studio/live-inputs/ownership", "DELETE", { client_id: client, generation: lease.generation });
+        throw Error("Live Inputs is closed.");
+    }
     timer = setInterval(async () => {
         try {
             lease = await api("/studio/live-inputs/ownership", "PATCH", {
@@ -407,12 +487,12 @@ async function connect(input = selected.value) {
             input_id: input.id,
         });
         try {
+            if (unmounted) return;
             let descriptor;
             if (input.type === "camera") {
                 const d = await capture.prepareDevice(
                     input.id,
                     deviceSelections.value[input.id],
-                    audioSelections.value[input.id] || "",
                 );
                 descriptor = {
                     id: input.id,
@@ -425,22 +505,34 @@ async function connect(input = selected.value) {
                 const c = await api(
                     `/studio/live-inputs/sources/${input.id}/configuration`,
                 );
+                if (unmounted) return;
                 const remote = await createVdoLiveInput(c.receiver_url, {
-                    changed: (value) => updateStatus(input.id, value),
+                    changed: (value) => {
+                        if (unmounted) return;
+                        if (value === "ready") decoded.value.add(input.id);
+                        updateStatus(input.id, value);
+                    },
                 });
+                if (unmounted) {
+                    await remote.dispose();
+                    return;
+                }
                 remoteInputs.set(input.id, remote);
                 descriptor = {
                     id: input.id,
                     type: input.type,
                     name: input.name,
                     stream: markRaw(remote.stream),
+                    get audioMuted() {
+                        return phoneMuted(input.id);
+                    },
                 };
-                statuses.value[input.id] = "waiting";
             }
             descriptors.set(input.id, descriptor);
             prepared.value = [...new Set([...prepared.value, input.id])];
             emit("preview", descriptor);
         } catch (e) {
+            updateStatus(input.id, "error");
             await api("/studio/live-inputs/prepare", "DELETE", {
                 client_id: client,
                 generation: lease.generation,
@@ -450,16 +542,117 @@ async function connect(input = selected.value) {
         }
     });
 }
+async function requestBuffer() {
+    const inputId = prepared.value.find(
+        (id) => decoded.value.has(id) && statuses.value[id] === "ready",
+    );
+    if (!prepared.value.length) requestedGeneration = "";
+    if (
+        !inputId ||
+        !lease ||
+        !bufferEnabled.value ||
+        requestingBuffer ||
+        requestedGeneration === lease.generation
+    )
+        return;
+    requestingBuffer = true;
+    const generation = lease.generation;
+    try {
+        await api("/studio/live-inputs/programme-buffer", "POST", {
+            input_id: inputId,
+            generation,
+            client_id: client,
+        });
+        requestedGeneration = generation;
+    } catch (e) {
+        error.value = e.message;
+    } finally {
+        requestingBuffer = false;
+    }
+}
+watch([prepared, statuses, decoded], requestBuffer, { deep: true });
+watch(
+    () => props.programmeBuffer,
+    (current, previous) => {
+        if (previous && !current) {
+            requestedGeneration = "";
+            requestBuffer();
+        }
+    },
+);
+// Only restore a currently confirmed, interrupted take. A later manual cut wins at the server.
+watch(
+    () => {
+        const bg = props.live?.background;
+        return !busy.value &&
+            bg?.kind === "live_input" &&
+            bg.status === "interrupted" &&
+            bg.input_generation === lease?.generation &&
+            statuses.value[bg.id] === "ready"
+            ? bg
+            : null;
+    },
+    (bg, previous) => {
+        if (
+            bg &&
+            previous?.playback_id !== bg.playback_id &&
+            !recoveries.has(bg.playback_id)
+        ) {
+            recoveries.add(bg.playback_id);
+            publishPicture(bg.id, bg.fit, bg.playback_id).catch(() => {});
+        }
+    },
+);
+const recoveries = new Set();
+watch(
+    () => props.live?.background?.playback_id,
+    () => recoveries.clear(),
+);
+watch(
+    () => props.live?.background?.status,
+    (value) => {
+        if (value === "live")
+            recoveries.delete(props.live.background.playback_id);
+    },
+);
 function isLive(id) {
     return (
         props.live?.background?.kind === "live_input" &&
         props.live.background.id === id
     );
 }
+const phoneMutes = ref({});
+function phoneMuted(id) {
+    if (isLive(id)) return !!props.live.background.source_audio_muted;
+    return !!phoneMutes.value[id];
+}
+async function togglePhoneAudio(id) {
+    const muted = !phoneMuted(id);
+    await run(async () => {
+        if (isLive(id)) {
+            const live = await api("/studio/live-inputs/live", "PATCH", {
+                input_id: id,
+                playback_id: props.live.background.playback_id,
+                source_audio_muted: muted,
+            });
+            emit("live", live);
+        }
+        phoneMutes.value[id] = muted;
+    });
+}
 async function previewInput(input) {
     if (busy.value) return;
     choose(input);
-    if (prepared.value.includes(input.id)) return;
+    if (
+        prepared.value.includes(input.id) &&
+        !interrupted(input) && statuses.value[input.id] !== "disconnected"
+    )
+        return;
+    if (remoteInputs.has(input.id)) {
+        await remoteInputs.get(input.id).dispose();
+        remoteInputs.delete(input.id);
+    }
+    if (isLive(input.id)) recoveries.delete(props.live.background.playback_id);
     await connect(input);
 }
 async function disconnect(id) {
@@ -484,6 +677,7 @@ async function disconnect(id) {
         remoteInputs.delete(id);
         capture.remove(id);
         descriptors.delete(id);
+        decoded.value.delete(id);
         prepared.value = prepared.value.filter((i) => i !== id);
         statuses.value[id] = "disconnected";
         if (id === selectedId.value) emit("preview", null);
@@ -500,8 +694,10 @@ async function remove(input = selected.value) {
         remoteInputs.delete(input.id);
         capture.remove(input.id);
         descriptors.delete(input.id);
+        decoded.value.delete(input.id);
         prepared.value = prepared.value.filter((id) => id !== input.id);
         inputs.value = inputs.value.filter((i) => i.id !== input.id);
+        selectDevice(input.id, "");
         delete deviceSelections.value[input.id];
         if (selectedId.value === input.id) {
             selectedId.value = "";
@@ -509,26 +705,18 @@ async function remove(input = selected.value) {
         }
     });
 }
-async function createGroup() {
-    await run(async () => {
-        const g = await api("/studio/live-inputs/groups", "POST", {
-            name: newGroup.value.trim(),
-        });
-        groups.value.push(g);
-        openGroup(g.id);
-        newGroup.value = "";
-    });
-}
 function status(value) {
+    if (value.status === "ready") decoded.value.add(value.id);
     updateStatus(value.id, value.status);
     if (value.message) error.value = value.message;
 }
 defineExpose({ status, publish: publishPicture });
 onMounted(() => {
     load();
-    refreshDevices();
+    refreshDevices().catch(e => error.value = e.message);
 });
 onBeforeUnmount(() => {
+    unmounted = true;
     clearInterval(timer);
     stopLocal();
     if (lease)
@@ -548,37 +736,30 @@ onBeforeUnmount(() => {
         <div class="source-tools">
             <input
                 v-model="search"
-                aria-label="Search live input groups"
-                placeholder="Search groups…"
+                aria-label="Search live inputs"
+                placeholder="Search inputs…"
             />
-            <button @click="beginGroup" :disabled="busy || !loaded">
-                Create group
+            <button @click="beginInput" :disabled="busy || !loaded">
+                Add input
             </button>
         </div>
         <div class="library-items">
             <button
-                v-for="entry in shownGroups"
+                v-for="entry in shownInputs"
                 :key="entry.id"
-                class="source-item group-item"
-                :class="{ selected: entry.id === group }"
-                :aria-current="entry.id === group ? 'true' : undefined"
+                class="source-item"
+                :class="{ selected: entry.id === selectedId }"
                 :disabled="busy"
-                @click="openGroup(entry.id)"
+                @click="choose(entry)"
             >
-                <strong>{{ entry.name }}</strong><small
-                    >{{ inputsForGroup(entry.id).length }}
-                    {{
-                        inputsForGroup(entry.id).length === 1
-                            ? "input"
-                            : "inputs"
-                    }}</small
-                >
+                <strong>{{ entry.name }}</strong>
+                <small>{{ sourceOption(entry).label }} · {{ sourceStatus(entry) }}</small>
             </button>
-            <p v-if="!shownGroups.length" class="empty">
+            <p v-if="!shownInputs.length" class="empty">
                 {{
                     search
-                        ? "No matching groups."
-                        : "Create your first group to organise live inputs."
+                        ? "No matching inputs."
+                        : "Add a phone or capture device to get started."
                 }}
             </p>
         </div>
@@ -587,93 +768,57 @@ onBeforeUnmount(() => {
         </p>
     </aside>
     <section v-show="active" class="editor panel live-input-editor">
-        <div class="panel-heading">
-            <small v-if="selectedGroup && (adding || choosingType)"
-                >GROUP · {{ selectedGroup.name }}</small
-            >
+        <div v-if="adding || !selected" class="panel-heading">
             <h2>
                 {{
-                    creatingGroup
-                        ? "Create group"
+                    editing
+                        ? "Edit input"
                         : adding
                           ? "Add input"
-                          : choosingType
-                            ? "Choose input type"
-                            : selectedGroup?.name || "Live Inputs"
+                          : selected?.name || "Live Inputs"
                 }}
             </h2>
-            <p>
-                {{
-                    creatingGroup
-                        ? "Name the group, then add its live inputs."
-                        : "Set up your group and inputs here. Preview and Live stay on the right."
-                }}
-            </p>
-            <button
-                v-if="adding || choosingType"
-                @click="openGroup()"
-                :disabled="busy"
-            >
-                Back to {{ selectedGroup?.name || "all inputs" }}
+            <button v-if="adding" @click="closeForm" :disabled="busy">
+                Cancel
             </button>
         </div>
         <div class="source-setup">
-            <p v-if="error" role="alert" class="source-error">{{ error }}</p>
-            <form
-                v-if="creatingGroup"
-                @submit.prevent="createGroup"
-                class="group-create-form"
+            <p v-if="programmeBuffer" role="status">
+                {{
+                    programmeBuffer.seconds >= 6
+                        ? "OBS output · about 6 s behind projector"
+                        : programmeBuffer.delayed
+                          ? "Waiting for buffered media…"
+                          : !programmeBuffer.run
+                            ? "Waiting for programme renderer…"
+                            : "Preparing OBS output · " +
+                              (6 - programmeBuffer.seconds) +
+                              " s remaining"
+                }}
+            </p>
+            <p
+                v-else-if="bufferEnabled && busy && !prepared.length"
+                role="status"
             >
-                <label
-                    >Group name<input
-                        v-model="newGroup"
-                        required
-                        maxlength="160"
-                        placeholder="e.g. Stage cameras"
-                        aria-label="Group name"
-                /></label>
-                <p>
-                    After creating the group, you can add VDO.Ninja links and
-                    camera / capture card inputs to it.
-                </p>
-                <div class="source-actions">
-                    <button :disabled="busy || !loaded || !newGroup.trim()">
-                        Create and open group</button
-                    ><button
-                        type="button"
-                        @click="openGroup()"
-                        :disabled="busy"
-                    >
-                        Cancel
-                    </button>
-                </div>
-            </form>
-            <div v-else-if="choosingType" class="input-type-picker">
-                <p>
-                    Choose an input type for
-                    <strong>{{ selectedGroup?.name }}</strong>.
-                </p>
-                <div class="source-actions">
-                    <button @click="add('vdo')">VDO.Ninja link</button
-                    ><button @click="add('camera')">
-                        Camera / capture card
-                    </button>
-                </div>
-            </div>
-            <form v-else-if="adding" @submit.prevent="save">
-                <div class="source-types">
+                Connecting source…
+            </p>
+            <p v-else-if="prepared.length && !bufferEnabled" role="status">
+                OBS output · Immediate. Buffered delivery is unavailable on this
+                installation.
+            </p>
+            <p v-if="error" role="alert" class="source-error">{{ error }}</p>
+            <form v-if="adding" @submit.prevent="save">
+                <div class="source-types" role="group" aria-label="Input type">
                     <button
+                        v-for="option in sourceTypes"
+                        :key="option.value"
                         type="button"
-                        :aria-pressed="type === 'vdo'"
-                        @click="type = 'vdo'"
+                        :disabled="busy || connectionLocked"
+                        :aria-pressed="type === option.value"
+                        @click="type = option.value"
                     >
-                        VDO.Ninja link</button
-                    ><button
-                        type="button"
-                        :aria-pressed="type === 'camera'"
-                        @click="type = 'camera'"
-                    >
-                        Camera / capture card
+                        <span class="source-glyph" aria-hidden="true" v-html="option.glyph"></span>
+                        <span>{{ option.label }}</span>
                     </button>
                 </div>
                 <label
@@ -686,6 +831,7 @@ onBeforeUnmount(() => {
                     ><label
                         >VDO.Ninja receiver link<input
                             v-model="url"
+                            :readonly="busy || connectionLocked"
                             required
                             type="url"
                             placeholder="https://vdo.ninja/?view=…"
@@ -697,185 +843,92 @@ onBeforeUnmount(() => {
                         before taking it Live.
                     </p></template
                 >
-                <p v-else>
-                    Use a browser-visible camera or USB capture card. Choose the
-                    exact device after saving. Device selection stays on this
-                    computer; choose a specific feed audio input if needed.
+                <template v-else-if="type === 'camera'">
+                    <CaptureDeviceSelect
+                        v-model="draftDevice"
+                        :devices="devices"
+                        :name="name"
+                        :disabled="busy || connectionLocked"
+                        :permission="cameraPermission"
+                        @grant="grant"
+                        @refresh="run(refreshDevices)"
+                    />
+                    <p>Audio comes from Main.</p>
+                </template>
+                <p v-if="connectionLocked">
+                    Deactivate this input to change its connection. If it is
+                    Live, switch to another source first.
                 </p>
                 <button :disabled="busy || !loaded || !name.trim()">
-                    Save source
+                    {{ editing ? "Save changes" : type === "phone" ? "Create invite" : "Save source" }}
                 </button>
             </form>
-            <template v-else-if="selectedGroup">
-                <div class="group-editor-heading">
-                    <h3>
-                        {{
-                            groupInputs.length
-                                ? `${groupInputs.length} input${groupInputs.length === 1 ? "" : "s"}`
-                                : "No inputs yet"
-                        }}
-                    </h3>
-                    <button
-                        v-if="!selectedGroup.legacy"
-                        @click="beginInput"
-                        :disabled="busy || !loaded"
-                    >
-                        Add input
-                    </button>
-                </div>
-                <p v-if="selectedGroup.legacy">
-                    These existing inputs have no group. Create or select a
-                    named group to add new inputs.
-                </p>
-                <p v-if="!groupInputs.length">
-                    Add the first VDO.Ninja link or camera / capture card input
-                    to {{ selectedGroup.name }}.
-                </p>
+            <template v-else-if="selected">
                 <article
-                    v-for="input in groupInputs"
-                    :key="input.id"
+                    :key="selected.id" ref="selectedCard" tabindex="-1"
                     class="input-card"
-                    :class="{ selected: input.id === selectedId }"
-                    :aria-label="input.name"
+                    :class="{ selected: selected.id === selectedId }"
+                    :aria-label="selected.name"
                 >
-                    <header class="input-card-heading">
-                        <div>
-                            <h4>{{ input.name }}</h4>
-                            <small>{{
-                                input.type === "vdo"
-                                    ? "VDO.Ninja"
-                                    : "Camera / capture card"
-                            }}</small>
-                        </div>
-                        <span class="source-status" role="status">{{
-                            isLive(input.id)
-                                ? "Live"
-                                : statuses[input.id] || "Not connected"
-                        }}</span>
+                    <header class="card-title">
+                        <h2>{{ selected.name }}</h2>
+                        <StudioPopover :label="`More options for ${selected.name}`" align-end button-class="source-options">
+                            <template #trigger><Ellipsis :size="20" /></template>
+                            <button type="button" :disabled="busy" @click="editInput(selected)">Edit input</button>
+                            <button type="button" :disabled="busy || isLive(selected.id)" @click="remove(selected)">Delete source</button>
+                        </StudioPopover>
                     </header>
-                    <template v-if="input.type === 'camera'">
-                        <label
-                            >Camera / capture card<select
-                                v-model="deviceSelections[input.id]"
-                                :aria-label="`Camera or capture card for ${input.name}`"
-                                :disabled="busy || prepared.includes(input.id)"
-                            >
-                                <option :value="undefined">
-                                    Choose a specific device
-                                </option>
-                                <option
-                                    v-for="d in devices"
-                                    :key="d.deviceId"
-                                    :value="d.deviceId"
-                                >
-                                    {{ d.label || "Camera / capture device" }}
-                                </option>
-                            </select></label
-                        >
-                        <label
-                            >Feed audio input<select
-                                v-model="audioSelections[input.id]"
-                                :aria-label="`Feed audio input for ${input.name}`"
-                                :disabled="busy || prepared.includes(input.id)"
-                            >
-                                <option value="">No feed audio</option>
-                                <option
-                                    v-for="device in feedAudioDevices"
-                                    :key="device.deviceId"
-                                    :value="device.deviceId"
-                                >
-                                    {{ device.label || "Audio input" }}
-                                </option>
-                            </select></label
-                        >
-                        <button
-                            type="button"
-                            @click="grantFeedAudio"
-                            :disabled="busy"
-                        >
-                            Allow audio access / refresh inputs
-                        </button>
-                        <button type="button" @click="grant" :disabled="busy">
-                            Allow camera access / refresh devices
-                        </button>
-                    </template>
-                    <p v-else class="input-help">
-                        Preview connects to the saved receiver link. Keep its
-                        sender running.
-                    </p>
-                    <div class="source-actions">
-                        <button
-                            type="button"
-                            @click="previewInput(input)"
-                            :disabled="
-                                busy ||
-                                (input.type === 'camera' &&
-                                    !prepared.includes(input.id) &&
-                                    !deviceSelections[input.id])
-                            "
-                            :aria-pressed="input.id === selectedId"
-                        >
-                            Preview
-                        </button>
-                        <button
-                            v-if="prepared.includes(input.id)"
-                            type="button"
-                            @click="disconnect(input.id)"
-                            :disabled="busy || isLive(input.id)"
-                            :title="
-                                isLive(input.id)
-                                    ? 'Stop BG or replace this Live source first'
-                                    : undefined
-                            "
-                        >
-                            Disconnect
-                        </button>
-                        <button
-                            type="button"
-                            @click="remove(input)"
-                            :disabled="busy || isLive(input.id)"
-                        >
-                            Delete source
-                        </button>
+                    <div class="input-card-heading">
+                        <strong><span class="source-glyph" v-html="sourceOption(selected).glyph"></span>{{ sourceOption(selected).label }}</strong>
+                        <span class="source-status" role="status">{{ sourceStatus(selected) }}</span>
                     </div>
+                    <div v-if="liveInterrupted(selected)" class="signal-warning" role="alert">
+                        <strong>This input is still assigned to Live.</strong>
+                        <p>The picture may return on air automatically. Switch to another input first to prevent this.</p>
+                    </div>
+                    <CaptureDeviceSelect v-if="selected.type === 'camera'"
+                        :model-value="deviceSelections[selected.id]" :devices="devices" :name="selected.name"
+                        :permission="cameraPermission" :disabled="busy || prepared.includes(selected.id) || isLive(selected.id)"
+                        @update:model-value="selectDevice(selected.id, $event)" @grant="grant" @refresh="run(refreshDevices)" />
+                    <template v-else>
+                        <PhoneCameraInvite v-if="active && selected.is_phone_camera" :input="selected" />
+                        <strong v-if="!selected.is_phone_camera && selected.has_receiver_link">Receiver link saved</strong>
+                        <p v-if="interrupted(selected) || (!isLive(selected.id) && statuses[selected.id] !== 'ready')" class="input-help">{{ interrupted(selected)
+                            ? "Check that the sender is still sharing and both devices are online."
+                            : statuses[selected.id] === "waiting" ? "Start sharing on the sending device. The picture will appear in Preview when it arrives."
+                            : selected.is_phone_camera ? "Open the invite on your phone. Allow camera access and start sharing."
+                            : "Start sharing on the sending device, then open this input in Preview." }}</p>
+                    </template>
+                    <div class="source-audio">
+                        <span class="source-glyph" v-html="selected.type === 'vdo' && phoneMuted(selected.id) ? audioMuted : audioOn"></span>
+                        <template v-if="selected.type === 'camera'">
+                            <strong>Audio from Main</strong><button type="button" @click="emit('audio-setup')">Audio controls</button>
+                        </template>
+                        <template v-else>
+                            <strong>Source audio</strong><span role="status">{{ phoneMuted(selected.id) ? "Muted" : "On" }}</span>
+                            <button type="button" :disabled="busy" @click="togglePhoneAudio(selected.id)">{{ phoneMuted(selected.id) ? "Unmute" : "Mute" }}</button>
+                            <small v-if="isLive(selected.id)">Changes affect Live audio.</small>
+                        </template>
+                    </div>
+                    <button v-if="statuses[selected.id] !== 'waiting' || !prepared.includes(selected.id) || isLive(selected.id)"
+                        class="open-preview" :class="{ recovering: liveInterrupted(selected) }"
+                        type="button" @click="previewInput(selected)"
+                        :disabled="busy || (selected.type === 'camera' && !prepared.includes(selected.id) &&
+                            (cameraPermission !== 'granted' || !devices.some(d => d.deviceId === deviceSelections[selected.id])))">
+                        <span class="source-glyph" v-html="interrupted(selected) ? refreshGlyph : previewGlyph"></span>
+                        {{ interrupted(selected) ? (liveInterrupted(selected) ? "Reconnect live input" : "Reconnect") : "Open in Preview" }}
+                    </button>
+                    <button v-if="prepared.includes(selected.id)" type="button" @click="disconnect(selected.id)"
+                        :disabled="busy || isLive(selected.id)" :title="isLive(selected.id) ? 'Switch away from this live input first' : undefined">
+                        {{ statuses[selected.id] === "waiting" ? "Stop waiting" : "Deactivate" }}
+                    </button>
+                    <p v-if="!isLive(selected.id)" class="input-help privacy">{{ statuses[selected.id] === "waiting" && selected.is_phone_camera ? "Your saved invite will still work." : "Preview is private. Use Send Live when ready." }}</p>
                 </article>
-                <p v-if="groupInputs.length" class="input-help">
-                    Preview is private. Use Send Live when the selected input is
-                    ready. Feed audio goes with the picture when sent Live. Main
-                    stays independent.
-                </p>
             </template>
-            <template v-else>
-                <h3>Choose a group</h3>
-                <p>
-                    Select a group from the library on the left to view its
-                    inputs, or create a new group.
-                </p>
-                <button
-                    v-if="!groups.length"
-                    @click="beginGroup"
-                    :disabled="busy || !loaded"
-                >
-                    Create your first group
-                </button>
-            </template>
-            <div
-                v-if="!creatingGroup && !choosingType && !adding"
-                class="delivery-status"
-                role="status"
-            >
-                <strong>{{
-                    deliveryReady
-                        ? "Live picture delivery available"
-                        : "Live picture delivery not configured"
-                }}</strong>
-                <p>
-                    {{
-                        deliveryReady
-                            ? "Connect a source, wait for Ready in Preview, then use Send Live. Its picture becomes the background beneath graphics. Main audio stays independent. If interrupted, reconnect and send it Live again."
-                            : "Configure the picture delivery service before using Send Live. Source setup and Preview remain available."
-                    }}
-                </p>
+            <p v-else>Select a saved input or add a new one.</p>
+            <div v-if="loaded && !adding && !deliveryReady" class="delivery-status" role="status">
+                <strong>Preview available · Send Live unavailable</strong>
+                <p>Configure the live picture delivery service to enable Send Live.</p>
             </div>
         </div>
     </section>
@@ -918,14 +971,14 @@ onBeforeUnmount(() => {
     flex-direction: column;
     gap: 16px;
 }
-label {
+.source-setup :deep(label) {
     display: flex;
     flex-direction: column;
     gap: 7px;
     font-size: 13px;
 }
 input,
-select {
+.source-setup :deep(select) {
     padding: 9px;
     border: 1px solid var(--ui-border);
     border-radius: 6px;
@@ -933,7 +986,9 @@ select {
     color: var(--ui-ink);
     width: 100%;
 }
-button {
+button,
+.source-setup :deep(.invite-actions button),
+.source-setup :deep(.refresh-device) {
     border: 1px solid var(--ui-border);
     padding: var(--cuepath-button-padding, 8px 16px);
     min-height: var(--cuepath-button-height, 36px);
@@ -948,11 +1003,45 @@ button:disabled {
     opacity: 0.45;
     cursor: default;
 }
-.source-types,
-.source-actions {
-    display: flex;
+.source-types {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    flex-wrap: wrap;
+}
+.source-types button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 42px;
+    padding: 6px 4px;
+    line-height: 1.2;
+}
+.source-types button[aria-pressed="true"] {
+    --source-glyph-accent: var(--ui-bookmark);
+    background: var(--ui-selected);
+    border-color: var(--ui-focus);
+}
+.source-types button:focus-visible {
+    outline: 3px solid var(--ui-focus);
+    outline-offset: 2px;
+}
+.source-glyph, .source-glyph :deep(svg) {
+    display: block;
+    width: 20px;
+    height: 20px;
+    flex: none;
+}
+@container (max-width: 388px) {
+    .source-types button {
+        flex-direction: column;
+    }
+    .source-types button > span:last-child {
+        max-width: 9ch;
+        text-wrap: balance;
+    }
 }
 button[aria-pressed="true"],
 .source-item.selected {
@@ -991,7 +1080,7 @@ button[aria-pressed="true"],
 }
 .source-status {
     font-weight: 600;
-    text-transform: capitalize;
+
 }
 </style>
 
@@ -1009,17 +1098,6 @@ button[aria-pressed="true"],
 </style>
 
 <style scoped>
-.group-editor-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-.input-type-picker {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
 .live-input-editor .panel-heading > button {
     margin-top: 12px;
 }
@@ -1035,8 +1113,36 @@ button[aria-pressed="true"],
     gap: 12px;
 }
 .input-card.selected {
-    border-color: var(--ui-lime);
-    background: var(--ui-inset);
+    background: var(--ui-surface);
+}
+.card-title, .source-audio, .input-card-heading strong, .input-card .open-preview {
+    display:flex;align-items:center;gap:8px;
+}
+.card-title {justify-content:space-between;}
+.card-title h2 {font-size:20px;margin:0;overflow-wrap:anywhere;}
+.input-card-heading {padding-bottom:16px;border-bottom:1px solid var(--ui-divider);}
+.input-card-heading strong {--source-glyph-accent:var(--ui-bookmark);font-size:13px;color:var(--ui-muted);}
+.source-audio {flex-wrap:wrap;border-top:1px solid var(--ui-divider);padding-top:12px;font-size:13px;}
+.source-audio button {margin-left:auto;}
+.source-audio small {width:100%;}
+.source-setup :deep(.permission button) {
+    background: var(--ui-action);
+    color: var(--ui-action-ink);
+}
+.input-card :deep(.studio-popover) { width: min(200px, calc(100vw - 16px)); }
+.input-card :deep(.studio-popover button) { display:block; width:100%; text-align:left; }
+.input-card :deep(.studio-popover button + button) { margin-top:6px; }
+.input-card .open-preview {justify-content:center;background:var(--ui-action);color:var(--ui-action-ink);}
+.input-card .open-preview.recovering {background:var(--ui-live-bg);color:var(--ui-live-ink);}
+.signal-warning {border:1px solid var(--ui-danger);padding:12px;border-radius:6px;}
+.signal-warning strong {color:var(--ui-danger);}
+.signal-warning p {margin:6px 0 0;}
+.privacy {text-align:center;}
+.input-card :deep(.source-options) {background:var(--ui-control);color:var(--ui-ink);border:1px solid var(--ui-border);border-radius:5px;min-height:36px;padding:5px 9px;}
+@media(pointer:coarse) {
+    .input-card :deep(button),
+    .input-card :deep(.source-options),
+    .source-setup :deep(.refresh-device) { min-height:44px; min-width:44px; }
 }
 .input-card-heading {
     display: flex;
@@ -1067,7 +1173,7 @@ button[aria-pressed="true"],
     font-size: 12px;
 }
 @media (pointer: coarse) {
-    .source-actions button,
+    .source-setup :deep(.invite-actions button),
     .source-types button,
     .source-setup form button,
     .live-input-editor .panel-heading > button,

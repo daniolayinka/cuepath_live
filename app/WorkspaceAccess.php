@@ -23,7 +23,7 @@ class WorkspaceAccess
             return true;
         }
 
-        return (bool) ($owner->paid_until?->isFuture() || $owner->complimentary_until?->isFuture());
+        return (bool) ($owner->paid_until?->isFuture() || $owner->complimentary_until?->isFuture() || $owner->trial_ends_at?->isFuture());
     }
 
     /** @return array<string, mixed> */
@@ -31,11 +31,30 @@ class WorkspaceAccess
     {
         $owner = $this->owner($user);
 
-        return app(PlanCatalog::class)->find($owner?->complimentary_until?->isFuture() ? ($owner->complimentary_plan_slug ?: 'paid') : ($owner?->billing_plan_slug ?: 'paid'));
+        $catalog = app(PlanCatalog::class);
+        $slug = $owner?->complimentary_until?->isFuture() ? ($owner->complimentary_plan_slug ?: 'paid') : ($owner?->billing_plan_slug ?: 'paid');
+        if (! $owner?->trial_ends_at?->isFuture()) {
+            return $catalog->find($slug);
+        }
+
+        $studio = $catalog->find();
+        $plan = $slug !== 'paid' && ($owner->paid_until?->isFuture() || $owner->complimentary_until?->isFuture()) ? $catalog->find($slug) : $studio;
+        $plan['features'] = array_values(array_unique([...$plan['features'], ...PlanCatalog::FEATURES]));
+        $plan['storage_bytes'] = max($plan['storage_bytes'], $studio['storage_bytes']);
+        $plan['additional_members'] = max($plan['additional_members'], $studio['additional_members']);
+
+        return $plan;
     }
 
     public function allows(User $user, string $feature): bool
     {
+        if ($feature === 'live_inputs') {
+            $owner = $this->owner($user);
+
+            return $user->is_active && $owner?->is_active && $owner->studio_live_until?->isFuture()
+                && ($owner->trial_ends_at?->isFuture() || $owner->paid_until?->isFuture() || $owner->complimentary_until?->isFuture())
+                && in_array('video', $this->plan($user)['features'], true);
+        }
         if ($feature === 'bible') {
             return config('billing.bible_enabled') && $user->is_active
                 && ($user->isOwner() || $this->allows($user, 'team'));
@@ -87,6 +106,13 @@ class WorkspaceAccess
         return [
             'plan' => $paid ? 'paid' : 'free',
             'paid_until' => $until?->toIso8601String(),
+            'trial' => [
+                'can_start' => $user->isOwner() && $user->is_active && $user->trial_eligible && ! $user->trial_started_at,
+                'active' => (bool) ($user->is_active && $owner?->is_active && $owner->trial_ends_at?->isFuture()),
+                'started_at' => $owner?->trial_started_at?->toIso8601String(),
+                'ends_at' => $owner?->trial_ends_at?->toIso8601String(),
+            ],
+            'payment_plan_slug' => $owner?->billing_plan_slug ?: 'paid',
             'payment_paid_until' => $owner?->paid_until?->toIso8601String(),
             'complimentary_until' => $owner?->complimentary_until?->toIso8601String(),
             'plan_slug' => $plan['slug'], 'plan_name' => $plan['name'],
@@ -97,7 +123,9 @@ class WorkspaceAccess
             'storage_limit_bytes' => $paid ? $this->storageLimit($user) : 0,
             'storage_used_bytes' => $this->usedStorage($user),
             'additional_members' => $paid ? $plan['additional_members'] : 0,
-            'features' => collect(['song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'bible', 'team', 'companion'])->mapWithKeys(fn ($feature) => [$feature => $this->allows($user, $feature)])->all(),
+            'studio_live' => [...$plan['studio_live'], 'enabled' => $owner?->studio_live_until !== null,
+                'can_manage' => $user->isOwner() && $user->is_active && ($owner->trial_ends_at?->isFuture() || $owner->paid_until?->isFuture() || $owner->complimentary_until?->isFuture()) && in_array('video', $plan['features'], true), 'ends_at' => $owner?->studio_live_until?->toIso8601String()],
+            'features' => collect(['live_inputs', 'song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'bible', 'team', 'companion'])->mapWithKeys(fn ($feature) => [$feature => $this->allows($user, $feature)])->all(),
         ];
     }
 
@@ -114,10 +142,20 @@ class WorkspaceAccess
 
             return $payload;
         }
+        $liveBlocked = false;
+        foreach (['background', 'prepared_media'] as $field) {
+            if (($payload[$field]['kind'] ?? null) === 'live_input' && (! $user || ! $this->allows($user, 'live_inputs'))) {
+                $payload[$field] = null;
+                if ($field === 'background' && isset($payload['audio'])) {
+                    $payload['audio'] = [...$payload['audio'], 'clip_available' => false, 'clip_status' => 'none', 'ducking' => false, 'main_restored' => false];
+                }
+                $liveBlocked = true;
+            }
+        }
         if (! config('billing.enforce')) {
             return $payload;
         }
-        $payload['entitlement'] = ($user && $this->paid($user) ? 'paid' : 'free').(config('billing.bible_enabled') ? '-bible' : '-no-bible');
+        $payload['entitlement'] = ($user && $this->paid($user) ? 'paid' : 'free').(config('billing.bible_enabled') ? '-bible' : '-no-bible').($liveBlocked ? '-no-camera' : '');
         if (! $user || ! $user->is_active || (! $user->isOwner() && ! $this->paid($user))) {
             $payload['entitlement'] = 'disabled';
             $payload['snapshot'] = null;

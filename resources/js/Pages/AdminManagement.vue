@@ -2,6 +2,7 @@
 import { computed, watch } from "vue";
 import { Link, useForm } from "@inertiajs/vue3";
 import AdminShell from "../Components/AdminShell.vue";
+import CuePathGlyph from "../Components/CuePathGlyph.vue";
 import CustomerFunnel from "../Components/CustomerFunnel.vue";
 const props = defineProps({
     navigation: Array,
@@ -45,11 +46,17 @@ const titles = {
     operations: "Operations",
 };
 const title = computed(() => titles[props.section]);
+const studioFeatureGlyphs = new Set([
+    "lower_third", "excerpt", "song", "transcribe", "ticker", "video", "file",
+]);
 const planFields = () => ({
     slug: props.selectedPlan?.slug || "",
     name: props.selectedPlan?.name || "",
     monthly_naira: (props.selectedPlan?.monthly_amount || 0) / 100,
     annual_naira: (props.selectedPlan?.annual_amount || 0) / 100,
+    live_monthly_naira: (props.selectedPlan?.studio_live?.future_monthly_amount || 0) / 100,
+    live_annual_naira: (props.selectedPlan?.studio_live?.future_annual_amount || 0) / 100,
+    live_effective_at: props.selectedPlan?.studio_live?.effective_at?.slice(0, 16) || "",
     storage_gb: (props.selectedPlan?.storage_bytes || 2e9) / 1e9,
     additional_members: props.selectedPlan?.additional_members ?? 2,
     features: props.selectedPlan?.features || ["song"],
@@ -256,6 +263,10 @@ const stages = [
                                 step="0.01"
                                 required /></label
                         ><label
+                            >Studio Live monthly (₦)<input v-model="planForm.live_monthly_naira" type="number" min="0" step="0.01" required /></label
+                        ><label>Studio Live annual (₦)<input v-model="planForm.live_annual_naira" type="number" min="0" step="0.01" required /></label
+                        ><label>Live price effective from (UTC)<input v-model="planForm.live_effective_at" type="datetime-local" /></label
+                        ><label
                             >Storage (GB)<input
                                 v-model="planForm.storage_gb"
                                 type="number"
@@ -272,6 +283,10 @@ const stages = [
                                 required
                         /></label>
                     </div>
+                    <p class="help">
+                        Studio Live is optional. A positive price requires the owner's choice at manual renewal.
+                        <span v-if="selectedPlan?.studio_live?.beta">Current offer: ₦0 · Beta Features.</span>
+                    </p>
                     <fieldset>
                         <legend>Included features</legend>
                         <div class="feature-grid">
@@ -284,6 +299,11 @@ const stages = [
                                     type="checkbox"
                                     :value="feature"
                                     :disabled="feature === 'song'"
+                                /><CuePathGlyph
+                                    v-if="studioFeatureGlyphs.has(feature)"
+                                    :name="feature"
+                                    :variant="planForm.features.includes(feature) ? 'solid' : 'outline'"
+                                    :size="16"
                                 />{{ label(feature) }}</label
                             >
                         </div>

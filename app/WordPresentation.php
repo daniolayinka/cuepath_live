@@ -2,7 +2,6 @@
 
 namespace App;
 
-use App\Models\LogoAsset;
 use App\Models\MediaAsset;
 use App\Models\StudioState;
 use App\Models\User;
@@ -13,9 +12,7 @@ class WordPresentation
     public function branding(User $user): array
     {
         $branding = StudioState::where('user_id', $user->workspaceId())->value('branding') ?? StudioState::defaultBranding();
-        $logo = LogoAsset::where('user_id', $user->workspaceId())->find($branding['logo_id'] ?? 0);
-
-        return ['primary' => $branding['background'], 'accent' => $branding['accent'], 'account_name' => $branding['name'], 'logo_id' => $logo?->id, 'logo_url' => $logo ? url($logo->url) : null];
+        return ['primary' => $branding['background'], 'accent' => $branding['accent'], 'account_name' => $branding['name']];
     }
 
     /** @param list<array> $blocks */
@@ -88,6 +85,8 @@ class WordPresentation
         $flush();
         abort_unless(count($slides), 422, 'The document contains no presentation content.');
 
+        unset($design['logo_id'], $design['logo_url']);
+
         return [...$design, 'title' => $title, 'slides' => $slides, 'pages' => count($slides)];
     }
 
@@ -140,6 +139,7 @@ class WordPresentation
     public function payload(MediaAsset $asset, ?string $token = null): array
     {
         $metadata = $asset->metadata;
+        unset($metadata['logo_id'], $metadata['logo_url']);
         foreach ($metadata['assets'] ?? [] as $ref => $image) {
             $metadata['assets'][$ref]['url'] = $token
                 ? route('output.word-image', ['token' => $token, 'mediaAsset' => $asset->id, 'ref' => $ref])

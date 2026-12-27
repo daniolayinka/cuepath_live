@@ -22,14 +22,14 @@ class BibleController extends Controller
 
     public function books(Request $request, BibleApi $bible): JsonResponse
     {
-        $data = $request->validate(['translation' => ['required', Rule::in(array_keys(BibleApi::VERSIONS))]]);
+        $data = $request->validate(['translation' => ['required', Rule::in(BibleApi::codes())]]);
 
         return response()->json($bible->books($data['translation']));
     }
 
     public function chapter(Request $request, BibleApi $bible): JsonResponse
     {
-        $data = $request->validate(['translation' => ['required', Rule::in(array_keys(BibleApi::VERSIONS))], 'book' => ['required', 'regex:/^[A-Z0-9]{3}$/'], 'chapter' => ['required', 'regex:/^[A-Z0-9]{3}\.\d{1,3}$/']]);
+        $data = $request->validate(['translation' => ['required', Rule::in(BibleApi::codes())], 'book' => ['required', 'regex:/^[A-Z0-9]{3}$/'], 'chapter' => ['required', 'regex:/^[A-Z0-9]{3}\.\d{1,3}$/']]);
 
         return response()->json($bible->chapter(...$data));
     }

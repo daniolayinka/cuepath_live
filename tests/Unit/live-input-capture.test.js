@@ -110,7 +110,7 @@ test("an obsolete on-air generation cannot permanently block removal of a reconn
     h.inputs.dispose();
 });
 
-test("feed audio is captured only from an explicitly selected device and never falls back", async () => {
+test("camera capture rejects unexpected audio tracks so only Main supplies sound", async () => {
     const stream = picture();
     const audio = new EventTarget();
     audio.kind = "audio";
@@ -121,12 +121,10 @@ test("feed audio is captured only from an explicitly selected device and never f
     stream.getAudioTracks = () => [audio];
     const h = harness(async () => stream);
     await assert.rejects(
-        h.inputs.prepareDevice("A", "card", "default"),
-        /specific feed audio/,
+        h.inputs.prepareDevice("A", "card"),
+        /camera or capture card is unavailable/,
     );
-    const descriptor = await h.inputs.prepareDevice("A", "card", "card-sound");
-    assert.equal(h.constraints[0].audio.deviceId.exact, "card-sound");
-    assert.equal(descriptor.stream.getAudioTracks()[0], audio);
+    assert.equal(h.constraints[0].audio, false);
     h.inputs.dispose();
     assert.equal(audio.readyState, "ended");
 });

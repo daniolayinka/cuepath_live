@@ -1,0 +1,127 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\StudioState;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class ProgrammeStreamTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('sqlite', config('database.default'));
+        $this->artisan('migrate')->assertExitCode(0);
+        config(['programme-stream.enabled' => true, 'programme-stream.origin' => 'https://studio.example.test',
+            'studio-audio.key' => 'key', 'studio-audio.secret' => 'secret', 'studio-audio.url' => 'wss://rtc.example.test']);
+        Http::preventStrayRequests();
+    }
+
+    public function test_stream_has_one_destination_and_survives_reopening_without_recording_or_taking(): void
+    {
+        $this->actingAs(User::factory()->create(['paid_until' => now()->addWeek(), 'studio_live_until' => now()->addWeek()]));
+        $state = StudioState::forUser();
+        $revision = $state->revision;
+        $jobs = [['egress_id' => 'job', 'status' => 'EGRESS_ACTIVE']];
+        Http::fake([
+            '*/StartWebEgress' => Http::response(['egress_id' => 'job']),
+            '*/ListEgress' => Http::response(['items' => $jobs]),
+            '*/StopEgress' => Http::response([]),
+        ]);
+        $route = '/studio/output/stream';
+        $input = ['destination' => 'youtube', 'profile' => '720p30', 'stream_key' => 'fixture-key'];
+        $this->postJson($route, $input)->assertOk()->assertJsonPath('status', 'connecting')->assertJsonMissingPath('key');
+        $this->postJson($route, [...$input, 'destination' => 'facebook'])->assertConflict();
+        $this->getJson($route)->assertOk()->assertJsonPath('status', 'sending');
+        $this->deleteJson($route)->assertOk()->assertJsonPath('status', 'stopping');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/StartWebEgress')
+            && str_starts_with($r['url'], 'https://studio.example.test/output/'.$state->output_token.'?broadcast=')
+            && $r['stream_outputs'][0]['urls'] === ['rtmps://a.rtmps.youtube.com/live2/fixture-key']
+            && ! isset($r['file_outputs']));
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/StopEgress') && $r['egress_id'] === 'job');
+        $this->assertSame($revision, $state->fresh()->revision);
+        $this->assertStringNotContainsString('fixture-key', DB::table('studio_states')->where('id', $state->id)->value('programme_stream'));
+    }
+
+    public function test_failed_delivery_reconnects_to_selected_destination_and_ignores_preview(): void
+    {
+        $owner = User::factory()->create(['paid_until' => now()->addWeek(), 'studio_live_until' => now()->addWeek()]);
+        $this->actingAs($owner);
+        $jobs = Http::sequence()->push(['items' => [['egress_id' => 'first', 'status' => 'EGRESS_FAILED']]])
+            ->push(['items' => [['egress_id' => 'second', 'status' => 'EGRESS_COMPLETE']]]);
+        Http::fake([
+            '*/StartWebEgress' => Http::sequence()->push(['egress_id' => 'first'])->push(['egress_id' => 'second']),
+            '*/ListEgress' => $jobs,
+        ]);
+        $route = '/studio/output/stream';
+        $this->postJson($route, ['destination' => 'facebook', 'profile' => '1080p30', 'stream_key' => 'private'])
+            ->assertOk()->assertJsonPath('destination', 'facebook');
+        $this->getJson($route)->assertOk()->assertJsonPath('status', 'reconnecting');
+        $this->deleteJson($route)->assertOk()->assertJsonPath('status', 'ended');
+        $this->assertFalse((bool) StudioState::forUser()->fresh()->programme_stream_active);
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/StartWebEgress')
+            && $r['stream_outputs'][0]['urls'] === ['rtmps://live-api-s.facebook.com:443/rtmp/private']
+            && $r['preset'] === 'H264_1080P_30');
+    }
+
+    public function test_unacknowledged_start_reconciles_the_original_job_before_allowing_another_start(): void
+    {
+        $this->actingAs(User::factory()->create(['paid_until' => now()->addWeek(), 'studio_live_until' => now()->addWeek()]));
+        $url = null;
+        $visible = false;
+        Http::fake(function ($request) use (&$url, &$visible) {
+            if (str_ends_with($request->url(), 'StartWebEgress')) {
+                $url = $request['url'];
+
+                return Http::response([], 503);
+            }
+
+            return Http::response(['items' => $visible ? [['egress_id' => 'original', 'web' => ['url' => $url], 'status' => 'EGRESS_ACTIVE']] : []]);
+        });
+        $route = '/studio/output/stream';
+        $input = ['destination' => 'youtube', 'profile' => '720p30', 'stream_key' => 'fixture'];
+        $this->postJson($route, $input)->assertServiceUnavailable();
+        $state = StudioState::forUser();
+        $state->update(['programme_stream' => [...$state->programme_stream, 'started' => time() - 65]]);
+        $this->getJson($route)->assertOk()->assertJsonPath('status', 'unconfirmed');
+        $this->postJson($route, $input)->assertConflict();
+        $visible = true;
+        $this->getJson($route)->assertOk()->assertJsonPath('status', 'sending');
+        $this->assertSame('original', $state->fresh()->programme_stream['id']);
+        $this->assertCount(1, Http::recorded(fn ($request) => str_ends_with($request->url(), 'StartWebEgress')));
+    }
+
+    public function test_local_recording_checks_access_and_capacity_without_starting_a_renderer(): void
+    {
+        $user = User::factory()->create(['paid_until' => now()->addWeek()]);
+        $this->actingAs($user);
+        $route = '/studio/output/record/'.Str::uuid();
+        $this->postJson($route)->assertForbidden();
+        $user->forceFill(['studio_live_until' => now()->addWeek()])->save();
+        config(['programme-stream.local_recording' => false]);
+        $this->postJson($route)->assertServiceUnavailable();
+        config(['programme-stream.local_recording' => true, 'programme-stream.recording_slots' => 0]);
+        $this->postJson($route)->assertConflict();
+        $this->withHeader('X-CuePath-Recording-Format', 'mp4');
+        $this->postJson($route)->assertServiceUnavailable();
+        $this->deleteJson($route)->assertNoContent();
+    }
+
+    public function test_disabled_or_unentitled_workspace_cannot_start(): void
+    {
+        Http::fake();
+        $owner = User::factory()->create(['paid_until' => now()->addWeek()]);
+        $this->actingAs($owner);
+        $input = ['destination' => 'facebook', 'profile' => '1080p30', 'stream_key' => 'fixture'];
+        $this->postJson('/studio/output/stream', $input)->assertForbidden();
+        $owner->forceFill(['studio_live_until' => now()->addWeek()])->save();
+        config(['programme-stream.enabled' => false]);
+        $this->postJson('/studio/output/stream', $input)->assertServiceUnavailable();
+        Http::assertNothingSent();
+    }
+}

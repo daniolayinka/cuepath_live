@@ -34,7 +34,9 @@ class AuthController extends Controller
         $user = Cache::lock('studio-first-owner', 10)->block(5, function () use ($data) {
             return DB::transaction(function () use ($data) {
                 abort_if(User::exists(), 403);
-                $user = User::create($data);
+                $user = new User($data);
+                $user->trial_eligible = config('billing.trial_signups');
+                $user->save();
                 StudioState::create(['id' => 1, 'user_id' => $user->id, 'output_token' => Str::random(64), 'branding' => StudioState::defaultBranding()]);
 
                 return $user;

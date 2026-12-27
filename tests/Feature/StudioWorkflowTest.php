@@ -36,6 +36,22 @@ class StudioWorkflowTest extends TestCase
         return GraphicItem::factory()->make()->only('kind', 'title', 'config', 'sections');
     }
 
+    public function test_retry_after_lost_save_acknowledgement_reconciles_the_original_item(): void
+    {
+        $state = $this->owner();
+        $headers = ['X-Studio-Save' => (string) Str::uuid()];
+        $body = $this->graphic();
+        $id = $this->postJson('/studio/items', $body, $headers)->assertCreated()->json('id');
+        $this->postJson('/studio/items', $body, $headers)->assertOk()->assertJsonPath('id', $id);
+        $this->postJson('/studio/items', [...$body, 'title' => 'Revised'], $headers)->assertConflict();
+        $this->assertDatabaseCount('graphic_items', 1);
+        $this->assertDatabaseCount('studio_save_receipts', 1);
+        $this->assertSame($state->revision, $state->fresh()->revision);
+        $this->actingAs(User::factory()->create());
+        $second = $this->postJson('/studio/items', $body, $headers)->assertCreated()->json('id');
+        $this->assertNotSame($id, $second);
+    }
+
     public function test_independent_logo_overlay_is_scoped_persisted_and_filtered(): void
     {
         $state = $this->owner();

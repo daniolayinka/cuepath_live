@@ -6,6 +6,8 @@ An integrated Git branch, an approved release and a deployed application are sep
 
 ## Production pull checks and incident response
 
+When the user requests independent QA, include its findings for the specified candidate and scope. Otherwise use the normal owner and integration checks. Follow the [on-demand usage testing workflow](../development/BRANCHES-AND-OWNERSHIP.md#on-demand-usage-testing).
+
 Before deployment, Release Integration records the last working production release and its commit, and names the person authorised to approve rollback. Until the user explicitly delegates authority, obtain the user's approval before rolling back or redeploying to production.
 
 Deploy the tracked `public/build` directory from the approved commit, including its manifest. Run Vite during release preparation. A second build on the VPS can change manifest identifiers when dependency paths differ between checkouts. Verify the deployed artifact with `git diff --exit-code HEAD -- public/build` and check that the public entry and its referenced assets load.

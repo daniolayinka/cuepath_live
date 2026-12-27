@@ -17,11 +17,11 @@ class StudioState extends Model
 
     protected $attributes = ['revision' => 0];
 
-    protected $hidden = ['output_token'];
+    protected $hidden = ['output_token', 'programme_stream'];
 
     protected function casts(): array
     {
-        return ['logo_overlay' => 'array', 'audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+        return ['programme_stream' => 'encrypted:array', 'logo_overlay' => 'array', 'audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
     }
 
     protected static function booted(): void

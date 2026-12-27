@@ -43,3 +43,12 @@ test("Suggests chapter navigation without silently changing a requested chapter 
     ])
         assert.deepEqual(referenceSuggestions(q, books), []);
 });
+
+test("Finds translated book names and their shared USFM reference", () => {
+    const local = [book("JHN", "Jọn", 21)];
+    for (const query of ["Jọn 3:17", "John 3:17", "JHN 3:17"]) {
+        const [suggestion] = referenceSuggestions(query, local);
+        assert.equal(suggestion.chapter, "JHN.3");
+        assert.deepEqual(suggestion.selected, [17]);
+    }
+});

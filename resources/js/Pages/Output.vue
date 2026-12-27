@@ -1,18 +1,34 @@
 <script setup>
+import { computed, watch, ref, onMounted, onBeforeUnmount } from "vue";
+import BufferedProgramme from "../Components/BufferedProgramme.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
 import { useLiveFeed } from "../lib/feed";
-const props = defineProps({ token: String, settings: Object, initial: Object });
-const { state, clockOffset } = useLiveFeed(
-    `/output/${props.token}/state`,
+const props = defineProps({ token: String, settings: Object, initial: Object, autoBuffer: Boolean, initialBuffer: Object });
+const { state, clockOffset, programmeBuffer, reachable, revoked } = useLiveFeed(
+    `/output/${props.token}/state${props.autoBuffer ? "?buffer=1" : ""}`,
     props.token,
     props.settings,
     props.initial,
 );
+// Allow the isolated renderer to acquire its silent tab monitor before opening any audible media.
+const waitForCapture = new URLSearchParams(location.search).get("renderer") === "1";
+const captureReady = ref(!waitForCapture);
+function startRenderer() { captureReady.value = true; }
+onMounted(() => { if (waitForCapture) window.addEventListener("cuepath:programme-capture-ready", startRenderer, { once: true }); });
+onBeforeUnmount(() => window.removeEventListener("cuepath:programme-capture-ready", startRenderer));
+const buffer = computed(() => revoked.value ? null : reachable.value === null ? props.initialBuffer : programmeBuffer.value);
+const playableRun = ref("");
+watch(buffer, (value) => {
+    if (!value || value.run !== playableRun.value) playableRun.value = "";
+    if (value?.seconds >= 6) playableRun.value = value.run;
+}, { immediate: true });
 document.documentElement.classList.add("obs-document");
 </script>
 <template>
     <main class="obs-output">
-        <GraphicStage
+        <BufferedProgramme v-if="captureReady && buffer && playableRun" :key="playableRun" :url="`/output/${token}/buffer/${playableRun}/index.m3u8`" />
+        <div v-else-if="buffer" class="buffer-standby">Standby</div>
+        <GraphicStage v-else-if="!buffer && !revoked && captureReady"
             :audio="state?.audio"
 
             :output-token="token"
@@ -30,3 +46,7 @@ document.documentElement.classList.add("obs-document");
         />
     </main>
 </template>
+
+<style scoped>
+.buffer-standby { position: absolute; inset: 0; display: grid; place-items: center; color: white; background: #071225; }
+</style>

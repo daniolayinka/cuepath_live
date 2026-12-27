@@ -1,4 +1,7 @@
 <script setup>
+import CuePathGlyph from "../Components/CuePathGlyph.vue";
+import ProgrammeOutputs from "../Components/ProgrammeOutputs.vue";
+import ProjectorLauncher from "../Components/ProjectorLauncher.vue";
 import BrandLogo from "../Components/BrandLogo.vue";
 import StudioPopover from "../Components/StudioPopover.vue";
 import ThemePicker from "../Components/ThemePicker.vue";
@@ -11,25 +14,15 @@ import {
     Bookmark,
     Pencil,
     ChevronDown,
-    MoveHorizontal,
-    Type,
     Users,
-    Mic,
-    Video,
-    Radio,
-    FileText,
-    Quote,
-    Music2,
     Plus,
     Search,
-    ArrowUpRight,
     ArrowRight,
     Copy,
     Trash2,
     Save,
     SlidersHorizontal,
     Palette,
-    Cast,
     Link2,
     Upload,
     Monitor,
@@ -39,24 +32,17 @@ import {
     ChevronRight,
     Square,
     RefreshCw,
-    Blend,
-    Image as ImageIcon,
-    BookOpen,
     PanelBottom,
     LayoutTemplate,
-    Volume2,
-    VolumeX,
 } from "lucide-vue-next";
 import TickerWorkspace from "../Components/TickerWorkspace.vue";
 import TeamMembers from "../Components/TeamMembers.vue";
 import StudioAudioPanel from "../Components/StudioAudioPanel.vue";
 import { useStudioAudio } from "../lib/use-studio-audio";
+import LiveVideoStill from "../Components/LiveVideoStill.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
 import MonitorPlaybackControls from "../Components/MonitorPlaybackControls.vue";
 const audibleMonitor = ref("");
-function toggleMonitorAudio(monitor) {
-    audibleMonitor.value = audibleMonitor.value === monitor ? "" : monitor;
-}
 import DisplayControls from "../Components/DisplayControls.vue";
 import ScreenFormats from "../Components/ScreenFormats.vue";
 import PaidFeaturePreview from "../Components/PaidFeaturePreview.vue";
@@ -84,6 +70,7 @@ import {
     moveEntry,
     sameGraphic,
 } from "../lib/workspace";
+import { configureSaveTracking, saveStatus, liveUncertain, confirmLiveChecked } from "../lib/save-tracking";
 import { api } from "../lib/api";
 import { useLiveFeed } from "../lib/feed";
 import { stillSlideshow, mediaPosition } from "../lib/media";
@@ -91,6 +78,7 @@ import { usePreviewBackground } from "../lib/preview-background";
 const props = defineProps({
     audioTransportAvailable: Boolean,
     canSelectLogo: Boolean,
+    workspaceAvatarUrl: String,
     items: Array,
     songBookmarks: { type: Array, default: () => [] },
     logos: Array,
@@ -98,13 +86,18 @@ const props = defineProps({
     live: Object,
     outputToken: String,
     outputUrl: String,
+    localRecordingEnabled: Boolean,
     settings: Object,
     user: Object,
     plan: Object,
 });
-const { state: workspace, flush: flushWorkspace } = useWorkspace(props.user);
+configureSaveTracking(props.user);
+const { state: workspace, storageStatus, flush: flushWorkspace } = useWorkspace(props.user);
 const requestedKind = new URLSearchParams(location.search).get("section");
 const freeWorkspace = computed(() => props.plan?.plan === "free");
+const lostCameraAccess = ref(false);
+const liveInputsAllowed = ref(props.plan?.features?.live_inputs === true);
+watch(() => props.plan?.features?.live_inputs, value => { liveInputsAllowed.value = value === true; });
 const initialChoice = freeWorkspace.value
     ? "bible"
     : requestedKind === "live_input"
@@ -128,9 +121,10 @@ const initialKind = [
     : "lower_third";
 const featureLocked = computed(
     () =>
+        (kind.value === "live_input" && !liveInputsAllowed.value) ||
         (freeWorkspace.value && kind.value !== "bible") ||
         props.plan?.features?.[
-            kind.value === "live_input" ? "video" : kind.value
+            kind.value === "live_input" ? "live_inputs" : kind.value
         ] === false,
 );
 const teamOpen = ref(false);
@@ -217,7 +211,9 @@ function updateAppearance(config) {
                 }
             } catch (failure) {
                 if (draft.value.id === id) {
-                    appearanceStatus.value = "Appearance not saved";
+                    appearanceStatus.value = failure.status && failure.status < 500
+                        ? "Appearance save rejected"
+                        : "Appearance save unconfirmed";
                     error.value =
                         failure.message ||
                         "Could not save appearance. Try changing the setting again.";
@@ -334,7 +330,8 @@ const items = ref(
     error = ref(""),
     notice = ref(""),
     noticeArea = ref("editor"),
-    modal = ref(null),
+    confirmRotation = ref(false),
+    linkReplaced = ref(false),
     token = ref(props.outputToken),
     outputUrl = ref(props.outputUrl),
     preferences = ref({}),
@@ -342,9 +339,11 @@ const items = ref(
 const {
     state: live,
     connection,
+    reachable,
     clockOffset,
+    programmeBuffer,
 } = useLiveFeed(
-    () => `/output/${token.value}/state`,
+    () => `/output/${token.value}/state?buffer=1`,
     token,
     props.settings,
     props.live,
@@ -376,32 +375,27 @@ const tabs = [
     {
         key: "lower_third",
         label: "Lower thirds",
-        icon: Type,
         description: "Names, titles & introductions",
     },
     {
         key: "excerpt",
         label: "Excerpts",
-        icon: Quote,
         description: "Scripture, quotes & key moments",
     },
     {
         key: "song",
         label: "Songs",
-        icon: Music2,
         description: "Lyrics, verses & choruses",
     },
     {
         key: "bible",
         label: "Bible",
-        icon: BookOpen,
         description: "Scripture · read-only translations",
     },
 ];
 tabs.push({
     key: "transcribe",
     label: "Transcribe",
-    icon: Mic,
     description: "Transcribe meetings live and edit captions before they go on screen",
 });
 const transcribeMounted = ref(initialKind === "transcribe");
@@ -427,25 +421,21 @@ tabs.push(
     {
         key: "live_input",
         label: "Live Inputs",
-        icon: Radio,
         description: "VDO.Ninja and camera / capture card pictures",
     },
     {
         key: "ticker",
         label: "Ticker",
-        icon: MoveHorizontal,
         description: "Scrolling announcements · independent live layer",
     },
     {
         key: "video",
         label: "Video",
-        icon: Video,
         description: "Videos and images · account-controlled playback",
     },
     {
         key: "file",
         label: "Files",
-        icon: FileText,
         description: "PDF pages and published presentations",
     },
 );
@@ -453,6 +443,13 @@ const tickerMounted = ref(initialKind === "ticker"),
     tickerWorkspace = ref(null),
     tickerPreview = ref(null),
     tickerReady = ref(false);
+const avatarUrl = computed(() => {
+    const logoId = branding.value?.logo_id;
+    if (!logoId) return null;
+    return logos.value.find(logo => Number(logo.id) === Number(logoId))?.url || props.workspaceAvatarUrl;
+});
+const failedAvatar = ref(null);
+watch(avatarUrl, () => { failedAvatar.value = null; });
 const overlayDraft = ref(null);
 const overlaySettings = computed(() => overlayDraft.value || live.value?.logo_overlay || {
     enabled: false, logo_id: branding.value.logo_id || null, corner: "top-right", avoid_ticker: true,
@@ -470,7 +467,7 @@ async function sendOverlay() {
         const next = await api("/studio/branding/overlay", "PUT", { enabled, logo_id, corner, avoid_ticker });
         if (next.revision >= (live.value?.revision || 0)) live.value = next;
         overlayDraft.value = null;
-    });
+    }, "Logo updated.", "settings");
 }
 const previewTickerCleared = ref(false);
 watch(
@@ -479,6 +476,9 @@ watch(
         previewTickerCleared.value = false;
     },
 );
+const previewTickerAvailable = computed(() => Boolean(
+    kind.value === "ticker" ? tickerPreview.value : live.value?.ticker,
+));
 const previewTicker = computed(() =>
     previewTickerCleared.value
         ? null
@@ -629,6 +629,20 @@ const previewBackground = computed(() =>
         : null,
 );
 
+const liveStage = ref(null);
+const previewMotion = ref(false);
+const inheritedVideoSession = computed(() => {
+    const background = live.value?.background;
+    if (mediaActive.value || background?.kind !== "video" ||
+        previewBackground.value?.playback_id !== background.playback_id) return null;
+    return background.playback_id;
+});
+watch(inheritedVideoSession, () => { previewMotion.value = false; });
+const showVideoStill = computed(() => !!inheritedVideoSession.value && !previewMotion.value);
+watch(showVideoStill, (still) => {
+    if (still && audibleMonitor.value === "preview") audibleMonitor.value = "";
+});
+
 function mediaChanged(next) {
     if (next.revision >= (live.value?.revision || 0)) live.value = next;
 }
@@ -637,11 +651,36 @@ async function stopTicker() {
         mediaChanged(await api("/studio/ticker/live", "DELETE")),
     );
 }
+const previewProgress = ref(null);
+const liveProgress = ref(null);
+let stopPendingTake = false;
+let takeRequest;
+function stopConfirmedTake(background) {
+    if (!stopPendingTake || !takeRequest || background?.take_request_id !== takeRequest) return;
+    stopPendingTake = false;
+    return stopPlayback(background.playback_id);
+}
+watch(() => live.value?.background, stopConfirmedTake);
+const stoppingVideo = ref(false);
+const sendingVideo = ref(false);
 async function stopBackground() {
-    await run(
-        async () => mediaChanged(await api("/studio/media/live", "DELETE")),
-        "",
-    );
+    if (sendingVideo.value) {
+        stopPendingTake = true;
+        stoppingVideo.value = true;
+        return stopConfirmedTake(live.value?.background);
+    }
+    return stopPlayback(live.value?.background?.playback_id);
+}
+async function stopPlayback(id) {
+    if (!id && !live.value?.background) return;
+    stoppingVideo.value = true;
+    try {
+        mediaChanged(await api("/studio/media/live", "DELETE", id ? { playback_id: id } : {}));
+    } catch (failure) {
+        error.value = failure.status ? failure.message : "Stop unconfirmed. Check Live before trying again.";
+    } finally {
+        stoppingVideo.value = false;
+    }
 }
 async function controlLiveVideo(action, extra = {}) {
     const background = live.value?.background;
@@ -661,7 +700,6 @@ watch(
     [
         () => mediaPreviews.value.video?.id,
         kind,
-        () => live.value?.background?.playback_id,
     ],
     () => {
         if (audibleMonitor.value === "preview") audibleMonitor.value = "";
@@ -1068,7 +1106,7 @@ function resetEntries() {
 async function run(
     action,
     message = "",
-    area = modal.value ? "modal" : "editor",
+    area = "editor",
 ) {
     if (busy.value) return;
     busy.value = true;
@@ -1268,9 +1306,6 @@ async function publishEntry(index) {
     else selectedEntry.value = index;
     await publish();
 }
-function openProjector() {
-    window.open(`/projector/${token.value}`, "_blank", "noopener,noreferrer");
-}
 async function duplicate() {
     if (!draft.value.id) return;
     await run(async () => {
@@ -1328,6 +1363,10 @@ async function publish(bibleSelection) {
         }
     }
     await nextTick();
+    if (busy.value) return;
+    sendingVideo.value = kind.value === "video" && selectedPreviewMedia.value?.kind === "video";
+    takeRequest = sendingVideo.value ? crypto.randomUUID() : null;
+    stopPendingTake = false;
     await run(async () => {
         const next =
             kind.value === "ticker"
@@ -1337,7 +1376,7 @@ async function publish(bibleSelection) {
                         kind.value === "video"
                             ? videoWorkspace.value
                             : filesWorkspace.value
-                    ).publish(compositionPayload())
+                    ).publish(compositionPayload(), takeRequest)
                   : kind.value === "transcribe"
                     ? await transcribeWorkspace.value.publish(
                           bibleSelection?.id ? bibleSelection : undefined,
@@ -1352,8 +1391,12 @@ async function publish(bibleSelection) {
                             ...payload(),
                             composition: compositionPayload(),
                         });
-        if (next.revision >= (live.value?.revision || 0)) live.value = next;
+        mediaChanged(next);
+        await stopConfirmedTake(next.background);
     });
+    if (stopPendingTake) stoppingVideo.value = false;
+    takeRequest = null;
+    sendingVideo.value = false;
 }
 async function clear() {
     await run(async () => {
@@ -1386,13 +1429,16 @@ async function upload(event) {
     }, "Logo uploaded.");
     event.target.value = "";
 }
-function openPreferences() {
+const preferenceSection = ref("logo");
+if (!props.canSelectLogo) openPreferences("brand");
+function openPreferences(section) {
+    preferenceSection.value = section;
     preferences.value = {
         ...copy(branding.value),
         fade_ms: live.value?.fade_ms ?? 300,
         reduced_motion: live.value?.reduced_motion ?? false,
     };
-    modal.value = "branding";
+
 }
 async function savePreferences() {
     await run(
@@ -1400,7 +1446,7 @@ async function savePreferences() {
             const result = await api(
                 "/studio/branding",
                 "PUT",
-                { ...preferences.value, logo_id: undefined },
+                { ...preferences.value, section: preferenceSection.value, logo_id: undefined },
             );
             branding.value = result.branding;
             live.value = {
@@ -1410,43 +1456,51 @@ async function savePreferences() {
                 fade_ms: result.fade_ms,
                 reduced_motion: result.reduced_motion,
             };
-            modal.value = null;
+
         },
         "Saved.",
         "settings",
     );
 }
+const programmeUrl = computed(() => new URL(outputUrl.value, location.origin).href);
+const manualCopy = ref(false);
+const manualLink = ref(null);
+function dismissOutputs() {
+    confirmRotation.value = false;
+    manualCopy.value = false;
+}
+async function selectManualLink() {
+    manualCopy.value = true;
+    await nextTick();
+    manualLink.value?.focus();
+    manualLink.value?.select();
+}
 async function copyLink() {
     notice.value = "";
-    noticeArea.value = "modal";
+    noticeArea.value = "output";
+    error.value = "";
     try {
-        if (navigator.clipboard) {
-            await navigator.clipboard.writeText(outputUrl.value);
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(programmeUrl.value);
         } else {
-            const input = document.querySelector(
-                'input[aria-label="Live output URL"]',
-            );
-            input.focus();
-            input.select();
+            await selectManualLink();
             if (!document.execCommand("copy")) throw new Error();
         }
+        manualCopy.value = false;
         notice.value = "Live output link copied.";
     } catch {
-        error.value = "Select the link and copy it manually.";
+        await selectManualLink();
     }
 }
 async function regenerate() {
-    if (
-        !confirm(
-            "Replace the live output link? The old link will stop working. Update every browser source that uses it.",
-        )
-    )
-        return;
     await run(async () => {
         const result = await api("/studio/output/regenerate", "POST");
         token.value = result.token;
         outputUrl.value = result.url;
-    }, "New live output link created. Update your browser sources.");
+        confirmRotation.value = false;
+        linkReplaced.value = true;
+        manualCopy.value = false;
+    }, "New live output link created. Update your browser sources.", "output");
 }
 function beforeLeave(e) {
     captureWorkspace();
@@ -1491,6 +1545,17 @@ async function refreshLibrary() {
             signal: AbortSignal.timeout(10000),
         });
         if (generation !== libraryGeneration) return;
+        if (typeof data.liveInputsAllowed === "boolean" && data.liveInputsAllowed !== liveInputsAllowed.value) {
+            liveInputsAllowed.value = data.liveInputsAllowed;
+            lostCameraAccess.value = !data.liveInputsAllowed;
+            if (!data.liveInputsAllowed) {
+                liveInputDescriptors.value = {};
+                liveInputPreview(null);
+                mediaReady.value.live_input = false;
+                if (pinnedPreviewBackground.value?.kind === "live_input") pinnedPreviewBackground.value = null;
+            }
+            router.reload({ only: ["plan"] });
+        }
         items.value = data.items.map((item) => identifiedItem(item));
         logos.value = data.logos;
         if (data.branding) branding.value = data.branding;
@@ -1525,6 +1590,33 @@ onUnmounted(() => {
         }"
         @scroll.capture="rememberScroll"
     >
+        <aside
+            v-if="
+                reachable === false ||
+                saveStatus ||
+                liveUncertain ||
+                storageStatus === 'failed'
+            "
+            class="studio-network-status"
+            role="status"
+            aria-live="polite"
+        >
+            <strong v-if="reachable === false"
+                >Studio cannot reach CuePath.</strong
+            >
+            <span v-if="reachable === false && storageStatus === 'saved'"
+                >Local workspace draft stored on this device.</span
+            >
+            <span v-if="saveStatus">{{ saveStatus }}</span>
+            <span v-if="storageStatus === 'failed'"
+                >Browser draft storage failed. Keep this tab open.</span
+            >
+            <span v-if="liveUncertain"
+                >Live command unconfirmed. Check Live before sending
+                again.</span
+            >
+            <button v-if="liveUncertain" class="secondary" @click="confirmLiveChecked">I checked Live</button>
+        </aside>
         <Head title="Studio - CuePath" />
         <TeamMembers v-if="teamOpen" @close="teamOpen = false" />
         <header class="topbar">
@@ -1565,7 +1657,7 @@ onUnmounted(() => {
                             "
                             @click="changeKind(tab.key)"
                         >
-                            <component :is="tab.icon" :size="17" />{{ tab.label
+                            <CuePathGlyph :name="tab.key" :variant="kind === tab.key ? 'solid' : 'outline'" :size="17" />{{ tab.label
                             }}<Check v-if="kind === tab.key" :size="14" />
                         </button>
                     </div>
@@ -1582,7 +1674,7 @@ onUnmounted(() => {
                     :aria-current="kind === 'transcribe' ? 'page' : undefined"
                     @click="changeKind('transcribe')"
                 >
-                    <Mic :size="16" /><span
+                    <CuePathGlyph name="transcribe" :variant="kind === 'transcribe' ? 'solid' : 'outline'" :size="16" /><span
                         v-if="transcribeSessionOn"
                         class="capture-badge"
                         :class="{ paused: transcribeStatus === 'paused' }"
@@ -1592,75 +1684,113 @@ onUnmounted(() => {
                 </button>
             </nav>
             <div class="top-actions">
-                <StudioPopover v-if="canSelectLogo" label="Logo overlay" button-class="icon-button" align-end>
-                    <template #trigger><ImageIcon :size="19" /></template>
-                    <fieldset class="overlay-controls" :disabled="busy">
-                        <legend>
-                            Logo overlay
-                            <span class="overlay-status">{{ live?.logo_overlay?.enabled ? 'Live' : 'Off' }}</span>
-                        </legend>
-                        <label class="overlay-check">
-                            Show logo
-                            <input type="checkbox" :checked="overlaySettings.enabled" @change="changeOverlay('enabled', $event.target.checked)" />
-                        </label>
-                        <label class="overlay-field">
-                            Logo
-                            <select :value="overlaySettings.logo_id || ''" @change="changeOverlay('logo_id', Number($event.target.value) || null)">
-                                <option value="">Choose a logo</option>
-                                <option v-for="logo in logos" :key="logo.id" :value="logo.id">{{ logo.name }}</option>
-                            </select>
-                        </label>
-                        <label class="overlay-field">
-                            Corner
-                            <select :value="overlaySettings.corner" @change="changeOverlay('corner', $event.target.value)">
-                                <option value="top-left">Top left</option>
-                                <option value="top-right">Top right</option>
-                                <option value="bottom-left">Bottom left</option>
-                                <option value="bottom-right">Bottom right</option>
-                            </select>
-                        </label>
-                        <label class="overlay-check">
-                            Move away from ticker
-                            <input type="checkbox" :checked="overlaySettings.avoid_ticker" @change="changeOverlay('avoid_ticker', $event.target.checked)" />
-                        </label>
-                        <div class="overlay-footer">
-                            <button type="button" class="secondary" :disabled="!overlayDraft || (overlaySettings.enabled && !previewLogo.url)" @click="sendOverlay">
-                                Apply logo to Live
-                            </button>
-                        </div>
+                <ProjectorLauncher @dismiss="dismissOutputs" :token="token" :user="user">
+                    <p>Use this private link as a browser source in OBS or another production tool.</p>
+                    <div class="panel-actions"><button class="primary" @click="copyLink"><Copy :size="15" />{{ linkReplaced ? 'Copy new link' : 'Copy output link' }}</button></div>
+                    <label v-if="manualCopy" class="manual-output-link">Copy the link manually
+                        <input ref="manualLink" readonly aria-label="Live output URL" :value="programmeUrl" @focus="$event.target.select()" />
+                    </label>
+                    <details class="output-details"><summary>Setup details</summary>
+                        <p>In OBS, add a Browser source, paste the URL and set it to 1920 × 1080. Keep the default transparent background.</p>
+                        <p>Send Live controls what appears here. Anyone with the link can see the output and hear enabled programme audio. The projector is silent.</p>
+                    </details>
+                    <button v-if="!confirmRotation" class="text-button danger rotate-link" @click="confirmRotation = true"><RefreshCw :size="14" /> Regenerate output link</button>
+                    <div v-else class="rotation-confirm"><strong>Replace the current link?</strong><p>The old link will stop working. Update every browser source that uses it.</p>
+                        <div class="panel-actions"><button class="secondary" :disabled="busy" @click="confirmRotation = false">Cancel</button><button class="secondary danger" :disabled="busy" @click="regenerate">Regenerate link</button></div>
+                    </div>
+                    <p v-if="noticeArea === 'output' && (notice || error)" role="status">{{ error || notice }}</p>
+                    <template #programme><ProgrammeOutputs :enabled="localRecordingEnabled" :allowed="liveInputsAllowed" /></template>
+                </ProjectorLauncher>
+                <StudioPopover v-if="canSelectLogo || !freeWorkspace" label="Studio settings" button-class="secondary studio-settings-trigger" align-end hover heading>
+                    <template #trigger><SlidersHorizontal :size="15" /> Studio settings</template>
+                    <div class="settings-tabs" role="group" aria-label="Settings sections">
+                        <button v-if="canSelectLogo" :aria-pressed="preferenceSection === 'logo'" @click="preferenceSection = 'logo'">Logo overlay</button>
+                        <button v-if="!freeWorkspace" :aria-pressed="preferenceSection === 'brand'" @click="openPreferences('brand')">Brand colours</button>
+                        <button v-if="!freeWorkspace" :aria-pressed="preferenceSection === 'transitions'" @click="openPreferences('transitions')">Transitions</button>
+                    </div>
+                    <fieldset v-if="preferenceSection === 'logo'" class="logo-settings" :disabled="busy">
+                        <small role="status">{{ overlayDraft ? 'Unapplied changes' : live?.logo_overlay?.enabled ? 'Logo is Live' : 'Logo is off' }}</small>
+                        <label class="show-logo">Show logo<input type="checkbox" role="switch" :checked="overlaySettings.enabled" @change="changeOverlay('enabled', $event.target.checked)" /></label>
+                        <label>Logo<span class="logo-choice"><img v-if="previewLogo.url" :src="previewLogo.url" alt="" /><select :value="overlaySettings.logo_id || ''" @change="changeOverlay('logo_id', Number($event.target.value) || null)"><option value="">Choose a logo</option><option v-for="logo in logos" :key="logo.id" :value="logo.id">{{ logo.name }}</option></select></span></label>
+                        <fieldset class="corner-picker"><legend>Position</legend><div><button v-for="corner in ['top-left','top-right','bottom-left','bottom-right']" :key="corner" class="secondary" :aria-pressed="overlaySettings.corner === corner" @click="changeOverlay('corner', corner)"><Check v-if="overlaySettings.corner === corner" :size="15" />{{ corner.replace('-', ' ') }}</button></div></fieldset>
+                        <label class="ticker-clear"><input type="checkbox" :checked="overlaySettings.avoid_ticker" @change="changeOverlay('avoid_ticker', $event.target.checked)" /> Keep clear of ticker</label>
+                        <div class="panel-actions settings-footer"><button class="secondary" :disabled="!overlayDraft" @click="overlayDraft = null">Discard changes</button><button class="primary" :disabled="!overlayDraft || (overlaySettings.enabled && !previewLogo.url)" @click="sendOverlay">Apply logo to Live</button></div>
                     </fieldset>
+                <form v-else @submit.prevent="savePreferences">
+                    <template v-if="preferenceSection === 'brand'">
+                    <label
+                        >Organisation name<input
+                            v-model="preferences.name"
+                            maxlength="100"
+                            required
+                    /></label>
+                    <div class="colour-fields">
+                        <label
+                            v-for="[field, title] in [
+                                ['background', 'Background'],
+                                ['foreground', 'Text'],
+                                ['accent', 'Accent'],
+                            ]"
+                            :key="field"
+                            ><span>{{ title }}</span>
+                            <div class="colour-input">
+                                <input
+                                    type="color"
+                                    v-model="preferences[field]"
+                                    :aria-label="`Default ${title} colour`"
+                                /><input
+                                    v-model="preferences[field]"
+                                    maxlength="7"
+                                /></div
+                        ></label>
+                    </div>
+                    <label
+                        >Workspace logo<select :value="branding.logo_id ?? ''" :disabled="busy || !canSelectLogo" @change="selectWorkspaceLogo(Number($event.target.value) || null)">
+                            <option value="">No logo</option>
+                            <option
+                                v-for="logo in logos"
+                                :key="logo.id"
+                                :value="logo.id"
+                            >
+                                {{ logo.name }}
+                            </option>
+                        </select></label
+                    ><button
+                        type="button"
+                        class="upload-button"
+                        @click="fileInput.click()"
+                    >
+                        <Upload :size="16" />Upload a logo
+                    </button>
+                    </template>
+                    <template v-else>
+                    <label
+                        >Fade duration
+                        <span class="range-value"
+                            >{{ preferences.fade_ms }} ms</span
+                        ><input
+                            type="range"
+                            min="100"
+                            max="1500"
+                            step="50"
+                            v-model.number="preferences.fade_ms" /></label
+                    ><label class="checkbox-label"
+                        ><input
+                            type="checkbox"
+                            v-model="preferences.reduced_motion"
+                        />Reduce motion (instant content changes)</label
+                    >
+                    </template>
+                    <p v-if="preferenceSection === 'brand'" class="muted field-help">
+                        Brand colours apply to new items. Saved items and live
+                        graphics keep their existing colours.
+                    </p>
+                    <button class="primary" :disabled="busy">
+                        {{ preferenceSection === "brand" ? "Save brand defaults" : "Save transition settings" }} <Check :size="16" />
+                    </button>
+                </form>
+                    <p v-if="noticeArea === 'settings' && (notice || error)" role="status">{{ error || notice }}</p>
                 </StudioPopover>
-                <button
-                    class="icon-button obs-link-button"
-                    aria-label="Live output link"
-                    title="Live output link"
-                    @click="modal = 'output'"
-                >
-                    <Link2 :size="19" />
-                </button>
-                <button
-                    class="icon-button projector-link-button"
-                    title="Open projector"
-                    aria-label="Open projector"
-                    @click="openProjector"
-                >
-                    <Cast :size="19" />
-                </button>
-                <button
-                    v-if="!freeWorkspace"
-                    class="icon-button"
-                    title="Branding and transitions"
-                    aria-label="Branding and transitions"
-                    @click="openPreferences"
-                >
-                    <SlidersHorizontal :size="19" />
-                </button>
-                <span
-                    v-if="notice && noticeArea === 'settings'"
-                    class="inline-status"
-                    role="status"
-                    ><Check :size="13" />{{ notice }}</span
-                >
                 <span class="top-profile-divider" aria-hidden="true"></span>
                 <details
                     ref="profileMenu"
@@ -1669,9 +1799,10 @@ onUnmounted(() => {
                     @keydown.esc.stop.prevent="closeProfileMenu('header')"
                 >
                     <summary aria-label="Profile menu" title="Profile menu">
-                        <span class="user-avatar">{{
-                            user?.name?.charAt(0).toUpperCase()
-                        }}</span>
+                        <span class="user-avatar">
+                            <img v-if="avatarUrl && avatarUrl !== failedAvatar" :key="avatarUrl" :src="avatarUrl" class="workspace-avatar-image" alt="" @error="failedAvatar = $event.target.getAttribute('src')" />
+                            <template v-else>{{ user?.name?.charAt(0).toUpperCase() }}</template>
+                        </span>
                     </summary>
                     <div class="profile-dropdown">
                         <ThemePicker
@@ -1738,7 +1869,7 @@ onUnmounted(() => {
                     :aria-current="kind === tab.key ? 'page' : undefined"
                     @click="changeKind(tab.key)"
                 >
-                    <component :is="tab.icon" :size="17" /><span
+                    <CuePathGlyph :name="tab.key" :variant="kind === tab.key ? 'solid' : 'outline'" :size="17" /><span
                         v-if="
                             (tab.key === 'transcribe' && transcribeSessionOn) ||
                             (tab.key === 'ticker' && live?.ticker)
@@ -1789,7 +1920,10 @@ onUnmounted(() => {
                         aria-label="Sidebar profile menu"
                         :title="user?.name || 'Account'"
                     >
-                        <span class="rail-avatar">{{ userInitials }}</span>
+                        <span class="rail-avatar">
+                            <img v-if="avatarUrl && avatarUrl !== failedAvatar" :key="avatarUrl" :src="avatarUrl" class="workspace-avatar-image" alt="" @error="failedAvatar = $event.target.getAttribute('src')" />
+                            <template v-else>{{ userInitials }}</template>
+                        </span>
                     </summary>
                     <div class="profile-dropdown">
                         <ThemePicker
@@ -1844,7 +1978,7 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <PaidFeaturePreview v-if="featureLocked" :kind="kind" />
+        <PaidFeaturePreview v-if="featureLocked" :kind="kind" :plan="plan" :lost-camera-access="lostCameraAccess" />
         <section v-else class="workspace">
             <TickerWorkspace
                 v-if="!freeWorkspace && tickerMounted"
@@ -1861,11 +1995,13 @@ onUnmounted(() => {
                 @live="mediaChanged"
             />
             <LiveInputsWorkspace
-                v-if="!freeWorkspace && liveInputsMounted"
+                v-if="!freeWorkspace && liveInputsAllowed && liveInputsMounted"
                 :active="kind === 'live_input'"
                 ref="liveInputsWorkspace"
+                :programme-buffer="programmeBuffer"
                 :live="live"
                 @preview="liveInputPreview"
+                @audio-setup="audioSetupOpen = true"
                 @ready="mediaReady.live_input = $event"
                 @live="mediaChanged"
             />
@@ -1879,6 +2015,8 @@ onUnmounted(() => {
                 :busy="busy"
                 :clock-offset="clockOffset"
                 :memory="workspace.media.video"
+                :player-progress="previewProgress"
+                @handover="audibleMonitor === 'preview' && (audibleMonitor = '')"
                 :preview-fit="previewBackgroundFit"
                 @preview="mediaPreviews.video = $event"
                 @ready="mediaReady.video = $event"
@@ -2079,8 +2217,9 @@ onUnmounted(() => {
                             @click="loadItem(item)"
                         >
                             <span class="item-symbol"
-                                ><component
-                                    :is="activeTab.icon"
+                                ><CuePathGlyph
+                                    :name="activeTab.key"
+                                    :variant="draft.id === item.id ? 'solid' : 'outline'"
                                     :size="18" /></span
                             ><span class="item-description"
                                 ><strong>{{ item.title }}</strong
@@ -2133,7 +2272,7 @@ onUnmounted(() => {
                         </button>
                     </div>
                     <div v-if="!filtered.length" class="library-empty">
-                        <component :is="activeTab.icon" :size="28" />
+                        <CuePathGlyph :name="activeTab.key" variant="solid" :size="28" />
                         <h3>
                             {{
                                 libraryView === "bookmarked"
@@ -2286,6 +2425,10 @@ onUnmounted(() => {
                             <span class="preview-dot"></span>Preview
                         </h2>
                         <div class="monitor-header-actions">
+                            <button v-if="inheritedVideoSession" type="button" class="preview-layer-toggle"
+                                :aria-pressed="previewMotion" @click="previewMotion = !previewMotion">
+                                Preview motion
+                            </button>
                             <button
                                 class="primary"
                                 :disabled="
@@ -2299,7 +2442,7 @@ onUnmounted(() => {
                                 "
                                 @click="publish()"
                             >
-                                Send Live
+                                {{ sendingVideo ? "Sending Live…" : "Send Live" }}
                             </button>
                         </div>
                     </div>
@@ -2358,7 +2501,7 @@ onUnmounted(() => {
                                 "
                                 @click="togglePreviewBackground"
                             >
-                                <ImageIcon :size="14" aria-hidden="true" />BG
+                                <CuePathGlyph name="background" :variant="previewBackgroundEnabled ? 'solid' : 'outline'" :size="16" /><span class="layer-label">BG</span>
                             </button>
                             <button
                                 type="button"
@@ -2377,32 +2520,26 @@ onUnmounted(() => {
                                     previewTextCleared = !previewTextCleared
                                 "
                             >
-                                <Type :size="14" aria-hidden="true" />Text
+                                <CuePathGlyph name="text" :variant="contentPreview && !previewTextCleared ? 'solid' : 'outline'" :size="16" /><span class="layer-label">Text</span>
                             </button>
                             <button
                                 type="button"
                                 class="preview-layer-toggle"
                                 aria-label="Ticker visibility"
                                 :aria-pressed="!!previewTicker"
-                                :disabled="
-                                    busy ||
-                                    !(kind === 'ticker'
-                                        ? tickerPreview
-                                        : live?.ticker)
-                                "
+                                :disabled="busy || !previewTickerAvailable"
                                 :title="
-                                    previewTickerCleared
-                                        ? 'Show ticker in Preview'
-                                        : 'Hide ticker in Preview'
+                                    !previewTickerAvailable
+                                        ? 'No ticker available in Preview'
+                                        : previewTickerCleared
+                                          ? 'Show ticker in Preview'
+                                          : 'Hide ticker in Preview'
                                 "
                                 @click="
                                     previewTickerCleared = !previewTickerCleared
                                 "
                             >
-                                <MoveHorizontal
-                                    :size="14"
-                                    aria-hidden="true"
-                                />Ticker
+                                <CuePathGlyph name="ticker" :variant="previewTicker ? 'solid' : 'outline'" :size="16" /><span class="layer-label">Ticker</span>
                             </button>
                             <button
                                 type="button"
@@ -2427,53 +2564,12 @@ onUnmounted(() => {
                                     })
                                 "
                             >
-                                <Blend
-                                    :size="14"
-                                    aria-hidden="true"
-                                />Transparent
+                                <CuePathGlyph name="transparency" :variant="preview?.transparent ? 'solid' : 'outline'" :size="16" /><span class="layer-label">Transparent</span>
                             </button>
-                            <button
-                                v-if="
-                                    ['video', 'live_input'].includes(
-                                        previewBackground?.kind,
-                                    )
-                                "
-                                type="button"
-                                class="preview-layer-toggle preview-sound-toggle"
-                                aria-label="Listen to Preview"
-                                :aria-pressed="audibleMonitor === 'preview'"
-                                :title="
-                                    audibleMonitor === 'preview'
-                                        ? 'Preview listening on — click to stop listening on this device'
-                                        : 'Listen to Preview with headphones; audience audio stays unchanged'
-                                "
-                                @click="toggleMonitorAudio('preview')"
-                            >
-                                <component
-                                    :is="
-                                        audibleMonitor === 'preview'
-                                            ? Volume2
-                                            : VolumeX
-                                    "
-                                    :size="15"
-                                />
-                            </button>
+
                         </div>
                         </div>
-                        <span
-                            class="preview-background-name"
-                            :title="previewBackground?.title"
-                            >Background:
-                            {{ previewBackground?.title || "None" }}</span
-                        >
                     </div>
-                    <p
-                        v-if="previewBackground?.kind === 'video'"
-                        class="monitor-audio-help"
-                    >
-                        Listening is local. Use headphones and keep Preview out
-                        of OBS desktop-audio capture.
-                    </p>
                     <GraphicStage
                         local-monitor
                         :snapshot="preview"
@@ -2488,6 +2584,8 @@ onUnmounted(() => {
                         :ticker="previewTicker"
                         :output-token="token"
                         :background="previewBackground"
+                        @media-progress="previewProgress = $event"
+                        :local-transport="kind === 'video' && selectedPreviewMedia?.id === previewBackground?.id"
                         @media-metadata="
                             mediaActive &&
                             (kind === 'video'
@@ -2495,12 +2593,16 @@ onUnmounted(() => {
                                 : filesWorkspace
                             )?.rememberMetadata($event)
                         "
-                        :clock-offset="clockOffset"
+                        :clock-offset="mediaActive ? 0 : clockOffset"
                         :revision="'preview'"
                         checker
                         fit
                     >
-                        <template #controls>
+                        <template v-if="showVideoStill" #backdrop>
+                            <LiveVideoStill v-if="!previewBackground.hidden" :key="inheritedVideoSession"
+                                :stage="liveStage?.$el" :background="previewBackground" />
+                        </template>
+                    </GraphicStage>
                             <MonitorPlaybackControls
                                 v-if="
                                     mediaActive &&
@@ -2508,16 +2610,17 @@ onUnmounted(() => {
                                     previewBackground?.kind === 'video'
                                 "
                                 :key="previewBackground.id"
+                                :progress="previewProgress?.id === previewBackground.id ? previewProgress : null"
                                 label="Preview"
                                 :background="previewBackground"
-                                :audible="audibleMonitor === 'preview'"
+
                                 :busy="busy"
-                                @play="videoWorkspace?.togglePreview()"
+                                local-preview
+                                @play="videoWorkspace?.togglePreview($event)"
                                 @seek="videoWorkspace?.previewSeek($event)"
-                                @sound="toggleMonitorAudio('preview')"
+
                             />
-                        </template>
-                    </GraphicStage>
+
                     <div class="preview-caption">
                         <span>{{ activeTab.description }}</span><span
                             >1920 × 1080</span
@@ -2579,12 +2682,12 @@ onUnmounted(() => {
                                 <Square :size="13" />Stop ticker
                             </button>
                             <button
-                                v-if="live?.background"
+                                v-if="live?.background || sendingVideo"
                                 class="clear-button"
-                                :disabled="busy"
+                                :disabled="stoppingVideo"
                                 @click="stopBackground"
                             >
-                                <Square :size="13" />Stop BG
+                                <Square :size="13" />{{ stoppingVideo ? "Stopping…" : "Stop BG" }}
                             </button>
                             <button
                                 class="clear-button"
@@ -2601,9 +2704,11 @@ onUnmounted(() => {
                     </div>
                     <GraphicStage
                         local-monitor
+                        ref="liveStage"
                         :receive-main="false"
                         :audio="live?.audio"
                         @media-playback="studioAudio.observe"
+                        @media-progress="liveProgress = $event"
                         :output-token="token"
                         :snapshot="live?.snapshot"
                         :quiet="audibleMonitor !== 'live'"
@@ -2618,15 +2723,16 @@ onUnmounted(() => {
                         checker
                         fit
                     >
-                        <template #controls>
+                    </GraphicStage>
                             <MonitorPlaybackControls
                                 v-if="live?.background?.kind === 'video'"
                                 :key="live.background.playback_id"
+                                :progress="liveProgress?.session === live.background.playback_id ? liveProgress : null"
                                 label="Live"
                                 :background="live.background"
                                 :clock-offset="clockOffset"
-                                :audible="audibleMonitor === 'live'"
-                                :sound-disabled="false"
+
+
                                 :busy="busy"
                                 @play="
                                     controlLiveVideo($event ? 'play' : 'pause')
@@ -2636,10 +2742,9 @@ onUnmounted(() => {
                                         position: $event,
                                     })
                                 "
-                                @sound="toggleMonitorAudio('live')"
+
                             />
-                        </template>
-                    </GraphicStage>
+
                 </div>
                 <StudioAudioPanel
                     v-if="!freeWorkspace"
@@ -2648,7 +2753,7 @@ onUnmounted(() => {
                     :listen="audibleMonitor"
                     :title="live?.background?.title"
                     :preview-available="
-                        ['video', 'live_input'].includes(
+                        !showVideoStill && ['video', 'live_input'].includes(
                             previewBackground?.kind,
                         )
                     "
@@ -2686,171 +2791,6 @@ onUnmounted(() => {
             accept="image/png,image/jpeg,image/webp"
             @change="upload"
         />
-        <div v-if="modal" class="modal-backdrop" @click.self="modal = null">
-            <section
-                class="modal"
-                role="dialog"
-                aria-modal="true"
-                :aria-label="
-                    modal === 'output' ? 'Live output link' : 'Studio branding'
-                "
-            >
-                <div class="modal-heading">
-                    <div>
-                        <p class="eyebrow">
-                            {{
-                                modal === "output"
-                                    ? "CONNECT YOUR BROADCAST"
-                                    : "YOUR STUDIO, YOUR STYLE"
-                            }}
-                        </p>
-                        <h2>
-                            {{
-                                modal === "output"
-                                    ? "Live output link"
-                                    : "Branding & transitions"
-                            }}
-                        </h2>
-                    </div>
-                    <button
-                        class="icon-button"
-                        aria-label="Close dialog"
-                        @click="modal = null"
-                    >
-                        <X :size="21" />
-                    </button>
-                </div>
-                <template v-if="modal === 'output'"
-                    ><p class="muted">
-                        CuePath provides a live output URL. Add it as a browser source in OBS or another production tool that accepts a browser source. Send Live controls what appears there.
-                    </p>
-                    <p class="muted">
-                        Keep this link private. Anyone with it can view the live output and hear enabled programme audio. The projector view is silent.
-                    </p>
-                    <label
-                        >Live output URL<input
-                            :value="outputUrl"
-                            readonly
-                            aria-label="Live output URL"
-                            @focus="$event.target.select()"
-                    /></label>
-                    <div class="modal-actions">
-                        <button class="primary" @click="copyLink">
-                            <Copy :size="16" />Copy link</button
-                        ><a
-                            class="secondary"
-                            :href="outputUrl"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            >Open output <ArrowUpRight :size="16"
-                        /></a>
-                    </div>
-                    <div class="obs-guide">
-                        <Monitor :size="25" />
-                        <div>
-                            <strong>In OBS Studio</strong>
-                            <p>
-                                Sources → + → Browser → paste the URL.<br />Set
-                                Width to <b>1920</b> and Height to
-                                <b>1080</b>.<br />Keep the default transparent
-                                background.
-                            </p>
-                        </div>
-                    </div>
-                    <div class="regenerate">
-                        <p>
-                            Need a new link? Regenerating disconnects the old
-                            output. Replace the URL in each browser source that uses it.
-                        </p>
-                        <button
-                            class="text-button danger"
-                            :disabled="busy"
-                            @click="regenerate"
-                        >
-                            <RefreshCw :size="14" />Regenerate output link
-                        </button>
-                    </div></template
-                >
-                <form v-else @submit.prevent="savePreferences">
-                    <label
-                        >Organisation name<input
-                            v-model="preferences.name"
-                            maxlength="100"
-                            required
-                    /></label>
-                    <div class="colour-fields">
-                        <label
-                            v-for="[field, title] in [
-                                ['background', 'Background'],
-                                ['foreground', 'Text'],
-                                ['accent', 'Accent'],
-                            ]"
-                            :key="field"
-                            ><span>{{ title }}</span>
-                            <div class="colour-input">
-                                <input
-                                    type="color"
-                                    v-model="preferences[field]"
-                                    :aria-label="`Default ${title} colour`"
-                                /><input
-                                    v-model="preferences[field]"
-                                    maxlength="7"
-                                /></div
-                        ></label>
-                    </div>
-                    <label
-                        >Workspace logo<select :value="branding.logo_id ?? ''" :disabled="busy || !canSelectLogo" @change="selectWorkspaceLogo(Number($event.target.value) || null)">
-                            <option value="">No logo</option>
-                            <option
-                                v-for="logo in logos"
-                                :key="logo.id"
-                                :value="logo.id"
-                            >
-                                {{ logo.name }}
-                            </option>
-                        </select></label
-                    ><button
-                        type="button"
-                        class="upload-button"
-                        @click="fileInput.click()"
-                    >
-                        <Upload :size="16" />Upload a logo
-                    </button>
-                    <div class="editor-divider"></div>
-                    <label
-                        >Fade duration
-                        <span class="range-value"
-                            >{{ preferences.fade_ms }} ms</span
-                        ><input
-                            type="range"
-                            min="100"
-                            max="1500"
-                            step="50"
-                            v-model.number="preferences.fade_ms" /></label
-                    ><label class="checkbox-label"
-                        ><input
-                            type="checkbox"
-                            v-model="preferences.reduced_motion"
-                        />Reduce motion (instant content changes)</label
-                    >
-                    <p class="muted field-help">
-                        Brand colours apply to new items. Saved items and live
-                        graphics keep their existing colours.
-                    </p>
-                    <button class="primary" :disabled="busy">
-                        Save preferences <Check :size="16" />
-                    </button>
-                </form>
-                <p
-                    v-if="notice && noticeArea === 'modal'"
-                    class="inline-status"
-                    role="status"
-                >
-                    <Check :size="13" />{{ notice }}
-                </p>
-                <p v-if="error" class="error" role="alert">{{ error }}</p>
-            </section>
-        </div>
     </main>
 </template>
 
@@ -2889,6 +2829,7 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
+.settings-sections { display: grid; gap: 8px; margin-top: 10px; }
 .overlay-controls {
     display: grid;
     gap: 10px;
@@ -2952,13 +2893,6 @@ onUnmounted(() => {
     gap: 10px;
     flex-wrap: wrap;
 }
-.preview-background-name {
-    font-size: 11px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    color: var(--ui-ink);
-}
 </style>
 
 <style scoped>
@@ -3017,15 +2951,6 @@ onUnmounted(() => {
 .preview-layer-toggle:focus-visible {
     outline: 2px solid var(--ui-focus);
     outline-offset: 2px;
-}
-.preview-background-name {
-    font-size: 10px;
-}
-.monitor-audio-help {
-    margin: 0;
-    padding: 5px 12px;
-    font-size: 10px;
-    color: var(--ui-muted);
 }
 </style>
 
@@ -3103,12 +3028,12 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
-/* Keep the format and layer controls together whenever the monitor is wide enough. */
+.preview-composition-controls { container-type: inline-size; }
 .preview-toolbar {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 6px;
+    flex-wrap: nowrap;
+    gap: 4px;
 }
 .preview-toolbar .preview-composition-row,
 .preview-toolbar :deep(.layout-options) {
@@ -3122,8 +3047,30 @@ onUnmounted(() => {
     padding-inline: 5px;
     gap: 3px;
 }
-.preview-layer-toggles {
-    flex-wrap: wrap;
+/* Retain a shape cue when compact controls show only icons. */
+.preview-toolbar :deep(button[aria-pressed="true"]:enabled) {
+    position: relative;
+}
+.preview-toolbar :deep(button[aria-pressed="true"]:enabled)::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 2px;
+    width: 10px;
+    height: 2px;
+    margin-inline: auto;
+    border-radius: 2px;
+    background: currentColor;
+}
+.preview-layer-toggles { flex-wrap: nowrap; }
+@container (max-width: 460px) {
+    .preview-toolbar .layer-label { display: none; }
+    .preview-toolbar .preview-layer-toggle { width: 32px; }
+}
+@container (max-width: 335px) {
+    .preview-toolbar .preview-layer-toggle,
+    .preview-toolbar :deep(.compact .layout-options button) { width: 25px; }
+    .preview-toolbar .preview-fit-control select { padding-inline: 3px; }
 }
 .studio-app .monitor:not(.live-monitor) > .monitor-heading {
     min-height: 36px;
@@ -3163,5 +3110,81 @@ onUnmounted(() => {
         min-height: 44px;
         min-width: 44px;
     }
+}
+</style>
+
+<style scoped>
+.studio-network-status {
+    position: fixed;
+    z-index: 100;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(600px, 95vw);
+    background: var(--ui-surface);
+    color: var(--ui-ink);
+    border: 2px solid var(--ui-danger);
+    padding: 8px 16px;
+    display: grid;
+    gap: 3px;
+    border-radius: 6px;
+}
+</style>
+
+<style scoped>
+.live-monitor > .monitor-player { grid-column: 1 / -1; }
+@media (max-width: 620px) {
+    .studio-app.studio-app > .topbar {
+        height: auto;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .studio-app.studio-app .top-actions {
+        gap: 4px;
+        margin-left: auto;
+    }
+    .studio-app.studio-app .top-profile-divider { display: none; }
+}
+</style>
+
+<style scoped>
+.settings-tabs,.panel-actions,.logo-choice,.show-logo,.ticker-clear {display:flex;align-items:center;gap:8px;}
+.settings-tabs {border-bottom:1px solid var(--ui-border);margin-bottom:12px;}
+.settings-tabs button {background:transparent;color:inherit;border:0;padding:8px;border-bottom:3px solid transparent;}
+.settings-tabs button[aria-pressed=true] {border-bottom-color:#a6bc12;font-weight:700;}
+.logo-settings,.corner-picker {border:0;min-width:0;padding:0;margin:0;}
+.logo-settings,.output-details[open],.settings-tabs ~ form {display:grid;gap:12px;}
+.logo-settings label:not(.show-logo):not(.ticker-clear),.settings-tabs ~ form label:not(.checkbox-label),.manual-output-link {display:grid;gap:5px;}
+.show-logo {justify-content:space-between;font-weight:600;}
+.logo-choice img {width:32px;height:32px;object-fit:contain;}
+.logo-choice select {flex:1;min-width:0;}
+.corner-picker legend {margin-bottom:5px;}
+.corner-picker div {display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.corner-picker button {justify-content:start;text-transform:capitalize;}
+.corner-picker button[aria-pressed=true] {background:var(--ui-selected);box-shadow:inset 0 0 0 2px currentColor;}
+.settings-footer,.rotation-confirm {border-top:1px solid var(--ui-border);padding-top:10px;}
+.panel-actions {flex-wrap:wrap;}
+.rotate-link {justify-self:start;min-height:32px;font-size:12px;}
+.show-logo input[role=switch] {appearance:none;width:36px;height:20px;flex:none;border-radius:20px;cursor:pointer;border:1px solid var(--ui-border);background:var(--ui-inset);position:relative;}
+.show-logo input[role=switch]::after {content:"";display:block;position:absolute;left:2px;top:2px;background:var(--ui-muted);border-radius:50%;width:14px;height:14px;}
+.show-logo input[role=switch]:checked {background:#14285d;}
+.show-logo input[role=switch]:checked::after {left:18px;background:white;}
+.settings-footer {justify-content:flex-end;}
+
+.output-details summary {cursor:pointer;}
+.output-details p,.rotation-confirm p {font-size:13px;margin:6px 0;}
+</style>
+
+<style scoped>
+.workspace-avatar-image {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    box-sizing: border-box;
+    object-fit: contain;
+    border-radius: inherit;
+    padding: 3px;
+    background: white;
 }
 </style>

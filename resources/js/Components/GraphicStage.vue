@@ -11,6 +11,7 @@ const props = defineProps({
     audio: Object,
     receiveMain: { type: Boolean, default: true },
     localMonitor: Boolean,
+    localTransport: Boolean,
     mainAudioEndpoint: String,
     livePictureEndpoint: String,
     outputToken: String,
@@ -28,7 +29,7 @@ const props = defineProps({
     output: Boolean,
     fit: Boolean,
 });
-const emit = defineEmits(["media-metadata", "media-playback", "input-status"]);
+const emit = defineEmits(["media-metadata", "media-playback", "media-progress", "input-status"]);
 const container = ref(null),
     scale = ref(1),
     offset = ref({ x: 0, y: 0 });
@@ -36,9 +37,10 @@ let observer;
 onMounted(() => {
     observer = new ResizeObserver(([entry]) => {
         const { width, height } = entry.contentRect;
+        const inset = props.localMonitor ? 3 : 0;
         scale.value =
             props.output || props.fit
-                ? Math.min(width / 1920, height / 1080)
+                ? Math.max(0, Math.min((width - 2 * inset) / 1920, (height - 2 * inset) / 1080))
                 : width / 1920;
         offset.value =
             props.output || props.fit
@@ -90,6 +92,17 @@ const contentKey = computed(() =>
         }"
     >
         <div
+            v-if="localMonitor"
+            aria-hidden="true"
+            class="monitor-bezel"
+            :style="{
+                left: `${offset.x}px`,
+                top: `${offset.y}px`,
+                width: `${1920 * scale}px`,
+                height: `${1080 * scale}px`,
+            }"
+        />
+        <div
             class="canvas"
             :class="{ checker: checker && fit }"
             :style="{
@@ -99,14 +112,18 @@ const contentKey = computed(() =>
                 '--fade': `${duration}ms`,
             }"
         >
+            <slot v-if="$slots.backdrop" name="backdrop" />
             <MediaBackdrop
-                v-if="
+                v-else-if="
                     (background && background.kind !== 'live_input') || prepared
                 "
                 :style="{
                     visibility: background?.hidden ? 'hidden' : undefined,
                 }"
                 :prepared="prepared"
+                :output="output"
+                :local-transport="localTransport"
+                @progress="emit('media-progress', $event)"
                 :background="
                     background?.kind === 'live_input'
                         ? null
@@ -119,6 +136,7 @@ const contentKey = computed(() =>
                 @playback="emit('media-playback', $event)"
             />
             <LivePictureReceiver
+                :audience="output"
                 v-if="background?.kind === 'live_input' && !localInput"
                 :endpoint="
                     livePictureEndpoint ||
@@ -134,7 +152,7 @@ const contentKey = computed(() =>
             <LiveInputPicture
                 v-if="localInput"
                 :input="localInput"
-                :quiet="quiet"
+                :quiet="quiet || !!localInput.audioMuted"
                 @status="emit('input-status', $event)"
             />
             <MainAudioReceiver
@@ -178,6 +196,12 @@ const contentKey = computed(() =>
 </template>
 
 <style scoped>
+.monitor-bezel {
+    position: absolute;
+    outline: 3px solid var(--ui-muted);
+    border-radius: 1px;
+    pointer-events: none;
+}
 .studio-overlay-logo {
     position: absolute;
     z-index: 6;

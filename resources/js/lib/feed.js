@@ -3,6 +3,8 @@ import Echo from "laravel-echo";
 import Pusher from "pusher-js";
 export function useLiveFeed(url, token, settings, initial) {
     const clockOffset = ref(0);
+    const reachable = ref(null);
+    const programmeBuffer = ref(null);
     const state = ref(initial),
         connection = ref("Connecting"),
         revoked = ref(false);
@@ -54,13 +56,20 @@ export function useLiveFeed(url, token, settings, initial) {
             if (Number.isFinite(data.server_time))
                 clockOffset.value =
                     data.server_time - (sentAt + Date.now()) / 2;
+            if (!Number.isFinite(data.server_time))
+                throw Error("Missing server acknowledgement");
+            if ("programme_buffer" in data) programmeBuffer.value = data.programme_buffer;
+            reachable.value = true;
             if (!data.unchanged) receive(data, g);
             connection.value =
                 echo?.connector?.pusher?.connection?.state === "connected"
                     ? "Connected"
                     : "Connected · syncing";
         } catch {
-            if (g === generation) connection.value = "Reconnecting";
+            if (g === generation) {
+                reachable.value = false;
+                connection.value = "Reconnecting";
+            }
         } finally {
             busy = false;
         }
@@ -68,6 +77,7 @@ export function useLiveFeed(url, token, settings, initial) {
     function revoke(g) {
         if (g !== generation) return;
         revoked.value = true;
+        programmeBuffer.value = null;
         state.value = null;
         stopped = true;
         connection.value = "Link expired";
@@ -126,5 +136,5 @@ export function useLiveFeed(url, token, settings, initial) {
         channel?.close();
         echo?.disconnect();
     });
-    return { state, connection, revoked, sync, clockOffset };
+    return { programmeBuffer, reachable, state, connection, revoked, sync, clockOffset };
 }

@@ -6,6 +6,7 @@ use App\BibleApi;
 use App\Events\LiveStateChanged;
 use App\Models\StudioState;
 use App\Models\User;
+use App\YouVersionBible;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -34,13 +35,13 @@ class BibleWorkflowTest extends TestCase
         return ['translation' => 'BSB', 'book' => 'JHN', 'chapter' => 'JHN.3', 'verses' => [2, 1], 'config' => ['layout' => 'full', 'background' => '#172239', 'foreground' => '#FFFFFF', 'accent' => '#B89A5A', 'logo_id' => null, 'font_size' => 86]];
     }
 
-    private function fakeSource(bool $failChapter = false, bool $attribution = true): void
+    private function fakeSource(bool $failChapter = false, bool $attribution = true, bool $omitKjvSecond = false): void
     {
         $versions = [];
         foreach (BibleApi::VERSIONS as $code => $id) {
             $versions[] = ['id' => $id, 'name' => $code === 'BSB' ? 'Berean Standard Bible' : $code, 'license' => ['publicDomain' => $attribution, 'commercialUse' => $attribution ? 'allowed' : 'not-allowed']];
         }
-        Http::fake(function ($request) use ($failChapter, $versions) {
+        Http::fake(function ($request) use ($failChapter, $versions, $omitKjvSecond) {
             $path = parse_url($request->url(), PHP_URL_PATH);
             if ($path === '/api/available_translations.json') {
                 return Http::response(['translations' => [...$versions, ['id' => 'unrequested', 'name' => 'Another translation']]]);
@@ -54,6 +55,9 @@ class BibleWorkflowTest extends TestCase
             }
             $content = [['type' => 'heading', 'text' => 'Omit heading']];
             for ($number = 1; $number <= 8; $number++) {
+                if ($omitKjvSecond && $translation['id'] === 'eng_kjv' && $number === 2) {
+                    continue;
+                }
                 $content[] = ['type' => 'verse', 'number' => $number, 'text' => 'Fixture verse '.$number.'. Read-only source words.'.($number === 8 ? ' Second paragraph.' : ''), 'footnotes' => [['text' => 'Omit footnote']]];
             }
 
@@ -166,6 +170,65 @@ class BibleWorkflowTest extends TestCase
         $this->postJson('/studio/bible/live', [...$body, 'slide_index' => $last])->assertOk()->assertJsonPath('snapshot.body', $slides[$last]['body']);
         $body['config']['layout'] = 'full';
         $this->postJson('/studio/bible/preview', [...$body, 'verses' => [4, 1, 2]])->assertOk()->assertJsonPath('slides.0.reference', 'John 3:1–2, 4 · BSB');
+    }
+
+    public function test_pair_is_published_as_one_verified_snapshot_and_failed_side_keeps_it_intact(): void
+    {
+        $state = $this->owner();
+        $this->fakeSource();
+        $pair = [...$this->selection(), 'second_translation' => 'KJV', 'slide_index' => 1];
+        $preview = $this->postJson('/studio/bible/preview', $pair)->assertOk()->assertJsonCount(2, 'slides')->json('slides.1');
+        $this->assertNull($state->fresh()->snapshot);
+        $this->postJson('/studio/bible/live', $pair)->assertOk()->assertJsonPath('snapshot.columns.0.reference', 'John 3:2 · BSB')->assertJsonPath('snapshot.columns.1.reference', 'John 3:2 · KJV');
+        foreach (['projector', 'output'] as $target) {
+            $this->get('/'.$target.'/'.$state->output_token)->assertInertia(fn ($page) => $page->where('initial.snapshot.columns.1.copyright', $preview['columns'][1]['copyright'])->etc());
+        }
+        $before = $state->fresh()->snapshot;
+        $this->postJson('/studio/bible/live', [...$pair, 'second_translation' => 'YV-111'])->assertUnprocessable();
+        $this->postJson('/studio/bible/live', [...$pair, 'second_translation' => 'BSB'])->assertUnprocessable();
+        $this->assertSame($before, $state->fresh()->snapshot);
+        Event::assertDispatchedTimes(LiveStateChanged::class, 1);
+    }
+
+    public function test_every_listed_youversion_edition_can_be_sent_live_in_local_studio(): void
+    {
+        $this->owner();
+        app()->instance('env', 'local');
+        $this->withSession(['_token' => 'fixture-session-token'])->withHeader('X-CSRF-TOKEN', 'fixture-session-token');
+        config(['services.bible.youversion_key' => 'test-fixture']);
+        Http::fake(function ($request) {
+            $path = parse_url($request->url(), PHP_URL_PATH);
+            if (preg_match('~/bibles/(\d+)$~', $path, $match)) {
+                return Http::response(['id' => (int) $match[1], 'books' => ['JHN'], 'localized_abbreviation' => 'Fixture', 'copyright' => 'Fixture attribution']);
+            }
+
+            return Http::response(['id' => 'JHN.3', 'content' => '<span class="yv-v" v="1"></span>Fixture verse']);
+        });
+        $selection = [...$this->selection(), 'verses' => [1]];
+        foreach (array_keys(config('bible_editions')) as $code) {
+            $this->postJson('/studio/bible/live', [...$selection, 'translation' => $code])
+                ->assertOk()->assertJsonPath('snapshot.body', '1 Fixture verse');
+        }
+        $this->postJson('/studio/bible/live', [...$selection, 'translation' => 'YV-111', 'second_translation' => 'YV-1614'])
+            ->assertOk()->assertJsonCount(2, 'snapshot.columns');
+    }
+
+    public function test_missing_right_verse_rejects_the_pair_without_replacing_the_previous_cue(): void
+    {
+        $state = $this->owner();
+        $this->fakeSource(omitKjvSecond: true);
+        $this->postJson('/studio/bible/live', $this->selection())->assertOk();
+        $before = $state->fresh()->livePayload();
+        $this->postJson('/studio/bible/live', [...$this->selection(), 'second_translation' => 'KJV'])->assertUnprocessable()->assertSee('Right column (KJV)');
+        $this->assertSame($before['revision'], $state->fresh()->revision);
+        $this->assertSame($before['snapshot'], $state->fresh()->snapshot);
+        Event::assertDispatchedTimes(LiveStateChanged::class, 1);
+    }
+
+    public function test_provider_notes_are_separate_and_headings_never_enter_scripture_text(): void
+    {
+        $verses = YouVersionBible::parseVerses('<div class="s1">Heading</div><span class="yv-v" v="1"></span><span class="yv-vlbl">1</span>Èdè <span>fixture</span><span class="yv-n f">First note</span><div class="s1">New heading</div><div><span class="yv-v" v="2"></span>Two</div>');
+        $this->assertSame([['number' => 1, 'text' => 'Èdè fixture', 'notes' => ['First note']], ['number' => 2, 'text' => 'Two', 'notes' => []]], $verses);
     }
 
     public function test_unapproved_license_prevents_display_and_keeps_live_unchanged(): void

@@ -30,12 +30,15 @@ class CustomerAuthTest extends TestCase
 
     public function test_signup_verifies_email_before_creating_an_isolated_workspace(): void
     {
+        config(['billing.trial_signups' => true]);
         $existing = User::factory()->create();
         $state = StudioState::forUser($existing);
         $item = GraphicItem::factory()->create(['user_id' => $existing->id]);
         $this->post('/register', [...$this->credentials(), 'account_owner_id' => $existing->id, 'onboarding_required' => false])->assertRedirect('/verify-email');
         $customer = User::where('email', 'new@example.test')->firstOrFail();
         $this->assertAuthenticatedAs($customer);
+        $this->assertTrue($customer->trial_eligible);
+        $this->assertNull($customer->trial_started_at);
         $this->assertTrue($customer->onboarding_required);
         $this->assertNull($customer->account_owner_id);
         $this->assertNull($customer->email_verified_at);

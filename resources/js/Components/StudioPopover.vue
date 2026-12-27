@@ -1,16 +1,46 @@
 <script setup>
+import { X } from "lucide-vue-next";
 import { onBeforeUnmount, ref, useId } from "vue";
 
 const props = defineProps({
     label: { type: String, required: true },
     buttonClass: String,
     alignEnd: Boolean,
+    hover: Boolean,
+    heading: Boolean,
 });
+const emit = defineEmits(["dismiss"]);
 const id = useId();
 const trigger = ref(null);
 const panel = ref(null);
 const open = ref(false);
 
+let dismissTimer;
+let hoverOpened = false;
+function enter(event) {
+    clearTimeout(dismissTimer);
+    if (
+        !props.hover ||
+        event.pointerType !== "mouse" ||
+        panel.value.matches(":popover-open")
+    )
+        return;
+    panel.value.showPopover();
+    hoverOpened = true;
+}
+function leave() {
+    if (!hoverOpened) return;
+    dismissTimer = setTimeout(() => {
+        if (!panel.value?.contains(document.activeElement))
+            panel.value?.hidePopover();
+    }, 240);
+}
+function pin(event) {
+    if (!hoverOpened) return;
+    event.preventDefault();
+    clearTimeout(dismissTimer);
+    hoverOpened = false;
+}
 function position() {
     const box = trigger.value.getBoundingClientRect();
     const menu = panel.value;
@@ -34,13 +64,20 @@ function stopTracking() {
 function toggled(event) {
     open.value = event.newState === "open";
     stopTracking();
+    if (!open.value) {
+        hoverOpened = false;
+        emit("dismiss");
+    }
     if (open.value) {
         position();
         window.addEventListener("resize", position);
         window.addEventListener("scroll", position, true);
     }
 }
-onBeforeUnmount(stopTracking);
+onBeforeUnmount(() => {
+    clearTimeout(dismissTimer);
+    stopTracking();
+});
 </script>
 <template>
     <button
@@ -51,6 +88,9 @@ onBeforeUnmount(stopTracking);
         :aria-expanded="open"
         :aria-label="label"
         :title="label"
+        @pointerenter="enter"
+        @pointerleave="leave"
+        @click="pin"
     >
         <slot name="trigger" />
     </button>
@@ -61,8 +101,13 @@ onBeforeUnmount(stopTracking);
         role="group"
         :aria-label="label"
         class="studio-popover"
+        :class="{'control-panel': heading}"
+        @pointerdown="hoverOpened = false"
         @toggle="toggled"
+        @pointerenter="enter"
+        @pointerleave="leave"
     >
+        <header v-if="heading" class="control-heading"><strong>{{ label }}</strong><button type="button" class="icon-button" :aria-label="'Close ' + label" @click="panel.hidePopover(); trigger.focus()"><X :size="18" /></button></header>
         <slot />
     </div>
 </template>
@@ -81,4 +126,8 @@ onBeforeUnmount(stopTracking);
     color: var(--ui-ink);
     box-shadow: 0 6px 20px #0002;
 }
+.control-panel { width:min(420px,calc(100vw - 16px)); padding:16px; }
+.control-heading {display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--ui-border);padding-bottom:10px;margin-bottom:12px;font-size:18px;}
+.control-heading button {width:32px;height:32px;}
+.control-panel :deep(select), .control-panel :deep(input[type=text]), .control-panel :deep(input[readonly]) {box-sizing:border-box;width:100%;min-height:36px;border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-panel);color:var(--ui-ink);padding:5px 9px;}
 </style>

@@ -28,18 +28,18 @@ class StudioController extends Controller
     {
         $state = StudioState::forUser();
 
-        return Inertia::render('Studio', [...$this->libraryData($request->user()), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'settings' => OutputController::reverbSettings()]);
+        return Inertia::render('Studio', [...$this->libraryData($request->user()), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'localRecordingEnabled' => (bool) config('programme-stream.local_recording'), 'settings' => OutputController::reverbSettings()]);
     }
 
     public function library(Request $request): JsonResponse
     {
-        return response()->json($this->libraryData($request->user()));
+        return response()->json([...$this->libraryData($request->user()), 'liveInputsAllowed' => app(WorkspaceAccess::class)->allows($request->user(), 'live_inputs')]);
     }
 
     private function libraryData(User $user): array
     {
         if (! app(WorkspaceAccess::class)->paid($user)) {
-            return ['canSelectLogo' => false, 'audioTransportAvailable' => false, 'songBookmarks' => [], 'items' => [], 'logos' => []];
+            return ['canSelectLogo' => false, 'workspaceAvatarUrl' => LogoAsset::workspaceSelection($user)?->url, 'audioTransportAvailable' => false, 'songBookmarks' => [], 'items' => [], 'logos' => []];
         }
 
         return [
@@ -243,15 +243,27 @@ class StudioController extends Controller
 
     public function branding(Request $request): JsonResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'foreground' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo_id' => ['nullable', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', $request->user()->workspaceId())], 'fade_ms' => ['required', 'integer', 'between:100,1500'], 'reduced_motion' => ['required', 'boolean']]);
+        $section = $request->validate(['section' => ['sometimes', Rule::in(['brand', 'transitions'])]])['section'] ?? null;
+        $rules = [];
+        if ($section !== 'transitions') {
+            $rules = ['name' => ['required', 'string', 'max:100'], 'background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'foreground' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo_id' => ['nullable', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', $request->user()->workspaceId())]];
+        }
+        if ($section !== 'brand') {
+            $rules += ['fade_ms' => ['required', 'integer', 'between:100,1500'], 'reduced_motion' => ['required', 'boolean']];
+        }
+        $data = $request->validate($rules);
         $state = DB::transaction(function () use ($data) {
             $state = StudioState::forUser(lock: true);
             $shared = StudioState::forUser(User::findOrFail(auth()->user()->workspaceId()), lock: true);
-            $shared->branding = ['logo_id' => $shared->branding['logo_id'] ?? null, ...collect($data)->except(['fade_ms', 'reduced_motion'])->all()];
-            $shared->save();
+            if (isset($data['name'])) {
+                $shared->branding = [...($shared->branding ?? StudioState::defaultBranding()), ...collect($data)->except(['fade_ms', 'reduced_motion'])->all()];
+                $shared->save();
+            }
             $state->branding = $shared->branding;
-            $state->fade_ms = $data['fade_ms'];
-            $state->reduced_motion = $data['reduced_motion'];
+            if (isset($data['fade_ms'])) {
+                $state->fade_ms = $data['fade_ms'];
+                $state->reduced_motion = $data['reduced_motion'];
+            }
             $state->revision++;
             $state->save();
 

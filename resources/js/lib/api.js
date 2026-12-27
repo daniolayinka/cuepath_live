@@ -1,22 +1,35 @@
-export async function api(url, method = "GET", body, options = {}) {
-    const multipart = body instanceof FormData;
+import { trackedRequest } from "./save-tracking";
+export function csrfHeaders() {
     const tokenCookie = document.cookie
         .split("; ")
         .find((cookie) => cookie.startsWith("XSRF-TOKEN="));
     // Inertia navigation keeps the original document after login renews CSRF.
-    const csrfHeaders = tokenCookie
+    return tokenCookie
         ? { "X-XSRF-TOKEN": decodeURIComponent(tokenCookie.slice(11)) }
         : {
               "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')
                   ?.content,
           };
+}
+export async function api(url, method = "GET", body, options = {}) {
+    return trackedRequest(url, method, body, (receipt) =>
+        request(url, method, body, options, receipt),
+    );
+}
+async function request(url, method, body, options, receipt) {
+    const multipart = body instanceof FormData;
     const response = await fetch(url, {
         method,
-        signal: options.signal,
+        signal:
+            options.signal ??
+            (receipt || /\/live(?:\/|$)/.test(url)
+                ? AbortSignal.timeout(15000)
+                : undefined),
         credentials: "same-origin",
         headers: {
             Accept: "application/json",
-            ...csrfHeaders,
+            ...csrfHeaders(),
+            ...(receipt ? { "X-Studio-Save": receipt } : {}),
             ...(!multipart && body
                 ? { "Content-Type": "application/json" }
                 : {}),
@@ -24,7 +37,13 @@ export async function api(url, method = "GET", body, options = {}) {
         body: body ? (multipart ? body : JSON.stringify(body)) : undefined,
     });
     const data = await response.json().catch((error) => {
-        if (error.name === "AbortError") throw error;
+        if (
+            response.ok &&
+            (receipt ||
+                error.name === "AbortError" ||
+                /\/live(?:\/|$)/.test(url))
+        )
+            throw error;
         return {};
     });
     if (!response.ok) {

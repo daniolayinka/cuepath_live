@@ -29,7 +29,7 @@ class MediaController extends Controller
     {
         return response()->json(['assets' => MediaAsset::where('user_id', $request->user()->workspaceId())->latest()->get()->map(function (MediaAsset $asset): MediaAsset {
             if ($asset->kind === 'presentation') {
-                $asset->metadata = [...Arr::except($asset->metadata ?? [], ['slides', 'assets']), 'native_summary' => true];
+                $asset->metadata = [...Arr::except($asset->metadata ?? [], ['slides', 'assets', 'logo_id', 'logo_url']), 'native_summary' => true];
             }
 
             return $asset;
@@ -314,7 +314,7 @@ class MediaController extends Controller
 
     public function publish(Request $request): JsonResponse
     {
-        $data = $request->validate(['asset_id' => ['required', 'uuid'], 'keep_graphics' => ['sometimes', 'boolean'], 'position' => ['sometimes', 'numeric', 'between:0,864000'], 'playing' => ['sometimes', 'boolean'], 'page' => ['sometimes', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
+        $data = $request->validate(['asset_id' => ['required', 'uuid'], 'take_request_id' => ['sometimes', 'uuid'], 'keep_graphics' => ['sometimes', 'boolean'], 'position' => ['sometimes', 'numeric', 'between:0,864000'], 'playing' => ['sometimes', 'boolean'], 'page' => ['sometimes', 'integer', 'between:1,2000'], 'loop' => ['sometimes', 'boolean'], 'muted' => ['sometimes', 'boolean'], 'volume' => ['sometimes', 'numeric', 'between:0,1'], 'fit' => ['sometimes', Rule::in(['contain', 'cover'])]]);
         $asset = MediaAsset::findOrFail($data['asset_id']);
         $this->authorizeAsset($request, $asset);
         if ($asset->kind === 'presentation') {
@@ -335,6 +335,9 @@ class MediaController extends Controller
                     : null;
             }
             $state->background = [...$background, 'playback_id' => (string) Str::uuid(), 'playing' => $data['playing'] ?? false, 'position' => $data['position'] ?? 0, 'anchor_at' => (int) round(microtime(true) * 1000), 'page' => $data['page'] ?? 1, 'loop' => $data['loop'] ?? ($asset->metadata['loop'] ?? false), 'muted' => $data['muted'] ?? false, 'volume' => $data['volume'] ?? 1, 'fit' => $data['fit'] ?? 'contain'];
+            if (isset($data['take_request_id'])) {
+                $state->background = [...$state->background, 'take_request_id' => $data['take_request_id']];
+            }
             app(PreviewComposition::class)->apply($request, $state);
             $state->revision++;
             $state->save();
@@ -394,8 +397,12 @@ class MediaController extends Controller
 
     public function stop(Request $request): JsonResponse
     {
+        $request->validate(['playback_id' => ['sometimes', 'required', 'uuid']]);
         $state = DB::transaction(function () use ($request): StudioState {
             $state = StudioState::forUser(lock: true);
+            if ($request->has('playback_id')) {
+                abort_unless(($state->background['playback_id'] ?? null) === $request->input('playback_id'), 409, 'The live playback has changed. Check the current clip before stopping it.');
+            }
             if (($state->background['kind'] ?? null) === 'live_input') {
                 app(WorkspaceAccess::class)->requireFeature($request->user(), 'video');
             } elseif (isset($state->background['id'])) {
@@ -445,12 +452,16 @@ class MediaController extends Controller
 
     private function changed(StudioState $state): JsonResponse
     {
-        try {
-            event(new LiveStateChanged($state->output_token, $state->livePayload()));
-        } catch (\Throwable $exception) {
-            report($exception);
-        }
+        $payload = $state->livePayload();
+        $token = $state->output_token;
+        defer(function () use ($token, $payload): void {
+            try {
+                event(new LiveStateChanged($token, $payload));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        });
 
-        return response()->json($state->livePayload());
+        return response()->json($payload);
     }
 }

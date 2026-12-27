@@ -351,6 +351,7 @@ test("projector fits different screens, enters fullscreen and follows the existi
     await page
         .getByRole("button", { name: "Send Live", exact: true })
         .click();
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
     const popup = context.waitForEvent("page");
     await page
         .getByRole("button", { name: "Open projector", exact: true })

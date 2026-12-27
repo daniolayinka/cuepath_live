@@ -6,7 +6,7 @@ const aliases = {
     PRO: ["pr", "prov"],
     SNG: ["song", "songofsolomon", "songofsongs", "sos"],
     ECC: ["eccl"],
-    JHN: ["jn", "joh"],
+    JHN: ["john", "jn", "joh"],
     PHP: ["phil"],
     JAS: ["jas", "jm"],
     "1JN": ["1jn"],
@@ -17,7 +17,7 @@ export function referenceSuggestions(query, books) {
     const match = query
         .trim()
         .match(
-            /^((?:[1-3]\s*)?[a-z][a-z .]*?)\s*(?:(\d+)(?:\s*[:\s]\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*))?)?$/i,
+            /^((?:[1-3]\s*)?[\p{L}][\p{L}\p{M} .’\x27-]*?)\s*(?:(\d+)(?:\s*[:\s]\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*))?)?$/iu,
         );
     if (!match) return [];
     const prefix = normalise(match[1]);

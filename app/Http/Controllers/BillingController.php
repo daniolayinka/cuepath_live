@@ -46,12 +46,52 @@ class BillingController extends Controller
         ]);
     }
 
+    public function studioLive(Request $request, WorkspaceAccess $access): RedirectResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        DB::transaction(function () use ($request, $data, $access): void {
+            $owner = $request->user()->newQuery()->lockForUpdate()->findOrFail($request->user()->id);
+            abort_unless($owner->isOwner() && $owner->is_active, 403);
+            if (! $data['enabled']) {
+                $owner->studio_live_until = null;
+                $owner->studio_live_revision++;
+            } else {
+                $access->requireFeature($owner, 'video');
+                $plan = $access->plan($owner);
+                $price = $plan['studio_live'][$owner->billing_interval === 'annual' ? 'annual_amount' : 'monthly_amount'];
+                $until = collect([$owner->trial_ends_at, $owner->complimentary_until, $owner->paid_until])->filter(fn ($date) => $date?->isFuture())->max();
+                abort_unless($until, 403);
+                abort_unless(in_array('video', $plan['features'], true), 403);
+                abort_if($price > 0, 422, 'Choose Studio Live at manual renewal.');
+                if (! $owner->studio_live_until || $until->gt($owner->studio_live_until)) {
+                    $owner->studio_live_until = $until;
+                }
+            }
+            $owner->save();
+        });
+
+        return redirect()->route($data['enabled'] ? 'studio' : 'billing');
+    }
+
+    public function startTrial(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isOwner() && $user->is_active && $user->trial_eligible, 403);
+        $start = now();
+        $changed = $user->newQuery()->whereKey($user->id)->whereNull('account_owner_id')
+            ->where('is_active', true)->where('trial_eligible', true)->whereNull('trial_started_at')
+            ->update(['trial_started_at' => $start, 'trial_ends_at' => $start->copy()->addMonthsNoOverflow(2)]);
+        abort_unless($changed || $user->fresh()?->trial_ends_at?->isFuture(), 409, 'This workspace has already used its trial.');
+
+        return redirect()->route('billing')->with('status', 'Your CuePath Studio trial is active.');
+    }
+
     public function checkout(Request $request, SquadPayments $squad): HttpResponse
     {
         abort_unless($request->user()->isOwner(), 403, 'Only the workspace owner can manage billing.');
-        $data = $request->validate(['interval' => ['required', Rule::in($squad->testCheckoutAvailable($request->user()) ? ['monthly', 'annual', 'test'] : ['monthly', 'annual'])], 'plan_slug' => ['nullable', 'string', 'max:40'], 'campaign_recipient_id' => ['prohibited'], 'amount' => ['prohibited'], 'currency' => ['prohibited'], 'user_id' => ['prohibited']]);
+        $data = $request->validate(['interval' => ['required', Rule::in($squad->testCheckoutAvailable($request->user()) ? ['monthly', 'annual', 'test'] : ['monthly', 'annual'])], 'plan_slug' => ['nullable', 'string', 'max:40'], 'studio_live' => ['sometimes', 'boolean'], 'studio_live_amount' => ['required_if:studio_live,true', 'nullable', 'integer', 'min:0'], 'plan_version' => ['required_if:studio_live,true', 'nullable', 'integer', 'min:0'], 'campaign_recipient_id' => ['prohibited'], 'amount' => ['prohibited'], 'currency' => ['prohibited'], 'user_id' => ['prohibited']]);
 
-        return Inertia::location($squad->initiate($request->user(), $data['interval'], $data['plan_slug'] ?? 'paid'));
+        return Inertia::location($squad->initiate($request->user(), $data['interval'], $data['plan_slug'] ?? 'paid', (bool) ($data['studio_live'] ?? false), isset($data['studio_live_amount']) ? (int) $data['studio_live_amount'] : null, isset($data['plan_version']) ? (int) $data['plan_version'] : null));
     }
 
     public function returned(Request $request, string $reference, SquadPayments $squad): RedirectResponse

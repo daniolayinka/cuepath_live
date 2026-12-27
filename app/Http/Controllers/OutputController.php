@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\StudioState;
+use App\ProgrammeBuffer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -10,21 +11,27 @@ use Inertia\Response;
 
 class OutputController extends Controller
 {
-    public function show(string $token): Response
+    public function show(string $token, Request $request, ProgrammeBuffer $buffer): Response
     {
         $state = StudioState::where('output_token', $token)->firstOrFail();
 
-        return Inertia::render('Output', ['token' => $token, 'initial' => $state->livePayload(), 'settings' => self::reverbSettings()]);
+        return Inertia::render('Output', ['token' => $token, 'initial' => $state->livePayload(), 'autoBuffer' => $buffer->enabled() && $request->query('delivery') !== 'immediate', 'initialBuffer' => $request->query('delivery') === 'immediate' ? null : $buffer->status($state), 'settings' => self::reverbSettings()]);
     }
 
-    public function state(string $token, Request $request): JsonResponse
+    public function state(string $token, Request $request, ProgrammeBuffer $buffer): JsonResponse
     {
         $state = StudioState::where('output_token', $token)->firstOrFail();
         $visible = $state->livePayload();
         $sameAccess = ! config('billing.enforce') || $request->query('entitlement') === ($visible['entitlement'] ?? null);
-        $payload = $sameAccess && $request->has('revision') && (string) $request->query('revision') === (string) $state->revision
+        // A camera entitlement can expire before the scheduled session cleanup advances the revision.
+        $hiddenCamera = ($state->background['kind'] ?? null) === 'live_input' && empty($visible['background']);
+        $payload = ! $hiddenCamera && $sameAccess && $request->has('revision') && (string) $request->query('revision') === (string) $state->revision
             ? ['unchanged' => true, 'revision' => $state->revision]
             : $visible;
+
+        if ($request->boolean('buffer')) {
+            $payload['programme_buffer'] = $buffer->status($state);
+        }
 
         return response()->json([...$payload, 'server_time' => (int) round(microtime(true) * 1000)])->header('Cache-Control', 'no-store, private');
     }

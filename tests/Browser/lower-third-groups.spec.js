@@ -1,3 +1,4 @@
+import { copyProgrammeLink } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 
 test("a lower-third group reuses its design across a saved list of names", async ({
@@ -68,11 +69,9 @@ test("a lower-third group reuses its design across a saved list of names", async
     await expect(page.locator(".live-monitor .tag-name").last()).toHaveText(
         "Brendy Mba",
     );
-    await page
-        .getByRole("button", { name: "Live output link", exact: false })
-        .click();
-    const outputUrl = await page.getByLabel("Live output URL").inputValue();
-    await page.getByLabel("Close dialog").click();
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const outputUrl = await copyProgrammeLink(page);
+    await page.getByLabel("Close Outputs").click();
     const output = await context.newPage();
     await output.goto(outputUrl);
     await page

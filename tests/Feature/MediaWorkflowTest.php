@@ -16,6 +16,19 @@ use Tests\TestCase;
 
 class MediaWorkflowTest extends TestCase
 {
+    public function test_late_stop_cannot_clear_a_new_take_of_the_same_video(): void
+    {
+        $state = $this->owner();
+        $id = $this->postJson('/studio/media/assets', $this->link())->assertCreated()->json('id');
+        $take = ['asset_id' => $id, 'playing' => true];
+        $first = $this->postJson('/studio/media/live', $take)->assertOk()->json('background.playback_id');
+        $requestId = (string) Str::uuid();
+        $second = $this->postJson('/studio/media/live', [...$take, 'take_request_id' => $requestId])->assertOk()->assertJsonPath('background.take_request_id', $requestId)->json('background.playback_id');
+        $this->deleteJson('/studio/media/live', ['playback_id' => $first])->assertConflict();
+        $this->getJson('/output/'.$state->output_token.'/state')->assertJsonPath('background.playback_id', $second);
+        $this->deleteJson('/studio/media/live', ['playback_id' => $second])->assertOk()->assertJsonPath('background', null);
+    }
+
     public function test_preparing_another_video_preserves_live_audio_and_output_mute_only_changes_audio_settings(): void
     {
         $state = $this->owner();

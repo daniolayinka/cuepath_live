@@ -1,11 +1,23 @@
-import { reactive, watch, onBeforeUnmount } from "vue";
+import { ref, reactive, watch, onBeforeUnmount } from "vue";
 import { migrateBrowserKey } from "./browser-storage";
 export function useWorkspace(user) {
-    const key = `cuepath.workspace.v2.${encodeURIComponent(user?.id ?? user?.email ?? "operator")}`;
-    migrateBrowserKey(key, key.slice(key.indexOf(".workspace.")));
+    const storageStatus = ref("idle");
+    const previous = `cuepath.workspace.v2.${encodeURIComponent(user?.id ?? user?.email ?? "operator")}`;
+    const key =
+        previous +
+        ".workspace-" +
+        encodeURIComponent(user?.workspace_id ?? user?.id);
+    if (user?.is_owner)
+        migrateBrowserKey(
+            previous,
+            previous.slice(previous.indexOf(".workspace.")),
+        );
     let saved;
     try {
-        saved = JSON.parse(localStorage.getItem(key));
+        saved = JSON.parse(
+            localStorage.getItem(key) ??
+                (user?.is_owner ? localStorage.getItem(previous) : null),
+        );
     } catch {
         /* Storage may be unavailable. */
     }
@@ -22,14 +34,17 @@ export function useWorkspace(user) {
         clearTimeout(timer);
         try {
             localStorage.setItem(key, JSON.stringify({ ...state, version: 2 }));
+            storageStatus.value = "saved";
             return true;
         } catch {
+            storageStatus.value = "failed";
             return false;
         }
     }
     watch(
         state,
         () => {
+            storageStatus.value = "pending";
             clearTimeout(timer);
             timer = setTimeout(flush, 150);
         },
@@ -40,7 +55,7 @@ export function useWorkspace(user) {
         flush();
         window.removeEventListener("pagehide", flush);
     });
-    return { state, flush };
+    return { state, flush, storageStatus };
 }
 export function uuid() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));

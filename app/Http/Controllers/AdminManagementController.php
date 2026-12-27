@@ -16,6 +16,7 @@ use App\StaffAccess;
 use App\WorkspaceAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rule;
@@ -47,6 +48,9 @@ class AdminManagementController extends Controller
     {
         $data = $request->validate(['slug' => ['required', 'string', 'max:40', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::notIn(['free', 'test'])],
             'name' => ['required', 'string', 'max:80'], 'monthly_naira' => ['required', 'numeric', 'decimal:0,2', 'between:1,10000000'],
+            'live_monthly_naira' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'between:0,10000000'],
+            'live_annual_naira' => ['required_with:live_monthly_naira', 'numeric', 'decimal:0,2', 'between:0,100000000'],
+            'live_effective_at' => ['nullable', 'date'],
             'annual_naira' => ['required', 'numeric', 'decimal:0,2', 'between:1,100000000'], 'storage_gb' => ['required', 'numeric', 'between:0.001,1000'],
             'additional_members' => ['required', 'integer', 'between:0,100'], 'features' => ['required', 'array', 'min:1'], 'features.*' => ['required', 'distinct', Rule::in(PlanCatalog::FEATURES)],
             'active' => ['required', 'boolean'], 'public' => ['required', 'boolean'], 'version' => ['required', 'integer', 'min:0'], 'reason' => ['required', 'string', 'min:5', 'max:500']]);
@@ -61,6 +65,14 @@ class AdminManagementController extends Controller
                 'storage_bytes' => (int) round($data['storage_gb'] * 1000000000), 'additional_members' => $data['additional_members'],
                 'features' => json_encode(array_values(array_unique(['song', ...$data['features']])), JSON_THROW_ON_ERROR), 'active' => $data['active'], 'public' => $data['public'],
                 'version' => ($record->version ?? 0) + 1, 'updated_at' => now()];
+            if (isset($data['live_monthly_naira'], $data['live_annual_naira'])) {
+                $previous = $catalog->livePrices($record->live_terms ?? null);
+                $values['live_terms'] = json_encode([
+                    'previous_monthly' => $previous['monthly_amount'], 'previous_annual' => $previous['annual_amount'],
+                    'monthly' => $catalog->kobo($data['live_monthly_naira']), 'annual' => $catalog->kobo($data['live_annual_naira']),
+                    'effective_at' => filled($data['live_effective_at'] ?? null) ? Carbon::parse($data['live_effective_at'])->utc()->toIso8601String() : now()->toIso8601String(),
+                ], JSON_THROW_ON_ERROR);
+            }
             if (! $record) {
                 $values['created_at'] = now();
             }

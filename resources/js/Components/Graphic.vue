@@ -47,10 +47,7 @@ const fontSize = computed(() => {
 <template>
     <div
         class="graphic"
-        :class="[
-            `kind-${s.kind}`,
-            `layout-${s.layout}`,
-        ]"
+        :class="[`kind-${s.kind}`, `layout-${s.layout}`]"
         :style="{
             '--bg': s.transparent ? 'transparent' : s.background,
             '--fg': s.foreground,
@@ -87,7 +84,30 @@ const fontSize = computed(() => {
             </div>
         </div>
         <div v-else class="text-card">
-            <div class="card-content">
+            <div
+                v-if="s.kind === 'bible' && s.columns?.length === 2"
+                class="scripture-columns"
+            >
+                <section v-for="(column, i) in s.columns" :key="i">
+                    <div
+                        class="card-body"
+                        :style="{
+                            fontSize:
+                                fitsText(
+                                    column.body,
+                                    partial ? 365 : 780,
+                                    s.layout === 'quarter' ? 100 : 550,
+                                    s.font_size || 86,
+                                    14,
+                                ) + 'px',
+                        }"
+                    >
+                        {{ column.body }}
+                    </div>
+                    <div class="card-reference">{{ column.reference }}</div>
+                </section>
+            </div>
+            <div v-else class="card-content">
                 <div class="card-body" :style="{ fontSize: `${fontSize}px` }">
                     {{ s.body }}
                 </div>
@@ -96,15 +116,49 @@ const fontSize = computed(() => {
                 </div>
             </div>
             <div v-if="s.kind !== 'song'" class="card-accent"></div>
+            <footer
+                v-if="s.kind === 'bible' && s.columns?.length === 2"
+                class="bible-copyright scripture-columns scripture-credits"
+            >
+                <span v-for="(column, i) in s.columns" :key="i">{{
+                    column.copyright
+                }}</span>
+            </footer>
             <div
-                v-if="s.kind === 'bible' && s.copyright"
+                v-else-if="s.kind === 'bible' && s.copyright"
                 class="bible-copyright"
-                :style="{
-                    fontSize: `${fitsText(s.copyright, partial ? 780 : 1740, s.layout === 'quarter' ? 36 : 110, 16, 12)}px`,
-                }"
             >
                 {{ s.copyright }}
             </div>
         </div>
     </div>
 </template>
+
+<style scoped>
+.scripture-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 40px;
+}
+.scripture-columns section {
+    min-width: 0;
+    text-align: var(--text-align);
+}
+.kind-bible .bible-copyright {
+    bottom: 12px;
+    font-size: 12px;
+}
+.kind-bible .scripture-credits {
+    inset-inline: 0;
+    padding-inline: inherit;
+    align-items: end;
+    text-align: var(--text-align);
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    line-height: 1.2;
+}
+.scripture-columns .card-reference {
+    font-size: 26px;
+    margin-top: 8px;
+}
+</style>

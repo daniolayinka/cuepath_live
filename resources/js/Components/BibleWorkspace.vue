@@ -1,11 +1,12 @@
 <script setup>
+import CuePathGlyph from "./CuePathGlyph.vue";
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
-import { Bookmark, BookOpen, RefreshCw, Send } from "lucide-vue-next";
+import { Bookmark, RefreshCw, Send } from "lucide-vue-next";
 import SearchPicker from "./SearchPicker.vue";
 import DisplayControls from "./DisplayControls.vue";
 import { referenceSuggestions } from "../lib/bibleReference";
 import { api } from "../lib/api";
-import { bibleSlides } from "../lib/bibleSlides";
+import { bibleSlides, verseLabel } from "../lib/bibleSlides";
 import { trackBibleView } from "../lib/bibleTracking";
 const props = defineProps({
     branding: Object,
@@ -27,6 +28,7 @@ const libraryView = computed({
 const referenceKey = (entry) =>
     JSON.stringify([
         entry.translation,
+        entry.second_translation || null,
         entry.book,
         entry.chapter,
         entry.selected,
@@ -35,12 +37,13 @@ const currentReference = computed(() =>
     canUsePassage.value && selected.value.length
         ? {
               translation: translation.value,
+              second_translation: second.value,
               book: book.value,
               chapter: chapter.value,
               selected: [...selected.value].sort((a, b) => a - b),
               anchor: anchor.value,
               slideIndex: 0,
-              label: `${passage.value.reference}:${[...selected.value].sort((a, b) => a - b).join(", ")} · ${translation.value}`,
+              label: `${passage.value.reference}:${[...selected.value].sort((a, b) => a - b).join(", ")} · ${editionLabel(translation.value)}${second.value ? " / " + editionLabel(second.value) : ""}`,
           }
         : null,
 );
@@ -68,6 +71,11 @@ async function openReference(entry) {
             "This translation is not available. Open Browse to choose an available translation.";
         return;
     }
+    second.value = versions.value.some(
+        (v) => v.code === entry.second_translation,
+    )
+        ? entry.second_translation
+        : "";
     translation.value = entry.translation;
     await loadBooks(entry);
 }
@@ -81,6 +89,117 @@ const versions = ref([]),
 const passage = ref(null),
     selected = ref([]),
     anchor = ref(null);
+const second = ref("");
+const rightPassage = ref(null);
+const rightError = ref("");
+const rightRetry = ref(0);
+const edition = (code) => versions.value.find((v) => v.code === code);
+const editionLabel = (code) => edition(code)?.label || code;
+const languageOf = (code) => edition(code)?.language || "English";
+const optionsFor = (language) =>
+    versions.value.filter((v) => (v.language || "English") === language);
+function editionPicker(code, other) {
+    const available = versions.value.filter((v) => v.code !== other);
+    const language = languageOf(code);
+    const languageChoices = new Set(
+        available.map((v) => v.language || "English"),
+    );
+    return {
+        code,
+        language,
+        languages: [...languageChoices].map((name) => ({ id: name, name })),
+        translations: available
+            .filter((v) => (v.language || "English") === language)
+            .map((v) => ({
+                id: v.code,
+                name:
+                    [v.label || v.code, v.name].join(" — ") +
+                    (v.coverage ? " · " + v.coverage : ""),
+            })),
+    };
+}
+const pickers = computed(() => ({
+    left: editionPicker(translation.value, second.value),
+    right: editionPicker(second.value, translation.value),
+}));
+function changeLanguage(language, right = false) {
+    const other = right ? translation.value : second.value;
+    const candidate = optionsFor(language).find((v) => v.code !== other);
+    if (!candidate) return;
+    selectEdition(candidate.code, right);
+}
+function selectEdition(code, right) {
+    if (right) second.value = code;
+    else {
+        translation.value = code;
+        changeTranslation();
+    }
+}
+function addLanguage() {
+    const choice =
+        versions.value.find(
+            (v) => languageOf(v.code) !== languageOf(translation.value),
+        ) || versions.value.find((v) => v.code !== translation.value);
+    if (choice) second.value = choice.code;
+}
+function swapLanguages() {
+    [translation.value, second.value] = [second.value, translation.value];
+    changeTranslation();
+}
+function useOneLanguage() {
+    if (error.value && rightPassage.value) {
+        translation.value = second.value;
+        second.value = "";
+        changeTranslation();
+    } else second.value = "";
+}
+watch(
+    [second, book, chapter, rightRetry],
+    async ([code, bookId, chapterId], _, cleanup) => {
+        rightPassage.value = null;
+        rightError.value = "";
+        if (!code || !bookId || !chapterId) return;
+        let current = true;
+        const controller = new AbortController();
+        cleanup(() => {
+            current = false;
+            controller.abort();
+        });
+        const timeout = setTimeout(() => controller.abort(), 20000);
+        try {
+            const data = await api(
+                `/studio/bible/chapter?${new URLSearchParams({ translation: code, book: bookId, chapter: chapterId })}`,
+                "GET",
+                undefined,
+                { signal: controller.signal },
+            );
+            if (
+                !Array.isArray(data?.verses) ||
+                !data.verses.length ||
+                !data.reference
+            ) {
+                throw new Error("The selected chapter could not be loaded.");
+            }
+            if (current) rightPassage.value = data;
+        } catch (e) {
+            if (current) rightError.value = e.message;
+        } finally {
+            clearTimeout(timeout);
+        }
+    },
+    { flush: "sync" },
+);
+function rightMatches(number) {
+    const left = passage.value?.verses.find((v) => v.number === number);
+    const right = rightPassage.value?.verses.find((v) => v.number === number);
+    return !!left && !!right && left.end === right.end;
+}
+const absentVerse = computed(
+    () => rightPassage.value && selected.value.find((n) => !rightMatches(n)),
+);
+const columnsReady = computed(
+    () => !second.value || (!!rightPassage.value && !absentVerse.value),
+);
 const error = ref(""),
     loading = ref(false),
     slides = ref([]),
@@ -138,6 +257,7 @@ async function changeTranslation() {
               selected: [...selected.value],
               anchor: anchor.value,
               slideIndex: slideIndex.value,
+              strictSelection: !!second.value,
               scrollTop: versePanel.value?.scrollTop || 0,
           }
         : null;
@@ -156,7 +276,10 @@ const canUsePassage = computed(
     () => passageCurrent.value && !loading.value && !retryNavigation.value,
 );
 const ready = computed(
-    () => canUsePassage.value && !!slides.value[slideIndex.value],
+    () =>
+        canUsePassage.value &&
+        columnsReady.value &&
+        !!slides.value[slideIndex.value],
 );
 watch(
     [selected, canUsePassage],
@@ -183,7 +306,7 @@ async function requestBible(url) {
         const result = await api(url, "GET", undefined, {
             signal: controller.signal,
         });
-        responseCache.set(url, result);
+        if (!url.includes("YV-")) responseCache.set(url, result);
         return result;
     } catch (error) {
         if (timedOut)
@@ -225,6 +348,11 @@ async function loadTranslations() {
         )
             ? remembered.translation
             : result[0].code;
+        second.value = result.some(
+            (v) => v.code === remembered.second_translation,
+        )
+            ? remembered.second_translation
+            : "";
         await loadBooks(remembered);
     } catch (e) {
         if (generation === navigationGeneration) {
@@ -253,6 +381,18 @@ async function loadBooks(restore = null) {
         if (!restore?.book) {
             book.value = "";
             chapter.value = "";
+        }
+        if (
+            restore?.book &&
+            !result.some(
+                (item) =>
+                    item.id === restore.book &&
+                    item.chapters.some((c) => c.id === restore.chapter),
+            )
+        ) {
+            throw new Error(
+                "This edition does not contain the selected chapter. Choose another passage or edition.",
+            );
         }
         if (restore?.book && result.some((item) => item.id === restore.book)) {
             book.value = restore.book;
@@ -376,14 +516,28 @@ function payload() {
         book: book.value,
         chapter: chapter.value,
         verses: [...selected.value],
+        second_translation: second.value || null,
         config: { ...config.value, logo_id: props.branding.logo_id },
         slide_index: slideIndex.value,
     };
 }
 watch(
-    [selected, config, canUsePassage, () => props.branding.logo_id, () => props.logos],
+    [
+        selected,
+        config,
+        canUsePassage,
+        columnsReady,
+        rightPassage,
+        second,
+        () => props.branding.logo_id,
+        () => props.logos,
+    ],
     () => {
-        if (!canUsePassage.value) return;
+        if (!canUsePassage.value && !second.value) return;
+        if (!canUsePassage.value || !columnsReady.value) {
+            invalidatePreview();
+            return;
+        }
         const desiredSlide = restoringSlide ?? slideIndex.value;
         restoringSlide = null;
         if (!selected.value.length) {
@@ -394,8 +548,14 @@ watch(
             passage.value,
             selected.value,
             { ...config.value, logo_id: props.branding.logo_id },
-            loadedLocation.value.translation,
+            editionLabel(loadedLocation.value.translation),
             props.logos,
+            second.value
+                ? {
+                      passage: rightPassage.value,
+                      label: editionLabel(second.value),
+                  }
+                : null,
         );
         slideIndex.value = Math.min(
             desiredSlide,
@@ -410,7 +570,11 @@ function selectSlide(index) {
     emit("preview", slides.value[index]);
 }
 async function publish(override, composition) {
-    if (!canUsePassage.value || (!override && !ready.value))
+    if (
+        !columnsReady.value ||
+        !canUsePassage.value ||
+        (!override && !ready.value)
+    )
         throw new Error(
             "Select verses and wait for Preview before sending to Live.",
         );
@@ -430,7 +594,14 @@ function verseIsLive(verse) {
     return (
         live?.kind === "bible" &&
         live.reference?.startsWith(`${passage.value?.reference}:`) &&
-        live.reference?.endsWith(`· ${loadedLocation.value?.translation}`) &&
+        live.reference?.endsWith(
+            `· ${editionLabel(loadedLocation.value?.translation)}`,
+        ) &&
+        (second.value
+            ? live.columns?.[1]?.reference.endsWith(
+                  `· ${editionLabel(second.value)}`,
+              )
+            : !live.columns) &&
         live.body?.split("\n").includes(`${verse.number} ${verse.text}`)
     );
 }
@@ -443,6 +614,7 @@ function rememberBible() {
         selected: passageCurrent.value ? [...selected.value] : [],
         anchor: passageCurrent.value ? anchor.value : null,
         slideIndex: passageCurrent.value ? slideIndex.value : 0,
+        second_translation: second.value,
         tab: tab.value,
         verseInput: verseInput.value,
         config: { ...config.value },
@@ -451,6 +623,7 @@ function rememberBible() {
 watch(
     [
         translation,
+        second,
         book,
         chapter,
         selected,
@@ -498,7 +671,7 @@ onUnmounted(() => {
                     <p class="eyebrow">READ SCRIPTURE</p>
                     <h2>Bible</h2>
                 </div>
-                <BookOpen :size="20" />
+                <CuePathGlyph name="bible" variant="solid" :size="20" />
             </div>
             <nav class="song-library-filters" aria-label="Bible library filter">
                 <button
@@ -563,35 +736,10 @@ onUnmounted(() => {
                 :disabled="busy"
                 class="bible-fields"
             >
-                <label
-                    >Translation<select
-                        v-model="translation"
-                        aria-label="Bible translation"
-                        @change="changeTranslation"
-                    >
-                        <option value="" disabled>Choose a translation</option>
-                        <option
-                            v-for="v in versions"
-                            :key="v.code"
-                            :value="v.code"
-                        >
-                            {{ v.code }} — {{ v.name }}
-                        </option>
-                    </select></label
-                >
-                <div v-if="!versions.length" class="field-help">
-                    <button
-                        class="text-button"
-                        :disabled="loading"
-                        @click="loadTranslations"
-                    >
-                        <RefreshCw :size="14" /> Retry Bible connection
-                    </button>
-                </div>
                 <SearchPicker
                     id="bible-reference"
                     editable
-                    label="Passage"
+                    :label="second ? 'Passage for both columns' : 'Passage'"
                     aria-label="Bible passage"
                     results-label="Bible passage suggestions"
                     placeholder="e.g. Gen 2:5 or John 3 16–18"
@@ -602,10 +750,86 @@ onUnmounted(() => {
                     :disabled="busy || !books.length"
                     @update:model-value="chooseReference"
                 />
-                <p class="field-help">
-                    Type a book, chapter and optional verse or range. Press
-                    Enter to open a suggestion.
-                </p>
+                <fieldset
+                    v-for="side in second ? ['left', 'right'] : ['left']"
+                    :key="side"
+                    class="edition-column"
+                >
+                    <legend>
+                        {{
+                            second
+                                ? side === "left"
+                                    ? "Left column"
+                                    : "Right column"
+                                : "Bible edition"
+                        }}
+                    </legend>
+                    <SearchPicker
+                        :id="`bible-${side}-language`"
+                        label="Language"
+                        :aria-label="side + ' language'"
+                        :results-label="side + ' language choices'"
+                        placeholder="Search languages"
+                        :options="pickers[side].languages"
+                        :model-value="pickers[side].language"
+                        :disabled="busy || !versions.length"
+                        @update:model-value="
+                            changeLanguage($event, side === 'right')
+                        "
+                    />
+                    <SearchPicker
+                        :id="`bible-${side}-translation`"
+                        label="Translation"
+                        :aria-label="
+                            side === 'left'
+                                ? 'Bible translation'
+                                : 'Right translation'
+                        "
+                        :results-label="side + ' translation choices'"
+                        placeholder="Search translations"
+                        :options="pickers[side].translations"
+                        :model-value="pickers[side].code"
+                        :disabled="busy || !versions.length"
+                        @update:model-value="
+                            selectEdition($event, side === 'right')
+                        "
+                    />
+                </fieldset>
+                <div class="edition-actions">
+                    <template v-if="second">
+                        <button
+                            type="button"
+                            class="secondary"
+                            @click="swapLanguages"
+                        >
+                            Swap columns
+                        </button>
+                        <button
+                            type="button"
+                            class="text-button"
+                            @click="useOneLanguage"
+                        >
+                            Use one language
+                        </button>
+                    </template>
+                    <button
+                        v-else-if="versions.length > 1"
+                        type="button"
+                        class="secondary"
+                        @click="addLanguage"
+                    >
+                        Add second language
+                    </button>
+                </div>
+                <div v-if="!versions.length" class="field-help">
+                    <button
+                        class="text-button"
+                        :disabled="loading"
+                        @click="loadTranslations"
+                    >
+                        <RefreshCw :size="14" /> Retry Bible connection
+                    </button>
+                </div>
             </fieldset>
             <p class="bible-attribution">
                 Scripture supplied by
@@ -631,7 +855,7 @@ onUnmounted(() => {
                 >
             </div>
             <DisplayControls
-                    @select-logo="emit('select-logo', $event)"
+                @select-logo="emit('select-logo', $event)"
                 :layout-controls="false"
                 v-model="config"
                 :branding="branding"
@@ -648,7 +872,15 @@ onUnmounted(() => {
                 "
             >
                 <div v-if="error" class="bible-error" role="alert">
-                    <p>{{ error }}</p>
+                    <p>
+                        {{
+                            second
+                                ? "Left column · " +
+                                  editionLabel(translation) +
+                                  ": "
+                                : ""
+                        }}{{ error }}
+                    </p>
                     <button
                         v-if="retryNavigation"
                         type="button"
@@ -658,7 +890,61 @@ onUnmounted(() => {
                     >
                         <RefreshCw :size="14" />Retry
                     </button>
+                    <button
+                        v-if="second && rightPassage"
+                        class="text-button"
+                        @click="useOneLanguage"
+                    >
+                        Use one language
+                    </button>
                 </div>
+                <div
+                    v-if="second && (rightError || absentVerse)"
+                    class="bible-error"
+                    role="alert"
+                >
+                    <strong
+                        >{{ languageOf(second) }} ({{ editionLabel(second) }}) ·
+                        Right column</strong
+                    >
+                    <p v-if="absentVerse">
+                        The translations do not match at verse
+                        {{ absentVerse }}. Choose another verse or continue with
+                        the left column.
+                    </p>
+                    <p v-else-if="rightError.includes('does not contain')">
+                        This translation does not include the selected book.
+                        Choose another passage or continue with the left column.
+                    </p>
+                    <p v-else>
+                        Couldn’t load
+                        {{ passageCurrent ? passage.reference : chapter }} in
+                        {{ languageOf(second) }}. Retry to preview both columns.
+                    </p>
+                    <div class="recovery-actions">
+                        <button
+                            v-if="
+                                !absentVerse &&
+                                !rightError.includes('does not contain')
+                            "
+                            type="button"
+                            class="secondary"
+                            @click="rightRetry++"
+                        >
+                            Retry {{ editionLabel(second) }}
+                        </button>
+                        <button
+                            type="button"
+                            class="secondary"
+                            @click="useOneLanguage"
+                        >
+                            Use {{ editionLabel(translation) }} only
+                        </button>
+                    </div>
+                </div>
+                <p v-else-if="second && chapter && !rightPassage" role="status">
+                    Loading right column…
+                </p>
                 <p
                     v-if="
                         passage &&
@@ -672,11 +958,18 @@ onUnmounted(() => {
                     }}) until the selected chapter is ready.
                 </p>
                 <template v-if="true">
-                    <p class="field-help">
-                        Click a verse to preview. Shift-click for a range;
-                        Ctrl/Cmd-click to add or remove verses. Then send to
-                        Live.
-                    </p>
+                    <details
+                        v-if="!error && !rightError && !absentVerse"
+                        class="selection-help"
+                    >
+                        <summary>How to select verses</summary>
+                        <p>
+                            Click a verse to preview it. Shift-click the last
+                            verse to select a range. Ctrl-click (⌘-click on Mac)
+                            to add or remove individual verses. Choose Send Live
+                            when ready.
+                        </p>
+                    </details>
                     <p class="field-title">
                         {{ selected.length }}
                         {{ selected.length === 1 ? "verse" : "verses" }}
@@ -708,12 +1001,12 @@ onUnmounted(() => {
                         >
                             <button
                                 class="verse-select"
-                                :aria-label="`Verse ${verse.number}`"
+                                :aria-label="`Verse ${verseLabel(verse)}`"
                                 :aria-pressed="selected.includes(verse.number)"
                                 :disabled="!canUsePassage"
                                 @click="selectVerse(verse.number, $event)"
                             >
-                                <b>{{ verse.number }}</b><span>{{
+                                <b>{{ verseLabel(verse) }}</b><span>{{
                                     verse.text
                                 }}</span
                                 ><span
@@ -726,7 +1019,11 @@ onUnmounted(() => {
                             </button>
                             <button
                                 class="icon-button send-row"
-                                :disabled="busy || !canUsePassage"
+                                :disabled="
+                                    busy ||
+                                    !canUsePassage ||
+                                    (!!second && !rightMatches(verse.number))
+                                "
                                 :aria-label="`Send verse ${verse.number} to Live`"
                                 title="Send verse to Live"
                                 @click="sendVerse(verse.number)"
@@ -738,6 +1035,35 @@ onUnmounted(() => {
                     <p v-if="!passage && !loading" class="field-help">
                         Enter a passage above to read the verses.
                     </p>
+                    <template
+                        v-for="col in [
+                            { id: translation, data: passage },
+                            { id: second, data: rightPassage },
+                        ]"
+                        :key="col.id"
+                    >
+                        <details
+                            v-if="
+                                col.id &&
+                                col.data?.verses.some((v) => v.notes?.length)
+                            "
+                        >
+                            <summary>
+                                {{ editionLabel(col.id) }} footnotes
+                            </summary>
+                            <template
+                                v-for="v in col.data.verses"
+                                :key="v.number"
+                            >
+                                <p
+                                    v-for="(note, index) in v.notes"
+                                    :key="index"
+                                >
+                                    {{ v.number }} · {{ note }}
+                                </p>
+                            </template>
+                        </details>
+                    </template>
                     <p v-if="passage?.copyright" class="bible-attribution">
                         {{ passage.copyright }}
                     </p>
@@ -833,8 +1159,30 @@ onUnmounted(() => {
     font-size: 11px;
 }
 .bible-error {
-    color: #ad2e24;
+    border-inline-start: 3px solid #ba8326;
+    padding: 10px 12px;
+    background: color-mix(in srgb, #ba8326 9%, transparent);
+    color: inherit;
     font-size: 13px;
+}
+.bible-error p {
+    margin: 4px 0 8px;
+}
+.recovery-actions,
+.bible-error:has(> button) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.bible-error:has(> button) p {
+    width: 100%;
+}
+.selection-help {
+    font-size: 12px;
+}
+.selection-help summary {
+    cursor: pointer;
 }
 .bible-verses .verse-select:focus-visible {
     outline: 2px solid #172239;
@@ -878,5 +1226,27 @@ onUnmounted(() => {
 .verse-jump-controls button {
     flex: none;
     padding: 5px;
+}
+</style>
+
+<style scoped>
+.edition-column {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 10px 12px;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: 6px;
+}
+.edition-column legend {
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+.edition-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 </style>

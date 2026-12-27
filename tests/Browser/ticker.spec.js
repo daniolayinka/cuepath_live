@@ -1,3 +1,4 @@
+import { copyProgrammeLink } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 const workspace = (page) => page.locator(".ticker-workspace:visible");
@@ -73,14 +74,10 @@ async function request(page, url, method, body) {
     );
 }
 async function outputLink(page) {
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const link = await copyProgrammeLink(page);
     await page
-        .getByRole("button", { name: "Live output link", exact: true })
-        .click();
-    const link = await page
-        .getByLabel("Live output URL", { exact: true })
-        .inputValue();
-    await page
-        .getByRole("button", { name: "Close dialog", exact: true })
+        .getByRole("button", { name: "Close Outputs", exact: true })
         .click();
     return link;
 }

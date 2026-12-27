@@ -1,8 +1,9 @@
 <script setup>
-import { ref, watch, onBeforeUnmount } from "vue";
+import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { api } from "../lib/api";
 const props = defineProps({
     endpoint: String,
+    audience: Boolean,
     background: Object,
     quiet: { type: Boolean, default: true },
     clockOffset: { type: Number, default: 0 },
@@ -10,22 +11,59 @@ const props = defineProps({
 const video = ref(null),
     status = ref("Connecting live picture…"),
     audioBlocked = ref(false);
-let room,
+let attachedVideo, room,
     generation = 0,
     expiry,
-    retry;
+    retry,
+    holdTimer,
+    frameCallback;
+const still = ref(null);
+const holding = ref(false);
+function holdFrame() {
+    const source = video.value;
+    if (!source?.videoWidth || source.readyState < 2 || !still.value) return;
+    still.value.width = Math.min(1280, source.videoWidth);
+    still.value.height = Math.round(
+        (still.value.width * source.videoHeight) / source.videoWidth,
+    );
+    still.value
+        .getContext("2d")
+        .drawImage(source, 0, 0, still.value.width, still.value.height);
+    holding.value = true;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+        holding.value = false;
+    }, 2000);
+}
+function pictureReady() {
+    if (
+        !room ||
+        props.background?.status !== "live" ||
+        !video.value?.srcObject?.getVideoTracks().length
+    )
+        return;
+    holding.value = false;
+    clearTimeout(holdTimer);
+    status.value = "";
+}
 function stop() {
     generation++;
+    if (frameCallback != null)
+        video.value?.cancelVideoFrameCallback?.(frameCallback);
+    frameCallback = null;
     clearTimeout(expiry);
     clearTimeout(retry);
     const old = room;
     room = null;
+    if (video.value) attachedVideo?.detach(video.value);
+    attachedVideo = null;
     old?.disconnect();
     if (video.value) video.value.srcObject = null;
 }
+const silent = computed(() => props.quiet || !!props.background?.muted || !!props.background?.source_audio_muted);
 function sound() {
     if (!video.value) return;
-    video.value.muted = props.quiet || !!props.background?.muted;
+    video.value.muted = silent.value;
     video.value.volume = props.background?.volume ?? 1;
     if (!video.value.muted)
         video.value
@@ -34,7 +72,7 @@ function sound() {
             .catch(() => (audioBlocked.value = true));
 }
 watch(
-    () => [props.quiet, props.background?.muted, props.background?.volume],
+    () => [silent.value, props.background?.volume],
     sound,
 );
 function arm() {
@@ -42,6 +80,7 @@ function arm() {
     if (props.background?.expires_at)
         expiry = setTimeout(
             () => {
+                holdFrame();
                 stop();
                 status.value = "Live source disconnected";
             },
@@ -52,10 +91,11 @@ function arm() {
         );
 }
 async function connect() {
+    holdFrame();
     stop();
     if (!props.endpoint || props.background?.status !== "live") {
         status.value =
-            "Live source interrupted · reconnect and Send Live again";
+            "Live source interrupted · waiting for the selected source";
         return;
     }
     const current = generation;
@@ -65,7 +105,7 @@ async function connect() {
         const credentials = await api(props.endpoint);
         const { Room, RoomEvent, Track } = await import("livekit-client");
         if (current !== generation) return;
-        const next = new Room();
+        const next = new Room({ adaptiveStream: true });
         room = next;
         next.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
             if (
@@ -74,25 +114,38 @@ async function connect() {
                 participant.identity !== credentials.identity
             )
                 return;
-            const stream = video.value.srcObject || new MediaStream();
-            for (const previous of stream.getTracks()) {
-                if (previous.kind === track.mediaStreamTrack.kind)
-                    stream.removeTrack(previous);
+            if (track.kind === Track.Kind.Video) {
+                attachedVideo?.detach(video.value);
+                attachedVideo = track;
+                track.attach(video.value);
+            } else {
+                const stream = video.value.srcObject || new MediaStream();
+                stream.getAudioTracks().forEach(old => stream.removeTrack(old));
+                stream.addTrack(track.mediaStreamTrack);
+                video.value.srcObject = stream;
             }
-            stream.addTrack(track.mediaStreamTrack);
-            video.value.srcObject = stream;
             sound();
             video.value.play().catch(() => {});
-            status.value = "";
+            if (
+                track.kind === Track.Kind.Video &&
+                video.value.requestVideoFrameCallback
+            ) {
+                frameCallback = video.value.requestVideoFrameCallback(() => {
+                    if (current === generation) pictureReady();
+                });
+            }
         });
         next.on(RoomEvent.TrackUnsubscribed, (track) => {
+            if (current !== generation) return;
             if (track.kind === Track.Kind.Audio) {
                 const stream = video.value?.srcObject;
                 stream?.getAudioTracks().forEach((t) => stream.removeTrack(t));
                 return;
             }
             if (current === generation) {
-                video.value.srcObject = null;
+                holdFrame();
+                track.detach(video.value);
+                attachedVideo = null;
                 status.value = "Live source interrupted";
             }
         });
@@ -123,22 +176,36 @@ watch(
     { immediate: true },
 );
 watch([() => props.background?.expires_at, () => props.clockOffset], arm);
-onBeforeUnmount(stop);
+onBeforeUnmount(() => {
+    clearTimeout(holdTimer);
+    stop();
+});
 </script>
 <template>
     <div class="live-picture-receiver">
         <video
             ref="video"
             autoplay
-            :muted="quiet || background?.muted"
+            :muted="silent"
+            @playing="!video?.requestVideoFrameCallback && pictureReady()"
             playsinline
             :style="{
                 objectFit: background?.fit === 'cover' ? 'cover' : 'contain',
             }"
         ></video>
-        <div v-if="status" role="status">{{ status }}</div>
+        <canvas
+            ref="still"
+            v-show="holding"
+            aria-hidden="true"
+            :style="{
+                objectFit: background?.fit === 'cover' ? 'cover' : 'contain',
+            }"
+        ></canvas>
+        <div v-if="status && !holding" role="status">
+            {{ audience ? "Standby" : status }}
+        </div>
         <button
-            v-if="audioBlocked && !quiet && !background?.muted"
+            v-if="audioBlocked && !silent"
             class="enable-feed-audio"
             @click="sound"
         >
@@ -155,6 +222,13 @@ onBeforeUnmount(stop);
 .live-picture-receiver video {
     height: 100%;
     width: 100%;
+}
+.live-picture-receiver canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: #071225;
 }
 .live-picture-receiver > div {
     position: absolute;

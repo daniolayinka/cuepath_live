@@ -38,7 +38,7 @@ class PreviewComposition
             if ($data['background'] === null) {
                 $state->background = null;
             } elseif (isset($data['background']['input_id'])) {
-                app(WorkspaceAccess::class)->requireFeature($request->user(), 'video');
+                app(WorkspaceAccess::class)->requireFeature($request->user(), 'live_inputs');
                 abort_unless(($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) === $data['background']['input_id'] && ($state->background['status'] ?? null) === 'live', 409, 'Send the prepared live input Live before applying it beneath graphics.');
                 $state->background = [...$state->background, 'fit' => $data['background']['fit'], 'hidden' => false];
             } else {

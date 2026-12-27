@@ -183,16 +183,7 @@ test("both templates render every layout in light and dark without clipping repr
                     await page.locator("h2").textContent(),
                     "A clear next step",
                 );
-                const logo = await page
-                    .getByAltText("Account logo")
-                    .boundingBox();
-                const content = await page
-                    .locator(".native-sheet main")
-                    .boundingBox();
-                assert.ok(
-                    logo.y + logo.height <= content.y + 1,
-                    "Account logo must stay above slide content",
-                );
+                assert.equal(await page.getByAltText("Account logo").count(), 0);
                 if (layout.includes("list"))
                     assert.equal(
                         await page.locator(".list-label").innerText(),
@@ -346,7 +337,7 @@ test("Files exposes Word creation, then saves the reviewed native deck for share
                               },
                           },
                       ]
-                    : [],
+                    : [{ id: "prior-file", kind: "pdf", status: "ready", source: "link", group_id: "test-group", title: "Existing PDF", metadata: {pages: 1} }],
                 groups: [{ id: "test-group", name: "Briefings", kind: "file" }],
                 cloud_ready: true,
                 max_upload_bytes: 10485760,
@@ -406,7 +397,10 @@ test("Files exposes Word creation, then saves the reviewed native deck for share
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         buffer: Buffer.from("test-upload-surface"),
     });
+    // A shared-library refresh while the editor is choosing a file must preserve the upload form.
+    await page.waitForResponse(response => response.url().endsWith("/studio/media"));
     await page.getByRole("button", { name: "Generate slides" }).click();
+
     await page.waitForFunction(
         () => !document.querySelector(".word-editor .primary")?.disabled,
     );
@@ -1545,17 +1539,32 @@ test("live feed audio follows output mute while Studio monitoring stays independ
         const video = canvas.captureStream(1);
         window.feedVideo = video;
         const room = window.simulatedRooms.at(-1);
-        for (const track of [
-            ...destination.stream.getAudioTracks(),
-            ...video.getVideoTracks(),
-        ])
-            room.handlers.track(
-                { kind: track.kind, mediaStreamTrack: track },
-                null,
-                { identity: "feed-owner" },
-            );
+        const participant = { identity: "feed-owner" };
+        const [audioTrack] = destination.stream.getAudioTracks();
+        const [videoTrack] = video.getVideoTracks();
+        room.handlers.track({ kind: "audio", mediaStreamTrack: audioTrack }, null, participant);
+        room.handlers.track({
+            kind: "video",
+            mediaStreamTrack: videoTrack,
+            attach(element) {
+                const stream = element.srcObject || new MediaStream();
+                stream.getVideoTracks().forEach(old => stream.removeTrack(old));
+                stream.addTrack(videoTrack);
+                element.srcObject = stream;
+                return element;
+            },
+            detach(element) {
+                const stream = element.srcObject;
+                if (stream) {
+                    stream.removeTrack(videoTrack);
+                    element.srcObject = stream.getTracks().length ? stream : null;
+                }
+                return element;
+            },
+        }, null, participant);
     });
     const player = page.locator(".live-picture-receiver video");
+    assert.equal(await player.evaluate(el => el.srcObject.getVideoTracks()[0] === window.feedVideo.getVideoTracks()[0]), true);
     assert.equal(
         await player.evaluate((el) => el.srcObject.getAudioTracks().length),
         1,
@@ -1579,6 +1588,8 @@ test("live feed audio follows output mute while Studio monitoring stays independ
             document.querySelector(".live-picture-receiver video")?.muted ===
             false,
     );
+    await page.evaluate(() => (window.state.stage.background.source_audio_muted = true));
+    await page.waitForFunction(() => document.querySelector(".live-picture-receiver video")?.muted === true);
     await page.evaluate(() => {
         window.state.stage = null;
         window.feedVideo.getTracks().forEach((t) => t.stop());

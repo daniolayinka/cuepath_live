@@ -83,6 +83,7 @@ class GoogleAuthController extends Controller
             }
             $user = new User(['name' => Str::limit(is_string($profile['name'] ?? null) ? $profile['name'] : 'Your name', 100, ''), 'email' => $email, 'password' => Str::random(64)]);
             $user->google_id = $profile['sub'];
+            $user->trial_eligible = config('billing.trial_signups');
             $user->onboarding_required = true;
             $authoritative = Str::endsWith($email, '@gmail.com') || filled($profile['hd'] ?? null);
             $user->email_verified_at = $authoritative ? now() : null;

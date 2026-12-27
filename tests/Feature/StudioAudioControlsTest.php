@@ -170,6 +170,7 @@ class StudioAudioControlsTest extends TestCase
 
     public function test_live_input_audio_controls_do_not_replace_the_live_picture_or_main_intent(): void
     {
+        auth()->user()->forceFill(['paid_until' => now()->addMonth(), 'studio_live_until' => now()->addMonth()])->save();
         $background = ['id' => (string) Str::uuid(), 'playback_id' => (string) Str::uuid(), 'kind' => 'live_input', 'status' => 'live', 'audio_available' => true, 'muted' => false, 'volume' => 1];
         $this->state->update(['background' => $background, 'audio' => ['main_sent' => false]]);
         $this->patchJson('/studio/audio', ['clip_muted' => true, 'clip_gain' => .6])->assertOk()->assertJsonPath('audio.clip_available', true)->assertJsonPath('audio.clip_muted', true)->assertJsonPath('audio.main_sent', false)->assertJsonPath('audio.ducking', false);

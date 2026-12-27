@@ -9,6 +9,7 @@ return [
     ],
 
     'bible' => [
+        'youversion_key' => env('you_version_key'),
         'base_url' => env('AO_BIBLE_REST', 'https://bible.helloao.org/api'),
     ],
 

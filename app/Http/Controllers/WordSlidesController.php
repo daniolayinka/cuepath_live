@@ -87,7 +87,6 @@ class WordSlidesController extends Controller
         $data = $request->validate([
             ...$this->designRules(),
             'title' => ['required', 'string', 'max:200000'],
-            'refresh_logo' => ['sometimes', 'boolean'],
             'slides' => ['required', 'array', 'min:1'],
             'slides.*' => ['array:id,title,layout,cover_style,blocks,image_ref'],
             'slides.*.id' => ['required', 'uuid', 'distinct'],
@@ -127,12 +126,8 @@ class WordSlidesController extends Controller
             abort_if(count(array_filter($slide['blocks'], fn (array $block): bool => $block['type'] === 'image')) > 1, 422, 'Keep each image on its own slide with its related text.');
         }
         unset($slide);
-        $metadata = [...$mediaAsset->metadata, ...collect($data)->except('refresh_logo')->all(), 'pages' => count($data['slides']), 'revision' => (string) Str::uuid()];
-        if ($data['refresh_logo'] ?? false) {
-            $branding = $presentations->branding($request->user());
-            $metadata['logo_id'] = $branding['logo_id'];
-            $metadata['logo_url'] = $branding['logo_url'];
-        }
+        $metadata = [...$mediaAsset->metadata, ...$data, 'pages' => count($data['slides']), 'revision' => (string) Str::uuid()];
+        unset($metadata['logo_id'], $metadata['logo_url']);
         DB::transaction(function () use ($mediaAsset, $metadata, $request): void {
             User::whereKey($request->user()->workspaceId())->lockForUpdate()->firstOrFail();
             $current = MediaAsset::lockForUpdate()->findOrFail($mediaAsset->id);

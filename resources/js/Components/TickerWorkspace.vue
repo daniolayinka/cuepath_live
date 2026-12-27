@@ -1,4 +1,5 @@
 <script setup>
+import CuePathGlyph from "./CuePathGlyph.vue";
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import {
     Bookmark,
@@ -12,7 +13,6 @@ import {
     Play,
     Pause,
     Square,
-    MoveHorizontal,
 } from "lucide-vue-next";
 import ContentLibraryEditor from "./ContentLibraryEditor.vue";
 import { api } from "../lib/api";
@@ -392,7 +392,7 @@ defineExpose({ publish });
                         @click="choose(group)"
                     >
                         <span class="item-symbol"
-                            ><MoveHorizontal :size="17" /></span
+                            ><CuePathGlyph name="ticker" :variant="draft.id === group.id ? 'solid' : 'outline'" :size="17" /></span
                         ><span class="item-description"
                             ><strong>{{ group.name }}</strong
                             ><small

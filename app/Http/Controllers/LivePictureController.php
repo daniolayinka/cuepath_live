@@ -26,11 +26,11 @@ class LivePictureController extends Controller
         $d = $this->input($request);
         $credentials = DB::transaction(function () use ($request, $owner, $transport, $d) {
             $s = $owner->locked($d['client_id'], $d['generation']);
-            LiveInput::where('user_id', $request->user()->workspaceId())->findOrFail($d['input_id']);
+            $input = LiveInput::where('user_id', $request->user()->workspaceId())->findOrFail($d['input_id']);
             abort_unless(in_array($d['input_id'], $s->prepared_inputs ?? [], true), 409, 'Connect and preview this source before sending it Live.');
             $transport->create($s, $d['input_id']);
 
-            return $transport->credentials($s, $d['input_id'], true);
+            return $transport->credentials($s, $d['input_id'], true, $input->type === 'vdo');
         });
 
         return response()->json($credentials)->header('Cache-Control', 'no-store, private');
@@ -38,7 +38,7 @@ class LivePictureController extends Controller
 
     public function take(Request $request, StudioInputOwnership $owner, StudioPictureTransport $transport)
     {
-        $d = $this->input($request) + $request->validate(['fit' => 'sometimes|in:contain,cover', 'audio_enabled' => 'sometimes|boolean']);
+        $d = $this->input($request) + $request->validate(['fit' => 'sometimes|in:contain,cover', 'audio_enabled' => 'sometimes|boolean', 'source_audio_muted' => 'sometimes|boolean']);
         $previous = null;
         $state = DB::transaction(function () use ($request, $owner, $transport, $d, &$previous) {
             $state = StudioState::forUser(lock: true);
@@ -48,7 +48,8 @@ class LivePictureController extends Controller
             if (($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) !== $input->id) {
                 $previous = [clone $s, $state->background['id']];
             }
-            $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'audio_available' => (bool) ($d['audio_enabled'] ?? false), 'muted' => ! ($d['audio_enabled'] ?? false), 'volume' => 1, 'status' => 'live'];
+            $audioAvailable = $input->type === 'vdo' && ($d['audio_enabled'] ?? false);
+            $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'audio_available' => $audioAvailable, 'source_audio_muted' => $input->type === 'vdo' && ($d['source_audio_muted'] ?? false), 'muted' => ! $audioAvailable, 'volume' => 1, 'status' => 'live'];
             $state->prepared_media = null;
             $state->revision++;
             $state->save();
@@ -69,13 +70,35 @@ class LivePictureController extends Controller
         return $response;
     }
 
+    public function recover(Request $request, StudioInputOwnership $owner, StudioPictureTransport $transport)
+    {
+        $d = $this->input($request) + $request->validate(['playback_id' => 'required|uuid']);
+        $state = DB::transaction(function () use ($d, $owner, $transport) {
+            $state = StudioState::forUser(lock: true);
+            $session = $owner->locked($d['client_id'], $d['generation']);
+            $background = $state->background;
+            abort_unless(($background['kind'] ?? null) === 'live_input'
+                && $background['id'] === $d['input_id'] && $background['playback_id'] === $d['playback_id']
+                && $background['input_generation'] === $session->generation && $background['status'] === 'interrupted'
+                && in_array($d['input_id'], $session->prepared_inputs ?? [], true), 409, 'The on-air source has changed.');
+            abort_unless($transport->verify($session, $d['input_id']), 409, 'Waiting for picture delivery.');
+            $state->background = [...$background, 'status' => 'live'];
+            $state->revision++;
+            $state->save();
+
+            return $state;
+        });
+
+        return $this->changed($state);
+    }
+
     public function interrupted(Request $request, StudioInputOwnership $owner)
     {
-        $d = $this->input($request);
+        $d = $this->input($request) + $request->validate(['playback_id' => 'sometimes|uuid']);
         $state = DB::transaction(function () use ($owner, $d) {
             $s = $owner->locked($d['client_id'], $d['generation']);
             $state = StudioState::forUser(lock: true);
-            if (($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) === $d['input_id'] && ($state->background['input_generation'] ?? null) === $s->generation) {
+            if (($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) === $d['input_id'] && ($state->background['input_generation'] ?? null) === $s->generation && (! isset($d['playback_id']) || $state->background['playback_id'] === $d['playback_id'])) {
                 $state->background = [...$state->background, 'status' => 'interrupted'];
                 $state->revision++;
                 $state->save();
@@ -89,12 +112,15 @@ class LivePictureController extends Controller
 
     public function settings(Request $request)
     {
-        $d = $request->validate(['input_id' => 'required|uuid', 'playback_id' => 'required|uuid', 'hidden' => 'sometimes|boolean', 'fit' => 'sometimes|in:contain,cover']);
+        $d = $request->validate(['input_id' => 'required|uuid', 'playback_id' => 'required|uuid', 'hidden' => 'sometimes|boolean', 'source_audio_muted' => 'sometimes|boolean', 'fit' => 'sometimes|in:contain,cover']);
         $state = DB::transaction(function () use ($request, $d) {
-            app(WorkspaceAccess::class)->requireFeature($request->user(), 'video');
+            app(WorkspaceAccess::class)->requireFeature($request->user(), 'live_inputs');
             $state = StudioState::forUser(lock: true);
             abort_unless(($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) === $d['input_id'] && ($state->background['playback_id'] ?? null) === $d['playback_id'], 409, 'Live picture changed. Refresh its controls.');
-            $state->background = [...$state->background, ...array_intersect_key($d, array_flip(['fit', 'hidden']))];
+            if (array_key_exists('source_audio_muted', $d)) {
+                abort_unless(LiveInput::where('user_id', $state->user_id)->whereKey($d['input_id'])->where('type', 'vdo')->exists(), 422, 'Only phone sources have feed audio.');
+            }
+            $state->background = [...$state->background, ...array_intersect_key($d, array_flip(['fit', 'hidden', 'source_audio_muted']))];
             $state->revision++;
             $state->save();
 
@@ -112,7 +138,8 @@ class LivePictureController extends Controller
     private function subscriber(StudioState $state, StudioPictureTransport $transport)
     {
         $user = User::find($state->user_id);
-        abort_unless($user && $user->is_active && app(WorkspaceAccess::class)->owner($user)?->is_active && app(WorkspaceAccess::class)->allows($user, 'video'), 403);
+        $access = app(WorkspaceAccess::class);
+        abort_unless($user && $access->allows($user, 'live_inputs') && ($user->isOwner() || $access->allows($user, 'team')), 403);
         $bg = $state->background;
         abort_unless(($bg['kind'] ?? null) === 'live_input' && ($bg['status'] ?? null) === 'live', 410);
         $s = StudioInputSession::where('studio_state_id', $state->id)->where('generation', $bg['input_generation'])->where('live_input_id', $bg['id'])->first();

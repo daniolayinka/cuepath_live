@@ -14,6 +14,8 @@ import SlideshowLayer from "./SlideshowLayer.vue";
 import { loadYouTube, mediaPosition, shouldPlay } from "../lib/media";
 const props = defineProps({
     background: Object,
+    localTransport: Boolean,
+    output: Boolean,
     quiet: { type: Boolean, default: true },
     clockOffset: { type: Number, default: 0 },
 });
@@ -21,6 +23,7 @@ const emit = defineEmits([
     "ready",
     "error",
     "position",
+    "progress",
     "pages",
     "metadata",
     "playback",
@@ -49,6 +52,7 @@ function playback(status) {
         emit("playback", { playback_id: props.background.playback_id, status });
 }
 function fail(message) {
+    emit("progress", { status: "Failed", time: video.value?.currentTime || 0 });
     playback("unavailable");
     error.value = message;
     emit("error", message);
@@ -65,9 +69,56 @@ function syncYouTubeSound(target = player) {
         target.unMute();
     }
 }
+let lastAnchor, lastSession, lastPosition;
+function nativeProgress(status) {
+    const el = video.value;
+    if (!el || props.output) return;
+    const duration = Number.isFinite(el.duration) ? el.duration : 0;
+    let buffered = 0;
+    for (let i = 0; i < el.buffered.length; i++) {
+        if (
+            el.buffered.start(i) <= el.currentTime + 0.1 &&
+            el.buffered.end(i) >= el.currentTime
+        )
+            buffered = el.buffered.end(i);
+    }
+    emit("progress", {
+        time: el.currentTime,
+        duration,
+        buffered,
+        status:
+            typeof status === "string"
+                ? status
+                : el.error
+                  ? "Failed"
+                  : el.readyState < 2
+                    ? "Preparing"
+                    : el.ended
+                      ? "Ended"
+                      : el.paused
+                        ? "Ready"
+                        : el.readyState < 3
+                          ? "Buffering"
+                          : "Playing",
+    });
+}
 async function sync() {
     const bg = props.background;
     if (!bg) return;
+    const explicit =
+        bg.anchor_at !== lastAnchor ||
+        bg.playback_id !== lastSession ||
+        bg.position !== lastPosition;
+    const remember = () => {
+        lastAnchor = bg.anchor_at;
+        lastSession = bg.playback_id;
+        lastPosition = bg.position;
+    };
+    const seekThreshold = explicit
+        ? 0.05
+        : props.localTransport
+          ? Infinity
+          : 1.25;
     if (youtube.value && player?.getCurrentTime) {
         try {
             syncYouTubeSound();
@@ -82,13 +133,28 @@ async function sync() {
                 Date.now() + props.clockOffset,
                 duration,
             );
-            if (Math.abs(player.getCurrentTime() - position) > 1.25)
+            if (Math.abs(player.getCurrentTime() - position) > seekThreshold)
                 player.seekTo(position, true);
             shouldPlay(bg, position, duration)
                 ? player.playVideo()
                 : player.pauseVideo();
             emit("position", player.getCurrentTime());
+            remember();
             const state = player.getPlayerState?.();
+            emit("progress", {
+                time: player.getCurrentTime(),
+                duration,
+                buffered: duration * (player.getVideoLoadedFraction?.() || 0),
+                status: error.value
+                    ? "Failed"
+                    : state === 1
+                      ? "Playing"
+                      : state === 3
+                        ? "Buffering"
+                        : state === 0
+                          ? "Ended"
+                          : "Ready",
+            });
             playback(
                 error.value
                     ? "unavailable"
@@ -111,20 +177,29 @@ async function sync() {
         );
         if (
             duration > 0 &&
-            Math.abs(el.currentTime - position) > 1.25 &&
+            Math.abs(el.currentTime - position) > seekThreshold &&
             el.seekable.length
         )
             try {
                 el.currentTime = position;
             } catch {}
+        if (el.seekable.length) remember();
         el.loop = !!bg.loop;
         el.volume = bg.volume ?? 1;
         el.muted = props.quiet || !!bg.muted || audioBlocked.value;
-        if (shouldPlay(bg, position, duration)) {
+        if (
+            shouldPlay(
+                bg,
+                props.localTransport ? el.currentTime : position,
+                duration,
+            )
+        ) {
             if (el.paused)
                 try {
                     await el.play();
                 } catch (e) {
+                    if (video.value !== el || !props.background?.playing)
+                        return;
                     if (e.name === "NotAllowedError") {
                         audioBlocked.value = true;
                         el.muted = true;
@@ -135,6 +210,7 @@ async function sync() {
                         );
                 }
         } else if (!el.paused) el.pause();
+        nativeProgress();
         emit("position", el.currentTime);
         playback(
             error.value || el.readyState < 3
@@ -175,6 +251,8 @@ async function load() {
                             syncYouTubeSound(event.target);
                     },
                     onAutoplayBlocked: () => {
+                        if (token !== generation || !props.background?.playing)
+                            return;
                         audioBlocked.value = true;
                         player.mute();
                         player.playVideo();
@@ -223,11 +301,14 @@ function enableAudio() {
     audioBlocked.value = false;
     if (video.value) {
         video.value.muted = !!props.background?.muted;
-        video.value.play().catch((e) => fail(e.message));
+        if (props.background?.playing)
+            video.value.play().catch((e) => {
+                if (e.name !== "AbortError") fail(e.message);
+            });
     }
     if (player) {
         syncYouTubeSound();
-        player.playVideo();
+        if (props.background?.playing) player.playVideo();
     }
 }
 watch(
@@ -254,6 +335,12 @@ onMounted(() => {
 onBeforeUnmount(() => {
     generation++;
     clearInterval(timer);
+    if (video.value) {
+        video.value.muted = true;
+        video.value.pause();
+        video.value.removeAttribute("src");
+        video.value.load();
+    }
     player?.destroy();
     hls?.destroy();
 });
@@ -284,14 +371,24 @@ onBeforeUnmount(() => {
         <video
             v-else-if="background.kind === 'video'"
             ref="video"
+            :data-playback-id="background.playback_id"
             :muted="quiet || !!background.muted || audioBlocked"
             playsinline
             preload="auto"
+            @timeupdate="nativeProgress"
+            @progress="nativeProgress"
+            @seeked="nativeProgress"
             @playing="playback('playing')"
             @pause="playback(video?.ended ? 'ended' : 'paused')"
             @ended="playback('ended')"
-            @waiting="playback('unavailable')"
-            @stalled="playback('unavailable')"
+            @waiting="
+                nativeProgress('Buffering');
+                playback('unavailable');
+            "
+            @stalled="
+                nativeProgress('Buffering');
+                playback('unavailable');
+            "
             @loadeddata="emit('ready')"
             @loadedmetadata="
                 emit('metadata', {
@@ -355,7 +452,7 @@ onBeforeUnmount(() => {
         >
             Enable sound
         </button>
-        <div v-if="error" class="media-error" role="alert">
+        <div v-if="error && !output" class="media-error" role="alert">
             <span>{{ error }}</span><button @click="retryKey++">
                 Retry media
             </button>

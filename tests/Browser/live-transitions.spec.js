@@ -1,3 +1,4 @@
+import { copyProgrammeLink } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 
 test("publishing keeps controls still, holds the previous graphic during a fade, and does not animate identical content", async ({
@@ -13,17 +14,19 @@ test("publishing keeps controls still, holds the previous graphic during a fade,
     await page
         .getByRole("button", { name: "Sign in", exact: true })
         .click();
+    await page.getByRole("button", { name: "Studio settings", exact: true }).click();
     await page
-        .getByRole("button", { name: "Branding and transitions", exact: true })
+        .getByRole("button", { name: "Transitions", exact: true })
         .click();
     await page.getByLabel("Fade duration", { exact: false }).focus();
     await page.keyboard.press("Home");
     for (let index = 0; index < 18; index++)
         await page.keyboard.press("ArrowRight");
     await page
-        .getByRole("button", { name: "Save preferences", exact: false })
+        .getByRole("button", { name: "Save transition settings", exact: false })
         .click();
-    await expect(page.getByRole("status")).toContainText("Branding saved.");
+    await expect(page.getByRole("group", { name: "Studio settings" }).getByRole("status")).toContainText("Saved.");
+    await page.getByLabel("Close Studio settings").click();
     await page
         .getByRole("navigation", { name: "Content sections" })
         .getByRole("button", { name: "Excerpts", exact: true })
@@ -56,11 +59,9 @@ test("publishing keeps controls still, holds the previous graphic during a fade,
         "opacity",
         "1",
     );
-    await page
-        .getByRole("button", { name: "Live output link", exact: false })
-        .click();
-    const url = await page.getByLabel("Live output URL").inputValue();
-    await page.getByLabel("Close dialog").click();
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const url = await copyProgrammeLink(page);
+    await page.getByLabel("Close Outputs").click();
     const output = await context.newPage();
     await output.goto(url);
     await expect(output.locator(".graphic").last()).toHaveCSS("opacity", "1");

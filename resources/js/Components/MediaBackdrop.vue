@@ -8,11 +8,14 @@ const props = defineProps({
     quiet: Boolean,
     clockOffset: Number,
     cacheImages: Boolean,
+    output: Boolean,
+    localTransport: Boolean,
 });
-const emit = defineEmits(["metadata", "playback"]);
+const emit = defineEmits(["metadata", "playback", "progress"]);
 const players = new Map();
 let timeout;
 const failure = ref("");
+const slow = ref(false);
 const layers = ref([]),
     active = ref("");
 const desired = computed(() => mediaKey(props.background));
@@ -58,6 +61,7 @@ function reconcile() {
     );
 }
 function loaded(layer) {
+    if (!layers.value.includes(layer)) return;
     layer.ready = true;
     layer.error = "";
     if (props.cacheImages && layer.background.kind === "image") {
@@ -90,10 +94,10 @@ watch(
     [desired, active],
     () => {
         clearTimeout(timeout);
+        slow.value = false;
         if (desired.value && active.value !== desired.value)
             timeout = setTimeout(() => {
-                failure.value ||=
-                    "Media is taking longer than expected. Your current content stays visible.";
+                slow.value = true;
             }, 15000);
     },
     { immediate: true },
@@ -123,18 +127,29 @@ onBeforeUnmount(() => clearTimeout(timeout));
                         : { ...layer.background, playing: false, muted: true }
                 "
                 :quiet="quiet || layer.key !== active"
+                :local-transport="localTransport"
+                :output="output"
                 :clock-offset="clockOffset"
                 @ready="loaded(layer)"
                 @playback="layer.key === desired && emit('playback', $event)"
+                @progress="
+                    layer.key === desired &&
+                    emit('progress', {
+                        ...$event,
+                        id: layer.background.id,
+                        session: layer.background.playback_id,
+                        anchor: layer.background.anchor_at,
+                    })
+                "
                 @metadata="emit('metadata', $event)"
             />
         </div>
         <div
-            v-if="background && active !== desired"
+            v-if="!output && background && (active !== desired || failure)"
             class="media-preparing"
             role="status"
         >
-            {{ failure || "Loading next media…" }}
+            {{ failure || (slow ? "Waiting for media data…" : "Preparing media…") }}
             <button v-if="failure" @click="retry">Retry media</button>
         </div>
     </div>

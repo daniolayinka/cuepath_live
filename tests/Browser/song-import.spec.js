@@ -1,3 +1,4 @@
+import { copyProgrammeLink } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 const songEdit = (page) =>
     page.locator(".library-row:has(.library-item.selected) .library-edit");
@@ -475,15 +476,13 @@ test("one Save song action persists a new song title, lyrics, artist and design"
     await expect(page.getByText("Sent to Live.", { exact: true })).toHaveCount(
         0,
     );
-    await page
-        .getByRole("button", { name: "Live output link", exact: true })
-        .click();
-    await page.getByRole("button", { name: "Copy link", exact: true }).click();
-    await expect(page.locator('.modal [role="status"]')).toHaveText(
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    await page.getByRole("button", { name: "Copy output link", exact: true }).click();
+    await expect(page.locator('.broadcast [role="status"]')).toHaveText(
         "Live output link copied.",
     );
     await page
-        .getByRole("button", { name: "Close dialog", exact: true })
+        .getByRole("button", { name: "Close Outputs", exact: true })
         .click();
     await songEdit(page).click();
     await page
@@ -586,14 +585,10 @@ test("song slides use smaller margins and fit long lyrics into the larger text a
         page.locator(".monitor:not(.live-monitor) .kind-song .text-card"),
     ).toHaveCSS("padding", "20px");
     await page.getByRole("button", { name: "Send Live", exact: true }).click();
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const link = await copyProgrammeLink(page);
     await page
-        .getByRole("button", { name: "Live output link", exact: true })
-        .click();
-    const link = await page
-        .getByLabel("Live output URL", { exact: true })
-        .inputValue();
-    await page
-        .getByRole("button", { name: "Close dialog", exact: true })
+        .getByRole("button", { name: "Close Outputs", exact: true })
         .click();
     const output = await context.newPage();
     await output.goto(link);

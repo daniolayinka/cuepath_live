@@ -25,20 +25,32 @@ class LiveInputController extends Controller
             'groups' => MediaGroup::where('user_id', $request->user()->workspaceId())->where('kind', 'live_input')->orderBy('name')->get(),
             'prepared_limit' => config('live-inputs.prepared_limit'),
             'media_ready' => app(StudioPictureTransport::class)->configured(),
+            'buffer_enabled' => config('live-inputs.buffer_enabled'),
         ])->header('Cache-Control', 'no-store, private');
     }
 
     public function store(Request $request): JsonResponse
     {
-        return response()->json(LiveInput::create([...$this->input($request), 'user_id' => $request->user()->workspaceId()]), 201);
+        return response()->json(LiveInput::create([...$this->connection($this->input($request)), 'user_id' => $request->user()->workspaceId()]), 201);
     }
 
     public function update(Request $request, string $liveInput): JsonResponse
     {
-        $liveInput = $this->authorise($request, $liveInput);
         $data = $this->input($request);
-        abort_if(StudioInputSession::where('live_input_id', $liveInput->id)->exists() && ($data['type'] !== $liveInput->type || $data['receiver_url'] !== $liveInput->receiver_url), 409, 'Currently Live. Stop or replace this source before changing its connection.');
-        $liveInput->update($data);
+        if (! $request->exists('group_id')) {
+            unset($data['group_id']);
+        }
+        $liveInput = DB::transaction(function () use ($request, $liveInput, $data) {
+            $input = LiveInput::where('user_id', $request->user()->workspaceId())->lockForUpdate()->findOrFail($liveInput);
+            $data = $this->connection($data, $input);
+            if ($data['type'] !== $input->type || $data['receiver_url'] !== $input->receiver_url) {
+                abort_if(StudioInputSession::where('live_input_id', $input->id)->exists(), 409, 'Currently Live. Stop or replace this source before changing its connection.');
+                abort_if(StudioInputSession::whereJsonContains('prepared_inputs', $input->id)->where('lease_expires_at', '>', now())->exists(), 409, 'Deactivate this input before changing its connection.');
+            }
+            $input->update($data);
+
+            return $input;
+        });
 
         return response()->json($liveInput);
     }
@@ -52,13 +64,39 @@ class LiveInputController extends Controller
         return response()->json(['id' => $liveInput->id, 'type' => $liveInput->type, 'receiver_url' => $liveInput->receiver_url])->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
     }
 
+    public function invite(Request $request, string $liveInput): JsonResponse
+    {
+        $input = $this->authorise($request, $liveInput);
+        abort_unless($input->is_phone_camera, 404);
+        parse_str(parse_url($input->receiver_url, PHP_URL_QUERY), $query);
+
+        return response()->json(['sender_url' => 'https://vdo.ninja/?push='.$query['view'].'&webcam'])
+            ->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    private function connection(array $data, ?LiveInput $existing = null): array
+    {
+        if ($data['type'] === 'phone') {
+            $data['type'] = 'vdo';
+            $data['is_phone_camera'] = true;
+            $data['receiver_url'] = $existing?->is_phone_camera
+                ? $existing->receiver_url
+                : app(VdoReceiver::class)->normalise('https://vdo.ninja/?view='.Str::random(40));
+        } else {
+            // Older editors submit the stored receiver when renaming a source.
+            $data['is_phone_camera'] = $existing?->is_phone_camera && $existing->receiver_url === $data['receiver_url'];
+        }
+
+        return $data;
+    }
+
     private function input(Request $request): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
-            'type' => ['required', Rule::in(['camera', 'vdo'])],
+            'type' => ['required', Rule::in(['camera', 'vdo', 'phone'])],
             'group_id' => ['nullable', 'uuid', Rule::exists('media_groups', 'id')->where('user_id', $request->user()->workspaceId())->where('kind', 'live_input')],
-            'receiver_url' => ['required_if:type,vdo', 'nullable', 'string', 'max:2048', 'prohibited_if:type,camera'],
+            'receiver_url' => ['required_if:type,vdo', 'nullable', 'string', 'max:2048', 'prohibited_if:type,camera,phone'],
             'device_id' => ['prohibited'],
         ]);
         unset($data['device_id']);

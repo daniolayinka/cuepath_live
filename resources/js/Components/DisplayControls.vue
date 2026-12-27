@@ -1,6 +1,7 @@
 <script setup>
+import CuePathGlyph from "./CuePathGlyph.vue";
 import { inject } from "vue";
-import { SlidersHorizontal, ChevronDown, Blend } from "lucide-vue-next";
+import { SlidersHorizontal, ChevronDown } from "lucide-vue-next";
 import TypographyToolbar from "./TypographyToolbar.vue";
 import StudioPopover from "./StudioPopover.vue";
 import ScreenFormats from "./ScreenFormats.vue";
@@ -127,7 +128,7 @@ function update(key, value) {
                 :aria-pressed="!!modelValue.transparent"
                 @click="update('transparent', !modelValue.transparent)"
             >
-                <Blend :size="18" aria-hidden="true" />
+                <CuePathGlyph name="transparency" :variant="modelValue.transparent ? 'solid' : 'outline'" :size="16" />
             </button>
         </div>
     </fieldset>

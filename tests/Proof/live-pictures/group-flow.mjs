@@ -6,14 +6,24 @@ try{
 execFileSync('php',['tests/Proof/live-pictures/setup.php'],{env,stdio:'pipe'});server=spawn('php',['-S','127.0.0.1:8895','-t','public','tests/Proof/live-pictures/router.php'],{env,stdio:'ignore'});for(let i=0;i<60;i++){try{if((await fetch(base+'/login')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
 browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1191,height:808}});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(()=>{window.captures=0;navigator.mediaDevices.enumerateDevices=async()=>[];navigator.mediaDevices.getUserMedia=async()=>{window.captures++;throw Error('Creation flow must not capture');};});await page.goto(base+'/login');await page.getByLabel('Email address',{exact:true}).fill('audio-proof@example.test');await page.getByLabel('Password',{exact:true}).fill(password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.locator('.studio-audio-panel').waitFor();await page.getByRole('navigation',{name:'Content sections'}).getByRole('button',{name:'Live Inputs',exact:true}).click();
 const editor=page.locator('.live-input-editor');
-async function createGroup(name){await page.getByRole('button',{name:'Create group',exact:true}).click();await page.getByLabel('Group name',{exact:true}).fill(name);await page.getByRole('button',{name:'Create and open group',exact:true}).click();await editor.getByRole('heading',{name,exact:true}).waitFor();assert.equal(await editor.getByRole('heading',{name:'No inputs yet',exact:true}).isVisible(),true);}
-await createGroup('Stage cameras');await editor.getByRole('button',{name:'Add input',exact:true}).click();await editor.getByRole('button',{name:'VDO.Ninja link',exact:true}).click();await page.getByLabel('Source name',{exact:true}).fill('Stage phone');await page.getByLabel('VDO.Ninja receiver link',{exact:true}).fill('https://vdo.ninja/?view=creationflowproof');await editor.getByRole('button',{name:'Save source',exact:true}).click();await editor.getByRole('heading',{name:'Stage phone',exact:true}).waitFor();
-await createGroup('Capture cards');assert.equal(await editor.getByText('Stage phone',{exact:true}).count(),0);await editor.getByRole('button',{name:'Add input',exact:true}).click();await editor.getByRole('button',{name:'Camera / capture card',exact:true}).click();await page.getByLabel('Source name',{exact:true}).fill('HDMI card');await editor.getByRole('button',{name:'Save source',exact:true}).click();await editor.getByRole('heading',{name:'HDMI card',exact:true}).waitFor();
-assert.equal(await editor.getByRole('heading',{name:'Capture cards',exact:true}).isVisible(),true);
-await editor.getByRole('button',{name:'Add input',exact:true}).click();await editor.getByRole('button',{name:'VDO.Ninja link',exact:true}).click();await page.getByLabel('Source name',{exact:true}).fill('Remote phone');await page.getByLabel('VDO.Ninja receiver link',{exact:true}).fill('https://vdo.ninja/?view=inlineflowproof');await editor.getByRole('button',{name:'Save source',exact:true}).click();await editor.getByRole('heading',{name:'Remote phone',exact:true}).waitFor();
-assert.equal(await editor.locator('.input-card').count(),2);assert.equal(await editor.getByRole('button',{name:'Preview',exact:true}).count(),2);assert.equal(await editor.getByRole('button',{name:'Delete source',exact:true}).count(),2);assert.equal(await editor.getByRole('combobox').count(),1);assert.equal(await editor.getByRole('heading',{name:'Capture cards',exact:true}).isVisible(),true);assert.equal(await editor.getByRole('button',{name:/Back to/}).count(),0);await page.screenshot({path:'/tmp/cuepath-inline-inputs.png'});
-const data=await page.evaluate(async()=>{const r=await fetch('/studio/live-inputs',{headers:{Accept:'application/json'}});return r.json();});const stage=data.groups.find(g=>g.name==='Stage cameras'),cards=data.groups.find(g=>g.name==='Capture cards');assert.equal(data.inputs.find(i=>i.name==='Stage phone').group_id,stage.id);assert.equal(data.inputs.find(i=>i.name==='HDMI card').group_id,cards.id);
-await page.locator('.live-input-library .group-item').filter({hasText:'Stage cameras'}).click();await editor.getByRole('heading',{name:'Stage cameras',exact:true}).waitFor();await editor.getByRole('heading',{name:'Stage phone',exact:true}).waitFor();assert.equal(await editor.getByRole('button',{name:'Preview',exact:true}).isVisible(),true);assert.equal(await page.evaluate(()=>window.captures),0);assert.equal(await page.locator('.studio-audio-panel').isVisible(),true);assert.equal(await page.locator('.live-input-library select').count(),0);assert.equal(await page.locator('.live-input-library .source-item').filter({hasText:'Stage phone'}).count(),0);await page.getByLabel('Search live input groups',{exact:true}).fill('Capture');assert.equal(await page.locator('.live-input-library .group-item').count(),1);assert.deepEqual(errors,[]);
+const library = page.locator('.live-input-library');
+for (const [name, type] of [['Stage phone', 'VDO.Ninja link'], ['HDMI card', 'Local camera']]) {
+    await library.getByRole('button', {name: 'Add input', exact: true}).click();
+    await editor.getByRole('button', {name: type, exact: true}).click();
+    await editor.getByLabel('Source name').fill(name);
+    if (name === 'Stage phone') await editor.getByLabel('VDO.Ninja receiver link').fill('https://vdo.ninja/?view=creationflowproof');
+    await editor.getByRole('button', {name: 'Save source'}).click();
+    await editor.getByRole('heading', {name, exact: true}).waitFor();
+    assert.equal(await editor.getByRole('button', {name:'Open in Preview', exact:true}).isVisible(),true);
+}
+const data=await page.evaluate(async()=>(await fetch('/studio/live-inputs',{headers:{Accept:'application/json'}})).json());
+assert.equal(data.inputs.length,2);
+assert.equal(data.inputs.every(input=>input.group_id===null),true);
+assert.equal(data.groups.length,0);
+await library.getByLabel('Search live inputs').fill('Stage');
+assert.equal(await library.locator('.source-item').count(),1);
+await library.locator('.source-item').click();
+assert.equal(await page.evaluate(()=>window.captures),0);
 for(const section of ['Songs','Excerpts','Lower thirds','Ticker','Video','Files']){
     await page.getByRole('navigation',{name:'Content sections'}).getByRole('button',{name:section,exact:true}).click();
     assert.equal(await page.locator('.live-input-library').isVisible(),false,section+': Live Inputs library must hide');
@@ -26,5 +36,5 @@ for(const section of ['Songs','Excerpts','Lower thirds','Ticker','Video','Files'
     await editor.getByRole('heading',{name:'Stage phone',exact:true}).waitFor();
 }
 assert.deepEqual(errors,[]);
-console.log(JSON.stringify({passed:true,inlineBothTypesWithOwnControls:true,createdGroupOpensEditor:true,bothTypesSaveToTheirGroups:true,groupNavigationPreservesSourceSetup:true,sectionSwitchHidesPanelsKeepsOwner:true,deviceCaptures:0,pageErrors:0}));
+console.log('PASS direct input creation, search and navigation; zero capture requests');
 }finally{await browser?.close();server?.kill('SIGTERM');await rm(temporary,{recursive:true,force:true});}

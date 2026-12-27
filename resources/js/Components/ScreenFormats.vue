@@ -1,4 +1,5 @@
 <script setup>
+import CuePathGlyph from "./CuePathGlyph.vue";
 import { screenFormats } from "../lib/graphics";
 defineProps({ modelValue: String, compact: Boolean, disabled: Boolean });
 const emit = defineEmits(["update:modelValue"]);
@@ -18,9 +19,7 @@ const emit = defineEmits(["update:modelValue"]);
                 :title="label"
                 @click="emit('update:modelValue', value)"
             >
-                <span class="layout-symbol" :class="value" aria-hidden="true"
-                    ><i></i
-                ></span>
+                <CuePathGlyph :name="`layout_${value}`" :size="22" />
                 <span v-if="!compact">{{ label }}</span>
             </button>
         </div>
@@ -45,13 +44,6 @@ const emit = defineEmits(["update:modelValue"]);
 .compact .layout-options button.chosen {
     background: var(--ui-selected);
     border-color: var(--ui-focus);
-}
-.compact .layout-symbol {
-    border-color: currentColor;
-}
-.compact .layout-symbol i {
-    background: currentColor;
-    opacity: 0.65;
 }
 .compact button:focus-visible {
     outline: 2px solid var(--ui-focus);

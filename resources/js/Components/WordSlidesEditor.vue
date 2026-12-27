@@ -15,6 +15,7 @@ const props = defineProps({
     asset: Object,
     groupId: { type: String, required: true },
     resolveGroup: Function,
+    memory: Object,
 });
 const emit = defineEmits(["saved", "created", "close", "preview", "cancelled"]);
 const current = ref(props.asset),
@@ -23,8 +24,7 @@ const current = ref(props.asset),
     notice = ref(""),
     working = ref(false),
     file = ref(null),
-    page = ref(1),
-    refreshLogo = ref(false);
+    page = ref(1);
 const settings = ref({
     template: "editorial",
     appearance: "light",
@@ -41,6 +41,13 @@ const paused = ref(false);
 const thumbnailPalette = computed(() =>
     slidePalette(draft.value || settings.value),
 );
+const recoverable = ref(null);
+let loadingDocument = false;
+function restoreEdits() {
+    if (!recoverable.value || !draft.value) return;
+    Object.assign(draft.value, JSON.parse(JSON.stringify(recoverable.value)));
+    recoverable.value = null;
+}
 let fitTimer;
 function slideExcerpt(slide) {
     return slide.blocks
@@ -59,7 +66,10 @@ let timer,
 function setAsset(asset) {
     current.value = asset;
     if (["review", "ready"].includes(asset.status)) {
-        draft.value = structuredClone(asset.metadata);
+        loadingDocument = true;
+        draft.value = JSON.parse(JSON.stringify(asset.metadata));
+        recoverable.value = props.memory?.slideEdits?.[asset.id] ?? null;
+        loadingDocument = false;
         checked.value = false;
     }
 }
@@ -101,6 +111,12 @@ watch(
     },
     { deep: true, flush: "sync" },
 );
+watch(draft, () => {
+    if (loadingDocument || !draft.value || !props.memory || !current.value?.id) return;
+    const { title, template, appearance, primary, accent, slides } = draft.value;
+    const edits = props.memory.slideEdits ||= {};
+    edits[current.value.id] = { title, template, appearance, primary, accent, slides };
+}, { deep: true, flush: "sync" });
 watch(
     [draft, page, checking],
     () => {
@@ -223,18 +239,6 @@ function split() {
     const parts = splitOverflowSlide(selectedSlide.value, crypto.randomUUID());
     if (parts) draft.value.slides.splice(page.value - 1, 1, ...parts);
 }
-async function refresh() {
-    try {
-        const branding = await api("/studio/word-slides/branding");
-        draft.value.logo_url = branding.logo_url;
-        draft.value.logo_id = branding.logo_id;
-        refreshLogo.value = true;
-        notice.value =
-            "Current account logo loaded. Save when ready. Live is unchanged.";
-    } catch (e) {
-        error.value = e.message;
-    }
-}
 async function save() {
     working.value = true;
     error.value = "";
@@ -253,9 +257,9 @@ async function save() {
                         "slides",
                     ].map((key) => [key, draft.value[key]]),
                 ),
-                refresh_logo: refreshLogo.value,
             },
         );
+        if (props.memory?.slideEdits) delete props.memory.slideEdits[current.value.id];
         emit("saved", result);
     } catch (e) {
         error.value = e.message;
@@ -266,6 +270,9 @@ async function save() {
 </script>
 <template>
     <section class="word-editor" aria-label="Word presentation editor">
+        <button v-if="recoverable" class="secondary" @click="restoreEdits">
+            Restore local slide edits
+        </button>
         <div class="field-row">
             <h3>
                 {{
@@ -413,13 +420,7 @@ async function save() {
                                 type="color"
                                 v-model="draft.accent"
                                 :disabled="checking" /></label
-                        ><button
-                            class="text-button"
-                            :disabled="checking"
-                            @click="refresh"
                         >
-                            Refresh logo
-                        </button>
                     </div>
                 </div>
             </details>

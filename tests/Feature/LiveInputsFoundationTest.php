@@ -20,7 +20,7 @@ class LiveInputsFoundationTest extends TestCase
         $this->assertTrue(($connection === 'sqlite' && config('database.connections.sqlite.database') === ':memory:') || ($connection === 'mysql' && str_ends_with(config('database.connections.mysql.database'), '_test')), 'A disposable SQLite memory or dedicated MySQL _test database is required.');
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
         config(['live-inputs.enabled' => true, 'live-inputs.prepared_limit' => 2, 'billing.enforce' => false]);
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth(), 'studio_live_until' => now()->addMonth()]));
     }
 
     private function camera(string $name = 'Capture card'): string
@@ -41,6 +41,7 @@ class LiveInputsFoundationTest extends TestCase
         $this->getJson('/studio/live-inputs')->assertNotFound();
         $this->getJson('/studio/live-inputs/sources/'.Str::uuid().'/configuration')->assertNotFound();
         config(['live-inputs.enabled' => true, 'billing.enforce' => true]);
+        $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth()]));
         $this->getJson('/studio/live-inputs')->assertForbidden();
     }
 
@@ -56,12 +57,63 @@ class LiveInputsFoundationTest extends TestCase
         $response = $this->getJson('/studio/live-inputs/sources/'.$id.'/configuration')->assertOk();
         $this->assertStringContainsString('noaudio=', $response->json('receiver_url'));
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth(), 'studio_live_until' => now()->addMonth()]));
         $this->getJson('/studio/live-inputs/sources/'.$id.'/configuration')->assertNotFound();
         $this->getJson('/studio/live-inputs')->assertJsonCount(0, 'inputs');
         $this->deleteJson('/studio/live-inputs/sources/'.$id)->assertNotFound();
         $this->actingAs(User::factory()->create(['account_owner_id' => $owner->id]));
         $this->getJson('/studio/live-inputs')->assertJsonCount(1, 'inputs');
+    }
+
+    public function test_remote_camera_invites_are_stable_private_and_scoped_to_saved_generated_inputs(): void
+    {
+        $owner = auth()->user();
+        $sources = '/studio/live-inputs/sources';
+        $phone = ['name' => 'Stage phone', 'type' => 'phone'];
+        $this->postJson($sources, [...$phone, 'receiver_url' => 'https://vdo.ninja/?view=external'])->assertUnprocessable();
+        $first = $this->postJson($sources, $phone)->assertCreated()->assertJsonPath('type', 'vdo')
+            ->assertJsonPath('is_phone_camera', true)->assertJsonMissingPath('receiver_url')->assertJsonMissingPath('sender_url')->json('id');
+        $second = $this->postJson($sources, $phone)->assertCreated()->json('id');
+        $endpoint = $sources.'/'.$first;
+        $response = $this->getJson($endpoint.'/invite')->assertOk();
+        $invite = $response->json('sender_url');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertMatchesRegularExpression('~^https://vdo\.ninja/\?push=[A-Za-z0-9]{40}&webcam$~', $invite);
+        parse_str(parse_url($invite, PHP_URL_QUERY), $sender);
+        $stream = $sender['push'];
+        $this->assertStringContainsString('?view='.$stream.'&', $this->getJson($endpoint.'/configuration')->assertOk()->json('receiver_url'));
+        $this->assertStringNotContainsString($stream, $this->getJson('/studio/live-inputs')->getContent());
+        $this->assertStringNotContainsString($stream, LiveInput::findOrFail($first)->getRawOriginal('receiver_url'));
+        $this->assertNotSame($invite, $this->getJson($sources.'/'.$second.'/invite')->assertOk()->json('sender_url'));
+        $manual = $this->postJson($sources, ['name' => 'External', 'type' => 'vdo', 'receiver_url' => 'https://vdo.ninja/?view=other', 'is_phone_camera' => true])->assertCreated()->json('id');
+        $this->getJson($sources.'/'.$manual.'/invite')->assertNotFound();
+        $this->getJson($sources.'/'.$this->camera().'/invite')->assertNotFound();
+        $this->actingAs(User::factory()->create(['account_owner_id' => $owner->id]));
+        $this->putJson($endpoint, [...$phone, 'name' => 'Renamed phone'])->assertOk();
+        $this->getJson($endpoint.'/invite')->assertOk()->assertJsonPath('sender_url', $invite);
+        $this->assertSame(0, StudioInputSession::count());
+        $this->assertStringNotContainsString($stream, json_encode(StudioState::forUser()->livePayload()));
+        $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth(), 'studio_live_until' => now()->addMonth()]));
+        $this->getJson($endpoint.'/invite')->assertNotFound();
+        auth()->logout();
+        $this->getJson($endpoint.'/invite')->assertUnauthorized();
+    }
+
+    public function test_editing_an_existing_source_preserves_its_group_and_protects_active_connections(): void
+    {
+        $group = $this->postJson('/studio/live-inputs/groups', ['name' => 'Cameras'])->assertCreated()->json('id');
+        $id = $this->postJson('/studio/live-inputs/sources', ['name' => 'Camera', 'type' => 'camera', 'group_id' => $group])->assertCreated()->json('id');
+        $endpoint = '/studio/live-inputs/sources/'.$id;
+        $phone = ['type' => 'vdo', 'receiver_url' => 'https://vdo.ninja/?view=newPhone', 'name' => 'Phone'];
+        $this->putJson($endpoint, $phone)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('group_id', $group)->assertJsonMissingPath('receiver_url');
+        $url = $this->getJson($endpoint.'/configuration')->assertOk()->json('receiver_url');
+        $this->assertStringContainsString('view=newPhone', $url);
+        $lease = $this->acquire();
+        $this->postJson('/studio/live-inputs/prepare', [...$lease, 'input_id' => $id])->assertOk();
+        $this->putJson($endpoint, [...$phone, 'receiver_url' => $url, 'name' => 'Stage phone'])->assertOk();
+        $this->putJson($endpoint, [...$phone, 'receiver_url' => 'https://vdo.ninja/?view=replacement'])->assertConflict();
+        $this->assertSame($url, LiveInput::findOrFail($id)->receiver_url);
+        $this->assertSame(1, LiveInput::count());
     }
 
     public function test_arbitrary_pages_sender_links_and_workspace_device_ids_are_rejected(): void

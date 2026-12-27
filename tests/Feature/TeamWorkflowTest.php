@@ -69,6 +69,7 @@ class TeamWorkflowTest extends TestCase
 
     public function test_invitation_creates_a_member_with_shared_content_and_a_separate_output(): void
     {
+        config(['billing.trial_signups' => true]);
         $owner = $this->owner();
         $original = StudioState::forUser()->output_token;
         $id = $this->postJson('/studio/items', $this->graphic('Existing words'))->assertCreated()->json('id');
@@ -80,6 +81,8 @@ class TeamWorkflowTest extends TestCase
         $member = User::where('email', 'member@example.test')->firstOrFail();
         $this->assertSame($owner->id, $member->account_owner_id);
         $this->assertAuthenticatedAs($member);
+        $this->assertFalse($member->trial_eligible);
+        $this->assertNull($member->trial_started_at);
         $this->assertNotSame($original, StudioState::forUser($member)->output_token);
         $this->assertSame($original, StudioState::forUser($owner)->output_token);
         $this->getJson('/studio/library')->assertJsonPath('items.0.id', $id);

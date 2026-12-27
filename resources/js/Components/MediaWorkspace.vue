@@ -1,4 +1,5 @@
 <script setup>
+import CuePathGlyph from "./CuePathGlyph.vue";
 import {
     computed,
     ref,
@@ -8,7 +9,6 @@ import {
     nextTick,
 } from "vue";
 import {
-    Video,
     Save,
     Pencil,
     Send,
@@ -95,6 +95,7 @@ function closeWord() {
     emit("preview", preview.value);
 }
 function wordCreated(asset) {
+    mutationVersion++;
     assets.value.unshift(asset);
     selectedId.value = asset.id;
     addingItem.value = false;
@@ -106,6 +107,7 @@ const props = defineProps({
     live: Object,
     busy: Boolean,
     clockOffset: Number,
+    playerProgress: Object,
     memory: { type: Object, default: () => ({}) },
 });
 const renaming = ref(props.memory.groupName !== props.memory.savedGroupName);
@@ -118,7 +120,7 @@ const showImagePicker = ref(false),
     imagePickerPage = ref(1),
     imagePickerDialog = ref(null),
     imagePickerSearch = ref(null);
-const emit = defineEmits(["preview", "ready", "live", "error", "send"]);
+const emit = defineEmits(["preview", "ready", "live", "error", "send", "handover"]);
 const groups = ref([]),
     groupName = ref(props.memory.groupName || ""),
     groupDraft = ref(
@@ -839,10 +841,12 @@ watch(
         }
     },
 );
+let previewSession = 0;
 let previousSelection = props.memory.selectedId || "";
 watch(
     () => selected.value?.id,
     (id) => {
+        previewSession++;
         if (preparationErrorId && id !== preparationErrorId) {
             error.value = "";
             preparationErrorId = null;
@@ -940,7 +944,7 @@ async function load(silent = false) {
             savedGroupName.value = groupName.value;
             renaming.value = false;
         }
-        if (!rows.value.some((a) => a.id === selectedId.value))
+        if (!wordEditor.value && !rows.value.some((a) => a.id === selectedId.value))
             selectedId.value = rows.value[0]?.id || "";
         if (selected.value?.kind === "slideshow" && !slideshowDraft.value)
             editSlideshow(selected.value);
@@ -1171,12 +1175,14 @@ const previewDuration = computed(() =>
           selected.value.metadata.interval
         : selected.value?.metadata?.duration || 0,
 );
+function currentPreviewTime() {
+    if (selected.value?.kind === "video" && props.playerProgress?.id === selected.value.id &&
+        props.playerProgress.anchor === previewAnchor.value)
+        return props.playerProgress.time;
+    return mediaPosition(preview.value, Date.now(), previewDuration.value);
+}
 function pausePreview() {
-    previewPosition.value = mediaPosition(
-        preview.value,
-        Date.now(),
-        previewDuration.value,
-    );
+    previewPosition.value = currentPreviewTime();
     previewAnchor.value = Date.now();
     previewPlaying.value = false;
 }
@@ -1191,29 +1197,42 @@ watch(page, (value) => {
 watch(selectedLive, (live) => {
     if (live && selected.value?.kind === "slideshow") pausePreview();
 });
-function togglePreview() {
-    const position = mediaPosition(
-        preview.value,
-        Date.now(),
-        previewDuration.value,
-    );
-    previewPosition.value = position;
+function togglePreview(requested) {
+    const position = currentPreviewTime();
+    const ended = previewDuration.value > 0 && position >= previewDuration.value - 0.08;
+    previewSession++;
+    previewPosition.value = ended ? 0 : position;
     previewAnchor.value = Date.now();
-    previewPlaying.value = !previewPlaying.value;
+    previewPlaying.value = typeof requested === "boolean" ? requested : ended || !previewPlaying.value;
 }
 function previewSeek(position = seek.value) {
     const value = typeof position === "number" ? position : Number(seek.value);
+    previewSession++;
     seek.value = value;
     previewPosition.value = value;
     previewAnchor.value = Date.now();
 }
-async function publish(composition) {
+let pendingHandover;
+function confirmHandover(background) {
+    if (!pendingHandover || pendingHandover.request !== background?.take_request_id) return;
+    if (pendingHandover.session === previewSession && selected.value?.id === background.id) {
+        pausePreview();
+        emit("handover");
+    }
+    pendingHandover = null;
+}
+watch(liveBackground, confirmHandover);
+async function publish(composition, request) {
     if (!ready.value)
         throw Error(
             "Choose an available file or public link before sending to Live.",
         );
+    const asset = selected.value;
+    const start = currentPreviewTime();
+    if (request) pendingHandover = { session: previewSession, request };
     const result = await api("/studio/media/live", "POST", {
         composition,
+        ...(request ? { take_request_id: request } : {}),
         asset_id: selected.value.id,
         keep_graphics: keepGraphics.value,
         playing:
@@ -1221,20 +1240,14 @@ async function publish(composition) {
             (selected.value.kind === "slideshow" &&
                 selected.value.metadata.automatic),
         page: page.value,
-        position:
-            selected.value.kind === "slideshow"
-                ? mediaPosition(
-                      preview.value,
-                      Date.now(),
-                      previewDuration.value,
-                  )
-                : previewPosition.value,
+        position: asset.kind === "video" && previewDuration.value && start >= previewDuration.value - 0.08 ? 0 : start,
         fit: fit.value,
         loop: loop.value,
         muted: muted.value,
         volume: volume.value,
     });
-    if (selected.value?.kind === "slideshow") pausePreview();
+    confirmHandover(result.background);
+    if (selected.value?.id === asset.id && asset.kind === "slideshow") pausePreview();
     return result;
 }
 async function control(action, extra = {}) {
@@ -1258,7 +1271,7 @@ async function control(action, extra = {}) {
 async function stop() {
     working.value = true;
     try {
-        emit("live", await api("/studio/media/live", "DELETE"));
+        emit("live", await api("/studio/media/live", "DELETE", { playback_id: liveBackground.value.playback_id }));
     } catch (e) {
         error.value = e.message;
     } finally {
@@ -1460,7 +1473,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                 >
                     <template v-if="kind === 'file'">
                         <button @click="openWord">
-                            <FileText :size="16" />Create slides from DOCX
+                            <CuePathGlyph name="file" :size="16" />Create slides from DOCX
                         </button>
                         <button @click="openFileUpload">
                             <Upload :size="16" />Upload files
@@ -1476,10 +1489,8 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                         :key="type"
                         @click="newGroup(type)"
                     >
-                        <component
-                            :is="type === 'video' ? Video : Image"
-                            :size="16"
-                        />{{ typeLabel(type) }}
+                        <CuePathGlyph v-if="type === 'video'" name="video" :size="16" />
+                        <Image v-else :size="16" />{{ typeLabel(type) }}
                     </button>
                 </div>
             </div>
@@ -1515,16 +1526,9 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     @click="chooseGroup(group.id)"
                 >
                     <span class="item-symbol"
-                        ><component
-                            :is="
-                                group.kind === 'video'
-                                    ? Video
-                                    : group.kind === 'image'
-                                      ? Image
-                                      : FolderOpen
-                            "
-                            :size="17"
-                    /></span>
+                        ><CuePathGlyph v-if="group.kind === 'video' || group.kind === 'file'" :name="group.kind"
+                            :variant="!groupDraft && groupKey === group.id ? 'solid' : 'outline'" :size="17" />
+                        <component v-else :is="group.kind === 'image' ? Image : FolderOpen" :size="17" /></span>
                     <span class="item-description"
                         ><strong>{{ group.name }}</strong
                         ><small
@@ -1691,6 +1695,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                 :asset="selected?.kind === 'presentation' ? selected : null"
                 :group-id="groupId"
                 :resolve-group="resolveWordGroup"
+                :memory="memory"
                 @created="wordCreated"
                 @cancelled="wordCancelled"
                 @saved="wordSaved"
@@ -1767,16 +1772,10 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                     @click="selectedId = asset.id"
                                     :aria-label="`Preview ${asset.title}`"
                                 >
-                                    <component
-                                        :is="
-                                            asset.kind === 'video'
-                                                ? Video
-                                                : asset.kind === 'image'
-                                                  ? Image
-                                                  : FileText
-                                        "
-                                        :size="17"
-                                    />
+                                    <CuePathGlyph v-if="['video', 'pdf', 'docx', 'slides'].includes(asset.kind)"
+                                        :name="asset.kind === 'video' ? 'video' : 'file'"
+                                        :variant="selectedId === asset.id ? 'solid' : 'outline'" :size="17" />
+                                    <component v-else :is="asset.kind === 'image' ? Image : FileText" :size="17" />
                                 </button>
                                 <span>
                                     <input

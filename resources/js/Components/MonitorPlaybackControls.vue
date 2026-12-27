@@ -1,32 +1,41 @@
 <script setup>
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { Play, Pause, Headphones, VolumeX } from "lucide-vue-next";
+import { Play, Pause } from "lucide-vue-next";
 import { mediaPosition, shouldPlay } from "../lib/media";
 const props = defineProps({
     background: Object,
     label: String,
-    audible: Boolean,
-    soundDisabled: Boolean,
     busy: Boolean,
+    progress: Object,
+    localPreview: Boolean,
     clockOffset: { type: Number, default: 0 },
 });
-const emit = defineEmits(["play", "seek", "sound"]);
+const emit = defineEmits(["play", "seek"]);
 const now = ref(Date.now()),
     seeking = ref(null);
 let timer;
 onMounted(() => {
     timer = setInterval(() => (now.value = Date.now()), 250);
 });
-onBeforeUnmount(() => clearInterval(timer));
+let seekFrame;
+onBeforeUnmount(() => {
+    clearInterval(timer);
+    cancelAnimationFrame(seekFrame);
+});
 const duration = computed(
-    () => Number(props.background?.metadata?.duration) || 0,
+    () =>
+        Number(
+            props.progress?.duration || props.background?.metadata?.duration,
+        ) || 0,
 );
-const position = computed(() =>
-    mediaPosition(
-        props.background,
-        now.value + props.clockOffset,
-        duration.value,
-    ),
+const position = computed(
+    () =>
+        props.progress?.time ??
+        mediaPosition(
+            props.background,
+            now.value + props.clockOffset,
+            duration.value,
+        ),
 );
 const playing = computed(() =>
     shouldPlay(props.background, position.value, duration.value),
@@ -35,7 +44,17 @@ function clock(value) {
     const seconds = Math.floor(Math.max(0, value || 0));
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
+function scrub(event) {
+    seeking.value = Number(event.target.value);
+    if (!props.localPreview || seekFrame) return;
+    seekFrame = requestAnimationFrame(() => {
+        seekFrame = null;
+        emit("seek", seeking.value);
+    });
+}
 function seek(event) {
+    cancelAnimationFrame(seekFrame);
+    seekFrame = null;
     emit("seek", Number(event.target.value));
     seeking.value = null;
 }
@@ -56,49 +75,54 @@ function seek(event) {
             <component :is="playing ? Pause : Play" :size="16" />
         </button>
         <span class="player-time">{{ clock(seeking ?? position) }}</span>
-        <input
-            type="range"
-            :aria-label="`Seek ${label.toLowerCase()}`"
-            min="0"
-            :max="duration || 1"
-            step="0.1"
-            :value="seeking ?? position"
-            :disabled="busy || !duration"
-            @input="seeking = Number($event.target.value)"
-            @change="seek"
-        />
+        <span class="buffer-track">
+            <progress
+                aria-label="Buffered"
+                :value="progress?.buffered || 0"
+                :max="duration || 1"
+            ></progress>
+            <input
+                type="range"
+                :aria-label="`Seek ${label.toLowerCase()}`"
+                min="0"
+                :max="duration || 1"
+                step="0.1"
+                :value="seeking ?? position"
+                :disabled="busy || !duration"
+                @input="scrub"
+                @change="seek"
+            />
+        </span>
         <span v-if="duration" class="player-time">{{ clock(duration) }}</span>
-        <button
-            type="button"
-            :aria-label="`Listen to ${label}`"
-            :disabled="soundDisabled"
-            :aria-pressed="audible"
-            :title="
-                soundDisabled
-                    ? 'Audience output is muted. Use Unmute output to restore it.'
-                    : `${label} listening ${audible ? 'on' : 'off'} on this device only. Use headphones; this does not mute audience audio.`
-            "
-            :class="{ audible }"
-            @click="emit('sound')"
-        >
-            <component :is="audible ? Headphones : VolumeX" :size="16" />
-            <span>Listen {{ audible ? "on" : "off" }}</span>
-        </button>
+        <small>{{ progress?.status || "Preparing" }}</small>
+
     </div>
 </template>
 <style scoped>
 .monitor-player {
-    position: absolute;
-    z-index: 8;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    position: relative;
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 20px 8px 7px;
+    padding: 4px 8px;
     color: #fff;
-    background: linear-gradient(transparent, rgba(5, 12, 30, 0.92));
+    background: #122447;
+}
+.buffer-track {
+    position: relative;
+    flex: 1;
+    min-width: 40px;
+}
+.buffer-track progress {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 3px;
+}
+.buffer-track input {
+    width: 100%;
+    margin: 0;
 }
 button {
     display: inline-flex;
@@ -113,11 +137,6 @@ button {
     color: #fff;
     cursor: pointer;
     font-size: 10px;
-}
-button.audible {
-    background: #9bb202;
-    color: #0b1b42;
-    border-color: #9bb202;
 }
 button:disabled,
 input:disabled {

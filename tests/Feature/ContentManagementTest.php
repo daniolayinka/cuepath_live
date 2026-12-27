@@ -25,9 +25,9 @@ class ContentManagementTest extends TestCase
 
     public function test_import_preserves_existing_faqs_and_corrects_bible_wording_idempotently(): void
     {
-        $this->assertSame(6, DB::table('content_entries')->where('kind', 'faq')->count());
+        $this->assertSame(7, DB::table('content_entries')->where('kind', 'faq')->count());
         $this->seed(PublicContentSeeder::class);
-        $this->assertSame(6, DB::table('content_entries')->where('kind', 'faq')->count());
+        $this->assertSame(7, DB::table('content_entries')->where('kind', 'faq')->count());
         $this->get('https://cuepathlive.com/')->assertOk()->assertSee('Bible presentation is free.')->assertDontSee('deferred Bible integration');
     }
 

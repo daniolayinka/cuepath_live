@@ -2,6 +2,7 @@
 
 return [
     'enforce' => (bool) env('BILLING_ENFORCEMENT_ENABLED', true),
+    'trial_signups' => (bool) env('STUDIO_TRIAL_SIGNUPS_ENABLED', false),
     'currency' => 'NGN',
     'prices' => ['monthly' => 500000, 'annual' => 5000000],
     'additional_members' => 2,

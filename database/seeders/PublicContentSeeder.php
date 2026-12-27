@@ -33,16 +33,19 @@ class PublicContentSeeder extends Seeder
         $this->insert('page', AuthPresentation::SLUG, ['title' => 'Authentication screens',
             'indexable' => false, 'follow_links' => false, 'auth_images' => []]);
         $faqs = [
-            ['Does editing a slide change what the audience sees?', 'Preparation and live output are separate. Check your next cue in Preview and explicitly send it to Live when you are ready.'],
-            ['Can I control CuePath from my phone?', 'Yes. Sign in to the browser companion to open content, upload a file, navigate pages and send announcements. You can also pair with a workspace operator.'],
-            ['What is included in the Free plan?', 'Bible presentation is free. Search for passages in your chosen Bible translation. Bookmark passages and preview the next verse. Present verses full screen, on either side or in the lower quarter. You can clear the live output at any time. Songs and other production tools require a paid plan.'],
+            ['Does editing change what the audience sees?', 'No. Prepare and check your next cue in Preview. The audience keeps seeing the current cue until you select Send Live.'],
+            ['Can I control slides from my phone?', 'Yes. Sign in to the phone companion, pair it with your workspace operator and use the slide controls to move through the presentation.'],
+            ['What is included in the Free plan?', 'Bible presentation is free. Search for passages in your chosen Bible translation. Bookmark passages and preview the next verse. Present verses full screen, on either side or in the lower quarter. You can clear the live output at any time.'],
             ['Which documents can I present?', 'PDF and PPTX files become presentation pages. DOCX text becomes readable landscape pages with adjustable text size. PowerPoint animations are rendered as static pages.'],
-            ['How do I present on a projector or use the live output URL?', 'For a projector, open the projector view on the presentation display. CuePath provides a live output URL. Add it as a browser source in OBS or another production tool that accepts a browser source. Send Live controls what appears there. Keep the output URL private.'],
+            ['Does the projector carry sound?', 'No. The projector view shows the picture only. For sound in OBS, add your private live output URL as a Browser Source. It carries enabled media audio and any main audio you explicitly send to OBS.'],
             ['Does Paid renew automatically?', 'No. You purchase a month or a year of access and renew manually. CuePath does not automatically debit your card.'],
         ];
         foreach ($faqs as $index => [$question, $answer]) {
             $this->insert('faq', 'faq-'.($index + 1), ['title' => $question, 'answer' => $answer, 'placements' => ['home', 'features'], 'sort_order' => ($index + 1) * 10]);
         }
+        $this->insert('faq', 'faq-7', ['title' => 'Do I need Studio Live to use OBS?',
+            'answer' => 'No. CuePath Studio includes a private live output URL you can add as a Browser Source in OBS. Studio Live adds incoming cameras, such as capture cards and remote feeds.',
+            'placements' => ['home', 'features'], 'sort_order' => 51]);
     }
 
     /** @param array<string, mixed> $data */

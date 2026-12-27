@@ -37,10 +37,10 @@ class PublicContent
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function faqs(string $placement): array
+    public function faqs(?string $placement = null): array
     {
         return $this->published('faq')->get()->map(fn (stdClass $entry): array => ['id' => $entry->id, ...$this->decode($entry->published)])
-            ->filter(fn (array $faq): bool => in_array($placement, $faq['placements'], true))
+            ->filter(fn (array $faq): bool => $placement === null || in_array($placement, $faq['placements'], true))
             ->sortBy([['sort_order', 'asc'], ['id', 'asc']])->values()->all();
     }
 

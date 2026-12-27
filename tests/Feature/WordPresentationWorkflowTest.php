@@ -295,21 +295,23 @@ class WordPresentationWorkflowTest extends TestCase
         $this->assertSame(0, $asset->fresh()->size);
     }
 
-    public function test_default_logo_comes_from_owner_and_manual_refresh_does_not_change_live(): void
+    public function test_presentations_leave_the_logo_to_the_studio_overlay_including_legacy_decks(): void
     {
         $owner = User::factory()->create(['paid_until' => now()->addMonth()]);
         $member = User::factory()->create(['account_owner_id' => $owner->id]);
         $logo = LogoAsset::create(['user_id' => $owner->id, 'name' => 'Brand', 'path' => 'logos/brand.png']);
         $state = StudioState::forUser($owner);
         $state->update(['branding' => [...StudioState::defaultBranding(), 'logo_id' => $logo->id]]);
-        $this->actingAs($member)->getJson('/studio/word-slides/branding')->assertOk()->assertJsonPath('logo_id', $logo->id);
+        $this->actingAs($member)->getJson('/studio/word-slides/branding')->assertOk()->assertJsonMissingPath('logo_id')->assertJsonMissingPath('logo_url');
         $asset = $this->convert($this->begin($owner, $this->file(false)));
         $asset = $this->save($asset);
         $this->postJson('/studio/media/live', ['asset_id' => $asset->id])->assertOk();
         $snapshot = $state->fresh()->background;
-        $next = LogoAsset::create(['user_id' => $owner->id, 'name' => 'New', 'path' => 'logos/new.png']);
-        $state->update(['branding' => [...$state->branding, 'logo_id' => $next->id]]);
-        $this->putJson('/studio/word-slides/'.$asset->id, [...collect($asset->metadata)->only(['title', 'template', 'appearance', 'primary', 'accent', 'slides'])->all(), 'refresh_logo' => true])->assertOk()->assertJsonPath('metadata.logo_id', $next->id);
+        $this->assertArrayNotHasKey('logo_url', $asset->metadata);
+        $asset->update(['metadata' => [...$asset->metadata, 'logo_id' => $logo->id, 'logo_url' => $logo->url]]);
+        $this->getJson('/studio/word-slides/'.$asset->id)->assertOk()->assertJsonMissingPath('metadata.logo_url');
+        $this->putJson('/studio/word-slides/'.$asset->id, [...collect($asset->metadata)->only(['title', 'template', 'appearance', 'primary', 'accent', 'slides'])->all(), 'refresh_logo' => true])->assertOk()->assertJsonMissingPath('metadata.logo_id');
+        $this->assertArrayNotHasKey('logo_url', $asset->fresh()->metadata);
         $this->assertSame($snapshot, $state->fresh()->background);
     }
 }

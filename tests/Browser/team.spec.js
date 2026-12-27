@@ -1,3 +1,4 @@
+import { copyProgrammeLink } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 async function mockSpeech(page, available = "available") {
     await page.addInitScript(
@@ -80,14 +81,10 @@ const tab = (page, name) =>
         .getByRole("navigation", { name: "Content sections" })
         .getByRole("button", { name, exact: true });
 async function outputUrl(page) {
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const url = await copyProgrammeLink(page);
     await page
-        .getByRole("button", { name: "Live output link", exact: true })
-        .click();
-    const url = await page
-        .getByLabel("Live output URL", { exact: true })
-        .inputValue();
-    await page
-        .getByRole("button", { name: "Close dialog", exact: true })
+        .getByRole("button", { name: "Close Outputs", exact: true })
         .click();
     return url;
 }

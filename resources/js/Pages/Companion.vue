@@ -1,4 +1,5 @@
 <script setup>
+import CuePathGlyph from "../Components/CuePathGlyph.vue";
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { Head } from "@inertiajs/vue3";
 import {
@@ -60,6 +61,10 @@ const items = computed(() =>
         item.title.toLowerCase().includes(query.value.toLowerCase()),
     ),
 );
+const libraryGlyphs = {
+    song: "song", excerpt: "excerpt", lower_third: "lower_third",
+    video: "video", pdf: "file", docx: "file", slides: "file",
+};
 const selectionPreview = computed(() => {
     const asset = selection.value;
     if (!asset || ["song", "excerpt", "lower_third"].includes(asset.kind))
@@ -515,9 +520,14 @@ onBeforeUnmount(() => {
                     v-for="item in items"
                     :key="item.id"
                     :class="{ chosen: selection?.id === item.id }"
+                    :aria-current="selection?.id === item.id ? 'true' : undefined"
                     @click="choose(item)"
                 >
-                    <strong>{{ item.title }}</strong><small>{{
+                    <strong class="companion-item-title">
+                        <CuePathGlyph v-if="libraryGlyphs[item.kind]" :name="libraryGlyphs[item.kind]"
+                            :variant="selection?.id === item.id ? 'solid' : 'outline'" :size="17" />
+                        {{ item.title }}
+                    </strong><small>{{
                         item.kind === "docx"
                             ? "DOCX"
                             : item.kind === "pdf"
@@ -928,6 +938,14 @@ onBeforeUnmount(() => {
     align-items: flex-start;
     flex-direction: column;
     color: #e5e9ff;
+}
+.companion-item-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.companion-item-title svg {
+    flex-shrink: 0;
 }
 .companion-library button.chosen {
     background: #253a6c;

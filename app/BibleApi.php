@@ -46,15 +46,32 @@ class BibleApi
             && ($translation['license']['commercialUse'] ?? null) === 'allowed';
     }
 
+    public static function codes(): array
+    {
+        return array_keys(self::VERSIONS + YouVersionBible::editions());
+    }
+
     public function translations(): array
     {
-        $available = $this->get('available_translations.json')['translations'] ?? [];
+        $review = YouVersionBible::editions();
+        try {
+            $available = $this->get('available_translations.json')['translations'] ?? [];
+        } catch (HttpException $e) {
+            if (! $review) {
+                throw $e;
+            }
+            $available = [];
+        }
         $result = [];
         foreach (self::VERSIONS as $code => $id) {
             $bible = collect($available)->firstWhere('id', $id);
             if ($bible && $this->licensed($bible)) {
                 $result[] = ['code' => $code, 'name' => $bible['name']];
             }
+        }
+
+        foreach ($review as $code => $entry) {
+            $result[] = ['code' => $code, ...$entry];
         }
 
         return $result;
@@ -81,6 +98,9 @@ class BibleApi
 
     public function books(string $translation): array
     {
+        if (isset(YouVersionBible::editions()[$translation])) {
+            return app(YouVersionBible::class)->books($translation);
+        }
         $data = $this->get($this->id($translation).'/books.json');
         $this->assertTranslation($data, $translation);
 
@@ -89,6 +109,9 @@ class BibleApi
 
     public function chapter(string $translation, string $book, string $chapter): array
     {
+        if (isset(YouVersionBible::editions()[$translation])) {
+            return app(YouVersionBible::class)->chapter($translation, $book, $chapter);
+        }
         $bookData = collect($this->books($translation))->firstWhere('id', $book);
         if (! $bookData || ! collect($bookData['chapters'])->contains('id', $chapter)) {
             throw ValidationException::withMessages(['chapter' => 'Choose a valid book and chapter.']);
@@ -114,6 +137,37 @@ class BibleApi
 
     public function slides(array $selection): array
     {
+        if (! empty($selection['second_translation'])) {
+            $right = $selection;
+            $right['translation'] = $selection['second_translation'];
+            unset($selection['second_translation'], $right['second_translation']);
+            $leftSlides = $this->columnSlides($selection, 'Left');
+            $rightSlides = $this->columnSlides($right, 'Right');
+            foreach ($leftSlides as $i => &$slide) {
+                if (($slide['verse_end'] ?? null) !== ($rightSlides[$i]['verse_end'] ?? null)) {
+                    throw ValidationException::withMessages(['verses' => 'The right edition groups this verse differently. Choose another verse or use one language.']);
+                }
+                $slide['columns'] = array_map(fn ($col) => array_intersect_key($col, array_flip(['body', 'reference', 'copyright'])), [$slide, $rightSlides[$i]]);
+            }
+
+            return $leftSlides;
+        }
+
+        return $this->singleSlides($selection, false);
+    }
+
+    private function columnSlides(array $selection, string $side): array
+    {
+        try {
+            return $this->singleSlides($selection, true);
+        } catch (ValidationException|HttpException $exception) {
+            $label = YouVersionBible::editions()[$selection['translation']]['label'] ?? $selection['translation'];
+            throw ValidationException::withMessages(['verses' => "$side column ($label) could not load every selected verse. Retry or use one language."]);
+        }
+    }
+
+    private function singleSlides(array $selection, bool $onePerVerse): array
+    {
         $chapter = $this->chapter($selection['translation'], $selection['book'], $selection['chapter']);
         $numbers = $selection['verses'];
         sort($numbers, SORT_NUMERIC);
@@ -131,7 +185,7 @@ class BibleApi
             }
             $verse = $available[$number];
             $size = mb_strlen($verse['text']) + 5;
-            if ($page && $length + $size > $budget) {
+            if ($page && ($onePerVerse || $length + $size > $budget)) {
                 $pages[] = $page;
                 $page = [];
                 $length = 0;
@@ -148,17 +202,19 @@ class BibleApi
 
         return array_map(function ($page) use ($config, $chapter, $selection, $logoUrl) {
             $ranges = [];
-            foreach (array_column($page, 'number') as $number) {
+            foreach ($page as $verse) {
+                $number = $verse['number'];
+                $end = $verse['end'] ?? $number;
                 $last = count($ranges) - 1;
                 if ($last >= 0 && $ranges[$last][1] + 1 === $number) {
-                    $ranges[$last][1] = $number;
+                    $ranges[$last][1] = $end;
                 } else {
-                    $ranges[] = [$number, $number];
+                    $ranges[] = [$number, $end];
                 }
             }
-            $reference = $chapter['reference'].':'.implode(', ', array_map(fn ($r) => $r[0] === $r[1] ? $r[0] : $r[0].'–'.$r[1], $ranges)).' · '.$selection['translation'];
+            $reference = $chapter['reference'].':'.implode(', ', array_map(fn ($r) => $r[0] === $r[1] ? $r[0] : $r[0].'–'.$r[1], $ranges)).' · '.($chapter['edition'] ?? $selection['translation']);
 
-            return ['kind' => 'bible', ...$config, 'logo_url' => $logoUrl, 'body' => implode("\n", array_map(fn ($v) => $v['number'].' '.$v['text'], $page)), 'reference' => $reference, 'copyright' => $chapter['copyright'], 'provider' => 'ao-lab'];
+            return ['kind' => 'bible', ...$config, ...(isset($page[0]['end']) ? ['verse_end' => $page[0]['end']] : []), 'logo_url' => $logoUrl, 'body' => implode("\n", array_map(fn ($v) => $v['number'].(isset($v['end']) ? '–'.$v['end'] : '').' '.$v['text'], $page)), 'reference' => $reference, 'copyright' => $chapter['copyright'], 'provider' => $chapter['provider']];
         }, $pages);
     }
 }

@@ -142,6 +142,8 @@ Route::get('/pricing', [BillingController::class, 'pricing'])->name('pricing');
 Route::post('/webhooks/squad', [BillingController::class, 'webhook'])->middleware('throttle:120,1')->name('squad.webhook');
 Route::middleware(['auth', EnsureCustomerOnboarding::class])->group(function () {
     Route::get('/billing', [BillingController::class, 'show'])->name('billing');
+    Route::put('/billing/studio-live', [BillingController::class, 'studioLive'])->name('billing.studio-live');
+    Route::post('/billing/trial', [BillingController::class, 'startTrial'])->middleware('throttle:6,1')->name('billing.trial');
     Route::post('/billing/checkout', [BillingController::class, 'checkout'])->middleware('throttle:4,1')->name('billing.checkout');
     Route::get('/billing/return/{reference}', [BillingController::class, 'returned'])->where('reference', '[a-zA-Z0-9]{24,80}')->middleware('throttle:20,1')->name('billing.return');
 });
@@ -178,10 +180,10 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
     Route::get('/studio/library', [StudioController::class, 'library']);
     Route::prefix('studio/ticker')->group(function () {
         Route::get('/groups', [TickerController::class, 'index']);
-        Route::post('/groups', [TickerController::class, 'store']);
-        Route::patch('/groups/{tickerGroup}/content', [TickerController::class, 'updateContent']);
-        Route::patch('/groups/{tickerGroup}/appearance', [TickerController::class, 'updateAppearance']);
-        Route::put('/groups/{tickerGroup}', [TickerController::class, 'update']);
+        Route::post('/groups', [TickerController::class, 'store'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
+        Route::patch('/groups/{tickerGroup}/content', [TickerController::class, 'updateContent'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
+        Route::patch('/groups/{tickerGroup}/appearance', [TickerController::class, 'updateAppearance'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
+        Route::put('/groups/{tickerGroup}', [TickerController::class, 'update'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
         Route::delete('/groups/{tickerGroup}', [TickerController::class, 'destroy']);
         Route::post('/live', [TickerController::class, 'publish']);
         Route::patch('/live', [TickerController::class, 'control']);
@@ -229,11 +231,11 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
         Route::post('/live', [BibleController::class, 'publish']);
     });
     Route::get('/', [StudioController::class, 'index'])->name('studio');
-    Route::post('/studio/items', [StudioController::class, 'store']);
-    Route::put('/studio/items/{item}', [StudioController::class, 'update']);
-    Route::patch('/studio/items/{item}/group-content', [StudioController::class, 'updateGroupContent']);
-    Route::patch('/studio/items/{item}/appearance', [StudioController::class, 'updateAppearance']);
-    Route::patch('/studio/items/{item}/content', [StudioController::class, 'updateSongContent']);
+    Route::post('/studio/items', [StudioController::class, 'store'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
+    Route::put('/studio/items/{item}', [StudioController::class, 'update'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
+    Route::patch('/studio/items/{item}/group-content', [StudioController::class, 'updateGroupContent'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
+    Route::patch('/studio/items/{item}/appearance', [StudioController::class, 'updateAppearance'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
+    Route::patch('/studio/items/{item}/content', [StudioController::class, 'updateSongContent'])->middleware(\App\Http\Middleware\StudioSaveReceipt::class);
     Route::delete('/studio/items/{item}', [StudioController::class, 'destroy']);
     Route::post('/studio/logos', [StudioController::class, 'upload']);
     Route::post('/studio/live', [StudioController::class, 'publish']);
@@ -241,6 +243,8 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
     Route::put('/studio/branding/overlay', [StudioController::class, 'setLogoOverlay']);
     Route::patch('/studio/branding', [StudioController::class, 'selectLogo']);
     Route::put('/studio/branding', [StudioController::class, 'branding']);
+    Route::match(['post', 'delete'], '/studio/output/record/{session}', \App\Http\Controllers\ProgrammeRecordingController::class)->whereUuid('session')->middleware('throttle:12,1');
+    Route::match(['get', 'post', 'delete'], '/studio/output/stream', \App\Http\Controllers\ProgrammeStreamController::class)->middleware('throttle:40,1');
     Route::post('/studio/output/regenerate', [StudioController::class, 'regenerate'])->middleware('throttle:10,1');
 });
 

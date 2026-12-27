@@ -1,4 +1,5 @@
 <script setup>
+import CuePathGlyph from "./CuePathGlyph.vue";
 import { computed, ref } from "vue";
 import {
     Camera,
@@ -26,24 +27,28 @@ const motionPaused = ref(false);
 const defaults = [
     {
         key: "scripture",
+        glyph: "bible",
         label: "Scripture",
         image: "/marketing/landing/output-scripture.webp",
         alt: "A Scripture passage prepared for the audience screen",
     },
     {
         key: "lyrics",
+        glyph: "song",
         label: "Lyrics",
         image: "/marketing/landing/studio-songs.webp",
         alt: "CuePath song library and lyrics ready in Preview",
     },
     {
         key: "live_graphics",
+        glyph: "lower_third",
         label: "Live Graphics",
         image: "/marketing/landing/output-speaker.webp",
         alt: "A speaker name and role presented as a lower third",
     },
     {
         key: "transcription",
+        glyph: "transcribe",
         label: "Live transcription",
         image: "/marketing/landing/studio-transcription.jpg",
         alt: "CuePath transcription audio setup and saved transcript",
@@ -89,7 +94,7 @@ const story = computed(
         ({
             register: {
                 heading: "Your next live\nmoment starts here.",
-                text: "Start with Free Bible to search, preview and present Scripture. CuePath Studio adds live production tools for your team.",
+                text: "Start with Scripture for free. New workspaces can try the full Studio for two months without a card and choose whether to add Studio Live.",
             },
             forgot: {
                 heading: "Back to your\nnext live moment.",
@@ -163,7 +168,7 @@ const story = computed(
                             >
                             <p>{{ card.text }}</p>
                         </div>
-                        <figcaption>{{ card.label }}</figcaption>
+                        <figcaption><CuePathGlyph v-if="card.glyph" :name="card.glyph" variant="solid" :size="16" />{{ card.label }}</figcaption>
                     </figure>
                 </div>
             </div>
@@ -256,6 +261,7 @@ const story = computed(
     object-fit: contain;
 }
 .image-card figcaption {
+    gap: 6px;
     display: flex;
     align-items: center;
     min-height: 34px;

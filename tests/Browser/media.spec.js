@@ -1,3 +1,4 @@
+import { copyProgrammeLink } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 const fixture = (name) => path.resolve("tests/Fixtures", name);
@@ -70,14 +71,10 @@ async function uploadVideo(page) {
     ).toBeVisible();
 }
 async function outputLink(page) {
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const url = await copyProgrammeLink(page);
     await page
-        .getByRole("button", { name: "Live output link", exact: true })
-        .click();
-    const url = await page
-        .getByLabel("Live output URL", { exact: true })
-        .inputValue();
-    await page
-        .getByRole("button", { name: "Close dialog", exact: true })
+        .getByRole("button", { name: "Close Outputs", exact: true })
         .click();
     return url;
 }
@@ -90,10 +87,15 @@ test("direct cloud upload plays in an independent output page and keeps running 
     page.on("pageerror", (e) => errors.push(e.message));
     await signIn(page);
     await uploadVideo(page);
+    const previewPlayer = page.locator(".monitor:not(.live-monitor) video").first();
+    await page.getByRole("group", { name: "Preview playback controls" })
+        .getByRole("button", { name: "Play preview", exact: true }).click();
+    await expect.poll(() => previewPlayer.evaluate(el => el.paused)).toBe(false);
     await page
         .locator(".media-workspace:visible")
         .getByRole("button", { name: "Send background to Live", exact: true })
         .click();
+    await expect.poll(() => previewPlayer.evaluate(el => el.paused)).toBe(true);
     const state = await page.evaluate(async () => {
         const r = await fetch("/studio/media");
         return r.json();
@@ -105,13 +107,11 @@ test("direct cloud upload plays in an independent output page and keeps running 
     const token = await page.evaluate(() =>
         document.querySelector('a[href^="/output/"]')?.getAttribute("href"),
     );
-    await page
-        .getByRole("button", { name: "Live output link", exact: true })
-        .click();
-    const modal = page.locator(".modal");
-    const link = await modal.locator("input[readonly]").first().inputValue();
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const modal = page.getByRole("group", { name: "Outputs", exact: true });
+    const link = await copyProgrammeLink(page);
     await modal
-        .getByRole("button", { name: "Close dialog", exact: true })
+        .getByRole("button", { name: "Close Outputs", exact: true })
         .click();
     const output = await context.newPage();
     await output.goto(link);

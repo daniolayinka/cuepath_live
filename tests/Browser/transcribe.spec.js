@@ -243,11 +243,9 @@ test("capture survives all sections, saves final results once, resumes and relea
             .filter({ hasText: "Reviewed transcript with a corrected name." }),
     ).toBeVisible();
     await expect(
-        page.getByRole("button", { name: "Live output link", exact: true }),
-    ).toHaveText("");
-    await expect(
-        page.getByRole("button", { name: "Open projector", exact: true }),
-    ).toHaveText("");
+        page.getByRole("button", { name: "Outputs", exact: true }),
+    ).toBeVisible();
+
     await page.getByRole("button", { name: "Appearance", exact: true }).click();
     const formats = page.getByLabel("Screen format", { exact: true });
     await expect(formats.locator("option")).toHaveCount(4);

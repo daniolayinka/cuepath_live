@@ -1,6 +1,6 @@
 <script setup>
 import StudioPlanBenefits from "../Components/StudioPlanBenefits.vue";
-import { computed } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { Head, Link, useForm } from "@inertiajs/vue3";
 import { Check, ArrowLeft, CreditCard } from "lucide-vue-next";
 import BrandLogo from "../Components/BrandLogo.vue";
@@ -19,22 +19,128 @@ const props = defineProps({
     testCheckout: Object,
     authenticated: { type: Boolean, default: true },
 });
+const paymentSlug = computed(
+    () => props.plan.payment_plan_slug ?? props.plan.plan_slug ?? "paid",
+);
 const form = useForm({
     interval: "monthly",
-    plan_slug: props.plan.plan_slug || "paid",
+    plan_slug:
+        props.planCatalog.find((item) => item.slug === paymentSlug.value)
+            ?.slug ??
+        props.planCatalog[0]?.slug ??
+        "",
 });
 const selectedPlan = computed(
     () =>
         props.planCatalog.find((plan) => plan.slug === form.plan_slug) ||
         props.planCatalog[0],
 );
+const otherCheckoutErrors = computed(() =>
+    Object.fromEntries(
+        Object.entries(form.errors).filter(([key]) => key !== "stale_quote"),
+    ),
+);
+const trialForm = useForm({});
+const quoteNotice = ref(null);
+const liveHeading = ref(null);
+const trialHeading = ref(null);
+function startTrial() {
+    trialForm.post("/billing/trial", {
+        preserveScroll: true,
+        onSuccess: async () => {
+            await nextTick();
+            trialHeading.value?.focus();
+        },
+    });
+}
+const trialEnd = computed(() => {
+    const endsAt = props.plan?.trial?.ends_at;
+    return endsAt
+        ? new Intl.DateTimeFormat(undefined, {
+              dateStyle: "long",
+              timeStyle: "long",
+          }).format(new Date(endsAt))
+        : "";
+});
+const liveForm = useForm({});
+const includeLive = ref(null);
+const catalogLive = computed(() =>
+    selectedPlan.value?.features?.includes("video")
+        ? selectedPlan.value.studio_live
+        : null,
+);
+const workspaceCatalogPlan = computed(() =>
+    props.planCatalog.find((item) => item.slug === props.plan.plan_slug),
+);
+const workspacePeriod = computed(() =>
+    props.plan.interval === "annual" ? "annual" : "monthly",
+);
+const workspaceRate = computed(
+    () =>
+        props.plan.prices?.[workspacePeriod.value] ??
+        workspaceCatalogPlan.value?.[workspacePeriod.value + "_amount"],
+);
+const workspaceName = computed(
+    () => props.plan.plan_name || workspaceCatalogPlan.value?.name,
+);
+const paymentName = computed(
+    () =>
+        props.planCatalog.find((item) => item.slug === paymentSlug.value)
+            ?.name ??
+        (paymentSlug.value === props.plan.plan_slug
+            ? workspaceName.value
+            : paymentSlug.value),
+);
+const changingPlan = computed(
+    () =>
+        props.authenticated &&
+        props.plan.payment_paid_until &&
+        selectedPlan.value?.slug &&
+        selectedPlan.value.slug !== paymentSlug.value,
+);
+const switchBlocked = computed(
+    () =>
+        selectedPlan.value &&
+        Date.parse(props.plan.payment_paid_until) > Date.now() &&
+        selectedPlan.value.slug !== paymentSlug.value,
+);
+const cameraAccess = computed(() => Boolean(props.plan.features?.live_inputs));
+const periodKey = computed(() =>
+    form.interval === "annual" ? "annual_amount" : "monthly_amount",
+);
+const liveAmount = computed(() => catalogLive.value?.[periodKey.value] ?? 0);
+watch(
+    [selectedPlan, periodKey, liveAmount, () => selectedPlan.value?.version],
+    () => {
+        includeLive.value = null;
+    },
+);
+function toggleLive() {
+    if (
+        cameraAccess.value &&
+        !window.confirm(
+            "Remove Studio Live now? Camera inputs stop immediately. Saved cameras are kept. Any paid fee is not refunded.",
+        )
+    )
+        return;
+    liveForm
+        .transform(() => ({ enabled: !cameraAccess.value }))
+        .put("/billing/studio-live", {
+            preserveScroll: true,
+            onSuccess: async () => {
+                await nextTick();
+                liveHeading.value?.focus();
+            },
+        });
+}
 const testForm = useForm({ interval: "test" });
 const theme = readBrowserValue("cuepath-theme", "-theme");
 const money = (amount) =>
     new Intl.NumberFormat("en-NG", {
         style: "currency",
         currency: "NGN",
-        maximumFractionDigits: 0,
+        minimumFractionDigits: amount % 100 === 0 ? 0 : 2,
+        maximumFractionDigits: 2,
     }).format(amount / 100);
 const gb = (bytes) => (bytes / 1000000000).toFixed(2);
 const date = (value) =>
@@ -52,7 +158,39 @@ const selectedPrice = computed(
         ] ?? props.plan.prices[form.interval],
 );
 function checkout() {
-    form.post("/billing/checkout");
+    if (
+        !selectedPlan.value ||
+        switchBlocked.value ||
+        (liveAmount.value > 0 && includeLive.value === null)
+    )
+        return;
+    form.transform((data) =>
+        catalogLive.value &&
+        (includeLive.value === true ||
+            (liveAmount.value === 0 && cameraAccess.value))
+            ? {
+                  ...data,
+                  plan_slug: selectedPlan.value.slug,
+                  studio_live: true,
+                  studio_live_amount: liveAmount.value,
+                  plan_version: selectedPlan.value.version,
+              }
+            : {
+                  ...data,
+                  plan_slug: selectedPlan.value.slug,
+                  studio_live: false,
+                  plan_version: selectedPlan.value.version,
+              },
+    ).post("/billing/checkout", {
+        preserveScroll: true,
+        onError: async (errors) => {
+            if (!errors.stale_quote) return;
+            includeLive.value = null;
+            form.plan_slug = selectedPlan.value?.slug ?? "";
+            await nextTick();
+            quoteNotice.value?.focus();
+        },
+    });
 }
 </script>
 <template>
@@ -91,7 +229,7 @@ function checkout() {
             <p class="billing-intro">
                 {{
                     plan.plan === "paid"
-                        ? "Your workspace is on CuePath Paid."
+                        ? "Your workspace has Studio access."
                         : "Bible presentation is free. Paid plans include Songs and other production tools."
                 }}
             </p>
@@ -101,13 +239,194 @@ function checkout() {
             <p v-if="authenticated && !plan.is_owner" class="billing-notice">
                 Your workspace owner manages the plan and payments.
             </p>
-            <div class="billing-grid">
-                <article class="billing-card">
-                    <h2>Free Bible</h2>
-                    <p class="billing-price">₦0</p>
+            <section
+                v-if="authenticated"
+                class="billing-card account-section"
+                aria-labelledby="workspace-access"
+            >
+                <h2 id="workspace-access" ref="trialHeading" tabindex="-1">
+                    Current workspace access
+                </h2>
+                <p>CuePath Studio Bible · Free</p>
+                <p v-if="plan.plan === 'paid'">
+                    Available today: {{ workspaceName }}.
+                </p>
+                <p v-if="plan.payment_paid_until">
+                    <strong>{{ paymentName }}</strong> · Paid access
+                    {{
+                        Date.parse(plan.payment_paid_until) > Date.now()
+                            ? "through"
+                            : "ended"
+                    }}
+                    {{ date(plan.payment_paid_until) }}.
+                </p>
+                <p v-if="plan.complimentary_until">
+                    Complimentary Studio access through
+                    {{ date(plan.complimentary_until) }}.
+                </p>
+                <template v-if="authenticated">
+                    <form
+                        v-if="plan.is_owner && plan.trial?.can_start"
+                        @submit.prevent="startTrial"
+                    >
+                        <p>
+                            Try CuePath Studio with your whole workspace for two
+                            months. ₦0 due today. No card required. Starting a trial
+                            keeps your current Studio Live selection. There is no automatic
+                            charge. Bible stays free when your trial ends.
+                        </p>
+                        <button
+                            type="submit"
+                            class="billing-pay"
+                            :disabled="trialForm.processing"
+                        >
+                            {{
+                                trialForm.processing
+                                    ? "Starting trial…"
+                                    : "Start two-month trial"
+                            }}
+                        </button>
+                        <p
+                            v-for="(error, key) in trialForm.errors"
+                            :key="key"
+                            class="billing-error"
+                            role="alert"
+                        >
+                            {{ error }}
+                        </p>
+                    </form>
+                    <p v-else-if="trialEnd" class="billing-note">
+                        {{
+                            plan.trial.active
+                                ? "Your workspace’s Studio trial ends"
+                                : "Your workspace’s Studio trial ended"
+                        }}
+                        <time :datetime="plan.trial.ends_at">{{
+                            trialEnd
+                        }}</time>.
+                    </p>
+                </template>
+            </section>
+            <section
+                v-if="authenticated"
+                class="billing-card account-section"
+                id="studio-live"
+                aria-labelledby="manage-live"
+            >
+                <h2 id="manage-live" ref="liveHeading" tabindex="-1">
+                    Manage Studio Live
+                </h2>
+                <p>
+                    Studio Live connects incoming cameras. Microphone
+                    transcription and the private OBS output link are included
+                    in Studio.
+                </p>
+                <div
+                    v-if="
+                        authenticated &&
+                        plan.studio_live?.can_manage &&
+                        plan.is_owner &&
+                        ((plan.studio_live.beta &&
+                            !plan.studio_live.monthly_amount &&
+                            !plan.studio_live.annual_amount) ||
+                            cameraAccess)
+                    "
+                    class="live-details live-management"
+                >
+                    <p v-if="plan.studio_live.beta">
+                        Optional add-on · ₦0 · Beta Features
+                    </p>
+                    <p v-if="plan.studio_live.beta">
+                        ₦0 due today.<span v-if="workspaceRate != null">
+                            {{
+                                workspacePeriod === "annual"
+                                    ? "Annual"
+                                    : "Monthly"
+                            }}
+                            rate: {{ workspaceName }}
+                            {{ money(workspaceRate) }} + Studio Live ₦0 =
+                            {{ money(workspaceRate) }}.</span
+                        >
+                    </p>
+                    <p role="status">
+                        {{
+                            plan.features?.live_inputs
+                                ? "Incoming camera inputs are active."
+                                : "Incoming camera inputs are off."
+                        }}
+                    </p>
                     <p>
-                        Present Scripture on a projector, or add CuePath’s live
-                        output link as a source in OBS.
+                        Studio Live adds incoming camera feeds. Removing it
+                        keeps your saved cameras.
+                    </p>
+                    <button
+                        type="button"
+                        class="billing-pay"
+                        :disabled="liveForm.processing"
+                        @click="toggleLive"
+                    >
+                        {{
+                            cameraAccess
+                                ? "Remove Studio Live"
+                                : "Add Studio Live"
+                        }}
+                    </button>
+                    <p
+                        v-for="(error, key) in liveForm.errors"
+                        :key="key"
+                        role="alert"
+                    >
+                        {{ error }}
+                    </p>
+                </div>
+                <p
+                    v-else-if="authenticated && plan.studio_live"
+                    class="billing-note"
+                >
+                    Studio Live:
+                    {{
+                        plan.features?.live_inputs
+                            ? "Active"
+                            : plan.studio_live.enabled
+                              ? "Camera settings saved"
+                              : "Off"
+                    }}
+                </p>
+                <p
+                    v-if="authenticated && plan.studio_live?.ends_at"
+                    class="billing-note"
+                >
+                    Studio Live access {{ cameraAccess ? "ends" : "ended" }}
+                    {{ date(plan.studio_live.ends_at) }}. Renewal choices apply
+                    to the next period.
+                </p>
+                <p
+                    v-if="
+                        authenticated &&
+                        plan.is_owner &&
+                        plan.studio_live &&
+                        !plan.studio_live.can_manage
+                    "
+                    class="billing-note"
+                >
+                    Studio is required before you can add Studio Live.
+                    <a href="#renew-studio">View Studio plans</a>
+                </p>
+                <p v-if="authenticated && !plan.is_owner">
+                    Your workspace owner manages Studio Live.
+                </p>
+            </section>
+            <div
+                class="billing-grid"
+                :class="{ 'signed-billing': authenticated }"
+            >
+                <article v-if="!authenticated" class="billing-card">
+                    <h2>CuePath Studio Bible</h2>
+                    <p class="billing-price">Free</p>
+                    <p>
+                        Show a passage in two languages side by side. Present
+                        Scripture on a projector, or add CuePath’s live output
+                        link as a source in OBS.
                     </p>
                     <ul>
                         <li>
@@ -136,18 +455,39 @@ function checkout() {
                         v-if="!authenticated"
                         :href="appUrl + '/register'"
                         class="billing-free-start"
-                        >Create free account</a
+                        >Open Bible Studio</a
                     >
                 </article>
-                <article class="billing-card billing-paid">
+                <article
+                    v-if="!authenticated || plan.is_owner"
+                    class="billing-card billing-paid"
+                    :id="authenticated ? undefined : 'studio-live'"
+                >
+                    <h2 v-if="authenticated" id="renew-studio">
+                        Choose or renew Studio
+                    </h2>
                     <div class="billing-card-heading">
-                        <h2>{{ selectedPlan?.name || "CuePath Studio" }}</h2>
+                        <component :is="authenticated ? 'h3' : 'h2'">{{
+                            selectedPlan?.name || "CuePath Studio"
+                        }}</component>
                         <span
-                            v-if="plan.plan === 'paid'"
+                            v-if="
+                                authenticated &&
+                                Date.parse(plan.payment_paid_until) >
+                                    Date.now() &&
+                                selectedPlan?.slug === paymentSlug
+                            "
                             class="billing-current"
-                            >Current plan</span
+                            >Current paid plan</span
+                        >
+                        <span v-else-if="changingPlan" class="billing-current"
+                            >Change of plan</span
                         >
                     </div>
+                    <p v-if="!authenticated">
+                        New workspaces can start a two-month Studio trial
+                        without a card. Studio Live is optional.
+                    </p>
                     <form @submit.prevent="checkout">
                         <label
                             v-if="planCatalog.length > 1"
@@ -182,12 +522,14 @@ function checkout() {
                             <label
                                 ><input
                                     v-model="form.interval"
+                                    name="billing-interval"
                                     type="radio"
                                     value="monthly"
                                 />Monthly</label
                             ><label
                                 ><input
                                     v-model="form.interval"
+                                    name="billing-interval"
                                     type="radio"
                                     value="annual"
                                 />Annual</label
@@ -204,31 +546,189 @@ function checkout() {
                                 }}</small
                             >
                         </p>
-                        <p>
-                            Switch cameras, mix audio and bring graphics,
-                            captions and media on screen as the event unfolds.
+                        <p v-if="selectedPlan?.slug === 'paid'">
+                            Run your event from one workspace. Cue lyrics,
+                            graphics, slides and media, edit live captions, and
+                            bring your entire live output into OBS through a
+                            single URL.
                         </p>
-                        <StudioPlanBenefits :plan="selectedPlan" />
-                        <p v-if="plan.complimentary_until" class="billing-note">
-                            Complimentary access through
-                            {{ date(plan.complimentary_until) }}. This is
-                            separate from payment receipts.
-                        </p>
-                        <p v-if="plan.paid_until" class="billing-note">
-                            {{
-                                plan.plan === "paid"
-                                    ? "Paid through"
-                                    : "Previous access ended"
-                            }}
-                            {{ date(plan.paid_until) }}.
-                        </p>
+                        <details v-if="authenticated">
+                            <summary>View plan details</summary>
+                            <StudioPlanBenefits :plan="selectedPlan" />
+                        </details>
+                        <StudioPlanBenefits v-else :plan="selectedPlan" />
+                        <section v-if="catalogLive" class="live-details">
+                            <h3>Studio Live</h3>
+                            <p>
+                                Optional add-on · {{ money(liveAmount) }} /
+                                {{
+                                    form.interval === "annual"
+                                        ? "year"
+                                        : "month"
+                                }}
+                                <span v-if="catalogLive.beta"
+                                    >· Beta Features</span
+                                >
+                            </p>
+                            <p>
+                                Requires Studio. Preview the picture and sound
+                                before you take the shot live with graphics and
+                                captions.
+                            </p>
+                            <ul>
+                                <li>
+                                    Professional camera inputs — Connect a stage
+                                    or panel camera through a capture card.
+                                </li>
+                                <li>
+                                    Remote camera feeds — Share an invite link
+                                    or QR code so a contributor can send a
+                                    camera feed from their phone.
+                                </li>
+                                <li>
+                                    Live camera switching — Prepare the next
+                                    camera in Preview and choose when it goes on
+                                    air.
+                                </li>
+                            </ul>
+                            <a
+                                v-if="!authenticated"
+                                :href="appUrl + '/billing#studio-live'"
+                                class="billing-pay"
+                                >Add Studio Live</a
+                            >
+                            <h4 v-if="authenticated">
+                                {{ changingPlan ? "Your plan change" : plan.payment_paid_until ? "Your renewal" : "Your purchase" }}
+                            </h4>
+                            <p
+                                v-if="
+                                    catalogLive.effective_at &&
+                                    catalogLive['future_' + periodKey] != null
+                                "
+                            >
+                                From {{ date(catalogLive.effective_at) }},
+                                Studio Live costs
+                                {{ money(catalogLive["future_" + periodKey]) }}
+                                per
+                                {{
+                                    form.interval === "annual"
+                                        ? "year"
+                                        : "month"
+                                }}. With Studio, the total is
+                                {{
+                                    money(
+                                        selectedPrice +
+                                            catalogLive["future_" + periodKey],
+                                    )
+                                }}. Choose whether to include Live at manual
+                                renewal.
+                            </p>
+                            <fieldset
+                                class="renewal-choices"
+                                v-if="
+                                    authenticated &&
+                                    plan.is_owner &&
+                                    liveAmount > 0
+                                "
+                            >
+                                <legend>
+                                    Include Studio Live in your {{ form.interval }} plan?
+                                </legend>
+                                <label
+                                    ><input
+                                        required
+                                        type="radio"
+                                        name="live-renewal"
+                                        v-model="includeLive"
+                                        :value="false"
+                                    />
+                                    Continue with {{ selectedPlan.name }} ·
+                                    {{ money(selectedPrice) }} /
+                                    {{
+                                        form.interval === "annual"
+                                            ? "year"
+                                            : "month"
+                                    }}</label
+                                ><label
+                                    ><input
+                                        required
+                                        type="radio"
+                                        name="live-renewal"
+                                        v-model="includeLive"
+                                        :value="true"
+                                    />
+                                    {{
+                                        cameraAccess
+                                            ? "Keep Studio Live"
+                                            : "Add Studio Live"
+                                    }}
+                                    ·
+                                    {{ money(selectedPrice + liveAmount) }} /
+                                    {{
+                                        form.interval === "annual"
+                                            ? "year"
+                                            : "month"
+                                    }}</label
+                                >
+                            </fieldset>
+                            <div aria-live="polite" aria-atomic="true">
+                                <p
+                                    v-if="
+                                        liveAmount > 0 && includeLive === null
+                                    "
+                                >
+                                    Studio {{ money(selectedPrice) }} · Optional
+                                    Studio Live {{ money(liveAmount) }} per
+                                    {{
+                                        form.interval === "annual"
+                                            ? "year"
+                                            : "month"
+                                    }}.
+                                </p>
+                                <p v-else>
+                                    Studio {{ money(selectedPrice) }} · Studio
+                                    Live
+                                    {{
+                                        (liveAmount > 0 && !includeLive) || (authenticated && liveAmount === 0 && !cameraAccess)
+                                            ? "Not included"
+                                            : money(liveAmount)
+                                    }}
+                                    ·
+                                    {{
+                                        form.interval === "annual"
+                                            ? "Annual total"
+                                            : "Monthly total"
+                                    }}
+                                    {{
+                                        money(
+                                            selectedPrice +
+                                                (includeLive ? liveAmount : 0),
+                                        )
+                                    }}
+                                </p>
+                            </div>
+                        </section>
                         <p class="billing-note">
                             Pay for one period at a time. No automatic card
                             charges. Renewing early adds time to your current
                             access.
                         </p>
+                        <div
+                            v-if="form.errors.stale_quote"
+                            ref="quoteNotice"
+                            tabindex="-1"
+                            role="alert"
+                            class="billing-error"
+                        >
+                            <strong>Review your updated price</strong>
+                            <p>{{ form.errors.stale_quote }}</p>
+                            <p>
+                                Review the refreshed amounts and choose again
+                                before checkout.
+                            </p>
+                        </div>
                         <p
-                            v-for="(error, key) in form.errors"
+                            v-for="(error, key) in otherCheckoutErrors"
                             :key="key"
                             class="billing-error"
                             role="alert"
@@ -239,23 +739,51 @@ function checkout() {
                             v-if="!authenticated"
                             :href="appUrl + '/register'"
                             class="billing-pay"
-                            >Create an account</a
+                            >Register for the Studio trial</a
                         >
+                        <p
+                            v-if="switchBlocked && plan.is_owner"
+                            class="billing-note"
+                        >
+                            You can change plans after your paid period ends on
+                            <time :datetime="plan.payment_paid_until">{{
+                                new Date(
+                                    plan.payment_paid_until,
+                                ).toLocaleString(undefined, {
+                                    dateStyle: "long",
+                                    timeStyle: "long",
+                                })
+                            }}</time>.
+                        </p>
+                        <p
+                            v-else-if="changingPlan && plan.is_owner"
+                            class="billing-note"
+                        >
+                            Completing this payment will change your paid plan
+                            to {{ selectedPlan.name }}.
+                        </p>
                         <button
                             v-if="authenticated && plan.is_owner"
                             class="billing-pay"
                             :disabled="
                                 !checkoutReady ||
                                 form.processing ||
-                                !planCatalog.length
+                                switchBlocked ||
+                                !selectedPlan ||
+                                (liveAmount > 0 && includeLive === null)
                             "
                         >
                             <CreditCard :size="18" />{{
                                 form.processing
                                     ? "Opening checkout…"
-                                    : plan.plan === "paid"
-                                      ? "Renew with Squad"
-                                      : "Upgrade with Squad"
+                                    : changingPlan
+                                      ? "Change plan with Squad"
+                                      : plan.trial?.active &&
+                                          !plan.payment_paid_until
+                                        ? "Choose Studio with Squad"
+                                        : plan.payment_paid_until
+                                          ? "Renew with Squad"
+                                          : "Upgrade with Squad"
                             }}
                         </button>
                         <p
@@ -268,7 +796,7 @@ function checkout() {
                     </form>
                 </article>
             </div>
-            <section class="billing-output">
+            <section v-if="!authenticated" class="billing-output">
                 <h2>Projector and live output</h2>
                 <p>
                     Both plans include a silent projector view and a private
@@ -278,7 +806,7 @@ function checkout() {
                 </p>
             </section>
             <section
-                v-if="authenticated && testCheckout"
+                v-if="authenticated && plan.is_owner && testCheckout"
                 class="billing-card billing-usage"
                 aria-labelledby="test-checkout-title"
             >
@@ -319,7 +847,8 @@ function checkout() {
                 class="billing-usage"
                 aria-label="Workspace usage"
             >
-                <h2>Workspace storage</h2>
+                <h2>Usage and receipts</h2>
+                <p>Workspace storage</p>
                 <progress
                     :value="plan.storage_used_bytes"
                     :max="plan.storage_limit_bytes"
@@ -332,12 +861,13 @@ function checkout() {
                 </p>
             </section>
             <section
-                v-if="plan.is_owner && payments.length"
+                v-if="authenticated && plan.is_owner"
                 class="billing-history"
                 aria-labelledby="history-title"
             >
-                <h2 id="history-title">Payment history</h2>
-                <div class="billing-table">
+                <h2 id="history-title">Payment receipts</h2>
+                <p v-if="!payments?.length">No payments recorded.</p>
+                <div v-else class="billing-table">
                     <table>
                         <thead>
                             <tr>
@@ -481,6 +1011,17 @@ function checkout() {
     color: var(--muted);
     margin-bottom: 30px;
 }
+.billing-grid.signed-billing {
+    grid-template-columns: minmax(0, 1fr);
+}
+.account-section {
+    margin-block: 1rem;
+}
+.billing-page :is(a, button, input, select, summary):focus-visible {
+    outline: 3px solid var(--ink);
+    box-shadow: 0 0 0 3px var(--surface);
+    outline-offset: 3px;
+}
 .billing-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -533,6 +1074,20 @@ function checkout() {
     line-height: 1.7;
     color: var(--muted);
 }
+.live-management {
+    margin-block: 1.5rem;
+    padding: 1rem;
+    border: 1px solid currentColor;
+    border-radius: 5px;
+    display: grid;
+    gap: 0.75rem;
+}
+.live-management p > span {
+    display: block;
+}
+.live-management > :is(h3, p, button) {
+    margin: 0;
+}
 .billing-current {
     display: inline-block;
     padding: 6px 10px;
@@ -541,6 +1096,21 @@ function checkout() {
     color: #354000;
     font-size: 12px;
     white-space: nowrap;
+}
+.renewal-choices {
+    display: grid;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    margin-block: 1rem;
+    border: 1px solid var(--border);
+    padding: 1rem;
+}
+.renewal-choices label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+    line-height: 1.5;
 }
 .billing-interval {
     display: flex;

@@ -13,6 +13,8 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\Looping;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -39,6 +41,11 @@ class AppServiceProvider extends ServiceProvider
             DevCommands::artisan('queue:work '.escapeshellarg(config('campaigns.queue_connection')).' --queue='.escapeshellarg(config('campaigns.queue')).' --tries=1 --timeout=60', 'campaigns');
             DevCommands::artisan('schedule:work', 'scheduler');
         }
+        User::updated(function (User $user): void {
+            if ($user->isOwner() && $user->wasChanged('studio_live_until') && ! $user->studio_live_until) {
+                DB::afterCommit(fn () => Artisan::call('live-inputs:reconcile', ['--workspace' => $user->id]));
+            }
+        });
         Mail::extend('elastic_email_api', fn (array $config = []): ElasticEmailTransport => new ElasticEmailTransport);
         Queue::looping(fn (Looping $event) => app(EmailOperations::class)->workerHeartbeat($event));
         foreach (StaffAccess::PERMISSIONS as $permission => $roles) {

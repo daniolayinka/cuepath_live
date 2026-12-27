@@ -133,6 +133,9 @@ test("Bible retains the current passage on a slow request, times out with Retry,
     await expect(
         page.getByRole("button", { name: "Verse 1", exact: true }),
     ).toBeEnabled();
+    await expect(
+        page.getByRole("button", { name: "Send verse 1 to Live", exact: true }),
+    ).toBeEnabled();
     await context.setOffline(true);
     await page.getByRole("button", { name: "Verse 1", exact: true }).click();
     const preview = page

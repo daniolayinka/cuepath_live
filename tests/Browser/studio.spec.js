@@ -1,3 +1,4 @@
+import { copyProgrammeLink } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -66,11 +67,9 @@ test("operator prepares, publishes, switches, clears, and rotates a live output 
         await page
             .getByRole("button", { name: "Clear Live", exact: true })
             .click();
-    await page
-        .getByRole("button", { name: "Live output link", exact: false })
-        .click();
-    const url = await page.getByLabel("Live output URL").inputValue();
-    await page.getByLabel("Close dialog").click();
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
+    const url = await copyProgrammeLink(page);
+    await page.getByLabel("Close Outputs").click();
     const output = await context.newPage();
     const frames = [];
     output.on("websocket", (ws) =>
@@ -251,31 +250,32 @@ test("operator prepares, publishes, switches, clears, and rotates a live output 
     );
     await page.getByRole("button", { name: "Clear Live", exact: true }).click();
     await expect(output.locator(".graphic")).toHaveCount(0);
+    await page.getByRole("button", { name: "Studio settings", exact: true }).click();
     await page
-        .getByRole("button", { name: "Branding and transitions", exact: true })
+        .getByRole("button", { name: "Transitions", exact: true })
         .click();
     await page.getByLabel("Fade duration", { exact: false }).focus();
     await page.keyboard.press("Home");
     for (let i = 0; i < 11; i++) await page.keyboard.press("ArrowRight");
     await page
-        .getByRole("button", { name: "Save preferences", exact: false })
+        .getByRole("button", { name: "Save transition settings", exact: false })
         .click();
-    await expect(page.getByRole("status")).toContainText("Branding saved.");
+    await expect(page.getByRole("group", { name: "Studio settings" }).getByRole("status")).toContainText("Saved.");
+    await page.getByLabel("Close Studio settings").click();
     await page
         .getByRole("button", { name: "Send Live", exact: true })
         .click();
     await expect(output.locator(".card-body").last()).toBeVisible();
     await expect(output.locator(".canvas")).toHaveCSS("--fade", "650ms");
-    await page
-        .getByRole("button", { name: "Live output link", exact: false })
-        .click();
+    await page.getByRole("button", { name: "Outputs", exact: true }).click();
     await page
         .getByRole("button", { name: "Regenerate output link", exact: false })
         .click();
-    await expect(page.getByLabel("Live output URL")).not.toHaveValue(url);
-    const nextUrl = await page.getByLabel("Live output URL").inputValue();
+    await page.getByRole("button", { name: "Regenerate link", exact: true }).click();
+    const nextUrl = await copyProgrammeLink(page);
+    expect(nextUrl).not.toBe(url);
     await expect(output.locator(".graphic")).toHaveCount(0);
-    await page.getByLabel("Close dialog").click();
+    await page.getByLabel("Close Outputs").click();
     await output.goto(nextUrl);
     await expect(output.locator(".card-body").last()).toContainText(
         "We gather with grateful hearts",

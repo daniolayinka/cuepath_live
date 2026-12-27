@@ -41,7 +41,7 @@ class SquadPayments
         return config('billing.squad.environment') === 'live' ? 'https://api-d.squadco.com' : 'https://sandbox-api-d.squadco.com';
     }
 
-    public function initiate(User $user, string $interval, string $planSlug = 'paid'): string
+    public function initiate(User $user, string $interval, string $planSlug = 'paid', bool $live = false, ?int $quotedLive = null, ?int $version = null): string
     {
         abort_unless($this->configured(), 503, 'Payments are not available yet. Please try again later.');
         abort_unless(in_array($interval, ['monthly', 'annual', 'test'], true), 422);
@@ -53,6 +53,20 @@ class SquadPayments
         abort_if($interval !== 'test' && $user->paid_until?->isFuture() && ($user->billing_plan_slug ?: 'paid') !== $planSlug, 422, 'You can switch plans after your current paid period ends. Renew your existing plan to extend it.');
         $amount = $interval === 'test' ? self::TEST_CHECKOUT_AMOUNT_KOBO : $plan[$interval === 'annual' ? 'annual_amount' : 'monthly_amount'];
         abort_unless(is_int($amount) && $amount > 0, 422);
+        if ($interval !== 'test' && $version !== null && $version !== $plan['version']) {
+            throw new StaleCheckoutQuote;
+        }
+        $surcharge = 0;
+        if ($live) {
+            abort_unless($interval !== 'test' && in_array('video', $plan['features'], true), 422);
+            $surcharge = $plan['studio_live'][$interval === 'annual' ? 'annual_amount' : 'monthly_amount'];
+            if ($quotedLive !== $surcharge || $version !== $plan['version']) {
+                throw new StaleCheckoutQuote;
+            }
+        }
+        $retainBeta = $interval !== 'test' && $plan['studio_live']['beta'] && $user->studio_live_until !== null && in_array('video', $plan['features'], true);
+        $plan['order'] = ['studio_live' => $live || $retainBeta, 'base_amount' => $amount, 'live_amount' => $surcharge, 'live_revision' => (int) $user->studio_live_revision];
+        $amount += $surcharge;
         $reference = 'CuePath'.str_replace('-', '', (string) Str::uuid());
         $id = (string) Str::uuid();
         $attribution = request()->hasSession() ? request()->session()->get('campaign_attribution', []) : [];
@@ -127,6 +141,10 @@ class SquadPayments
                 'annual' => $base->addYearNoOverflow(),
                 default => $base->addMonthNoOverflow(),
             };
+            $order = json_decode($locked->plan_snapshot ?? '{}', true)['order'] ?? [];
+            if (($order['studio_live'] ?? false) && (int) $owner->studio_live_revision === $order['live_revision']) {
+                $owner->studio_live_until = $until;
+            }
             $owner->paid_until = $until;
             $owner->billing_plan_slug = $locked->plan_slug ?: 'paid';
             $owner->billing_interval = $locked->interval;

@@ -66,7 +66,7 @@ Implementation reuses PHP ZIP/DOM, existing Laravel queues, MediaAsset and R2 st
 
 - Two reviewed sample approaches: Editorial and Signal, with seven shared layout options; Cover with image includes split and side-title-background treatments.
 - User colours come from existing workspace branding, or conversion-local Primary/Accent choices. Light/Dark is independent of Studio's screen theme.
-- The user clarified **existing account default logo, not profile DP**. Conversion freezes that logo; manual Refresh logo re-reads owner branding during review and affects Live only after another explicit Send Live.
+- Updated 21 December 2026. The Studio logo overlay controls branding for new and existing DOCX presentations. Conversion keeps the workspace colours and name. The slide editor has no separate logo setting.
 - Review supports text/title edits, template/appearance/colour/layout changes, image selection from extracted document assets, slide splitting and fit checking. It is not a full slide-design application.
 - Overflow is measured in the browser at the native 1920×1080 stage, then split into continuations while preserving runs/wording and Unicode graphemes. It does not shrink the presentation text. Fit checking yields between slides and can be cancelled; saving is disabled until the check succeeds.
 - Unsupported tables, charts, embedded/active objects, linked images, tracked changes, foot/endnotes and headers/footers currently stop conversion with an explanation; they are not silently omitted. Wider document support requires a separate scope decision.
@@ -98,7 +98,7 @@ Implemented on Studio's existing branch/worktree:
 - **Worker requirement:** a supported asynchronous queue driver and a dedicated documents worker, for example `php -d memory_limit=256M artisan queue:work database --queue=documents --timeout=60 --memory=192`. The worker needs the same private temporary filesystem as the upload request, existing database/cache/R2 configuration (including the existing cache-lock table) and a retry/visibility timeout above the worker timeout. No running-app environment or worker configuration has been changed.
 - Successful conversion removes the temporary DOCX only after durable review metadata and used images are stored. Failure/cancellation removes temporary material and partial image objects. Scheduled `word-slides:cleanup` expires abandoned processing after 24 hours and retries failed/deleting image cleanup; the deployment scheduler must run.
 - Native JSON plus image bytes count against the existing workspace storage allowance. The library returns small native summaries and hydrates the selected deck, using a replacement revision marker rather than version history.
-- Authenticated image access is workspace-scoped. Public-output image access requires the token's committed/prepared native snapshot and matching workspace. No account email or profile data enters output. Saved edits/manual logo refresh cannot rewrite an existing on-air snapshot. Deletion is blocked while on air; deletion status prevents a concurrent Take from reviving a removed deck.
+- Authenticated image access is workspace-scoped. Public-output image access requires the token's committed/prepared native snapshot and matching workspace. No account email or profile data enters output. Saved edits cannot rewrite an existing on-air snapshot. Deletion is blocked while on air; deletion status prevents a concurrent Take from reviving a removed deck.
 
 ### Evidence and limitations
 

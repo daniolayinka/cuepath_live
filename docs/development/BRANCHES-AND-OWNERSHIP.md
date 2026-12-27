@@ -7,9 +7,11 @@ Adopted 16 December 2026. Branch creation and the admin/website renames were exp
 | Chat | Branch | Responsibility |
 | --- | --- | --- |
 | Product Direction & Engineering Coordination | No routine feature branch | Product ideation, scope, shared engineering decisions, acceptance and cross-chat coordination. This is the existing Product chat. |
+| Product Design | No branch | Signed-in workflows and interface design across Studio, Companion, Admin, CMS, account settings and billing. Reviews interaction, copy, accessibility and theme consistency. |
 | Studio Development | studio | Graphics/media, Live Inputs, Main and clip audio, local Listen, transcription and clean output. Existing version 1.1 chat, retained and renamed. |
 | Admin Development | admin | Accounts, billing/entitlements, staff controls, CMS editing/publication and reporting. Existing admin-v1 chat. |
 | Website & Marketing | website | Public frontend, brand/typography, screenshots, authentication presentation, accessibility and public loading behaviour. Existing marketing-screen chat. |
+| QA & Usage Testing | No branch | Owns independent hands-on regression testing when requested by the user, for a feature, batch of changes or release candidate. |
 | Release Integration | version-1.1 | Review accepted changes, resolve cross-owner integration, validate the complete build and prepare release acceptance. Separate chat created with user approval. |
 | Connect — Paused | connect-v1 | Preserve Connect-only source, historical specifications and restoration patches. No active development or release merge. Existing connect-v1 chat. |
 | Approved release history | main | Receives an accepted final release. Merging a release and deploying it are separate actions. |
@@ -19,12 +21,22 @@ Branch scope describes changes relative to the agreed baseline, not the entire i
 ## Development to release
 
 1. Product establishes the intended change and acceptance boundary.
-2. The area owner works in its assigned branch/worktree, groups related commits, validates them and pushes its branch.
+2. The area owner works in its assigned branch/worktree, groups related commits, runs its normal technical checks and provides the results in the Release handoff. The user decides when to involve QA.
 3. Release Integration reviews source commits and ownership handoffs from studio, admin and website. Avoid bulk-copying dirty working trees or overwriting another owner's shared changes.
 4. Accepted changes are merged into version-1.1. Rebuild final assets from integrated source; independent branch manifests are not the release build.
 5. Record tests, browser/provider/hardware checks, migrations/configuration requirements, unresolved risks and the exact release commit.
 6. After explicit release acceptance, merge the approved version-1.1 commit into main and verify the remote. Deploy the approved main commit through the agreed deployment process; a merge or push does not prove deployment. Release Integration owns [production pull checks and incident response](../releases/README.md#production-pull-checks-and-incident-response).
 7. After user acceptance and Release integration, publish the exact accepted baseline commit. Coordinate non-force merges of that baseline into clean active owner branches before further work. Dirty branches require owner coordination and preservation of unfinished work before updating. Keep Connect excluded and do not distribute other unaccepted feature work. Future release branch names require approval.
+
+## On-demand usage testing
+
+When the user requests QA, the owner supplies the candidate and scope. QA runs the requested journeys in the served app and records **Pass**, **Fail** or **Blocked** against the commit and build tested. For review before commit, identify the exact diff and confirm it matches the committed candidate. Reuse the receipt for the identical tree and build. Retest changed behaviour and affected integrations when the candidate changes.
+
+QA maintains the journey inventory as features ship. Cover public pages, registration, sign-in, trials, billing and team access; Bible, songs, graphics, transcription, documents and media; live inputs, audio, projector, output link and Companion; and staff/CMS workflows. Exercise create, edit, save, reload, use and remove where supported. Check Preview and Live independently, plus failure, recovery, permissions and cross-feature continuity. Automated browser journeys can exercise these paths. Record what required physical equipment or a provider and what was simulated.
+
+Use a dedicated local premium workspace with Studio Live enabled and disposable records. Use separate member, Free and staff roles for their respective journeys. Record expected and actual results, evidence and the owner of each failure. Owners fix defects and QA retests. Release includes requested QA results in its handoff and retains responsibility for production verification.
+
+Owners may flag a concrete risk and recommend QA once. The user chooses whether and when to commission it. Routine changes can go directly to Release after owner checks without a bypass or a per-change QA question. A request to send work to Release does not itself authorise deployment.
 
 ## Testing in the existing app
 
@@ -68,14 +80,36 @@ Worktree folder names can retain historical labels; the checked-out Git branch i
 
 ## Chat routing
 
-Existing chats were retained and renamed; only Release Integration was newly created with explicit user approval.
+Product Design joined the existing project chats on 22 December 2026.
+
+Send signed-in design requests to Product Design with the original request, screen or URL, user task and any existing constraints. The receiving agent forwards the context so the user can continue in the right chat. Public pages and sign-in presentation go to Website & Marketing. Consult Website & Marketing when a signed-in change needs shared brand tokens.
+
+For new or redesigned signed-in flows, follow this order.
+
+1. Product Direction defines the user task, business rules and scope. During ideation, implementation owners may check feasibility and existing contracts read-only.
+2. Product Design consolidates the flow, wording, role and entitlement states, and recovery behaviour into one handoff. Include a mockup when it clarifies the decision and observable checks for keyboard use, focus, responsive layout and supported themes. Identify which owner implements each part.
+3. Product Direction confirms the handoff with the user’s decisions before commissioning implementation. Owners work from the same accepted design. Route conflicts that affect behaviour, pricing or scope back to Product before changing the affected flow. Collect cosmetic feedback for one review.
+4. Product Design reviews the combined result against the handoff. Release Integration verifies the accepted flow in the served app and reports any remaining gaps.
+
+Studio implements operator and Companion changes. Admin owns account, billing and CMS contracts; coordinate signed-in billing presentation with its existing frontend owner. Route functional defects directly to the implementation owner and involve Product Design when recovery or feedback needs redesign. Product Direction resolves scope and ownership questions. Release Integration verifies accepted changes in the combined app.
+
+### Product Design practice
+
+The current glyph commission covers nine Studio concepts across the product and its marketing surfaces. Website & Marketing owns the shared vectors, Studio and Admin use them where the feature meaning matches, Release combines the changes locally, and Product Design reviews the result. Use outline for resting navigation and solid for the selected state and standalone marketing marks as the Design default. The broader Studio redesign remains separate.
+
+- **Editor workflows and usability.** Use `product-design:audit` to follow a real task in the existing app. Record the editor's goal, actions, points of hesitation or error, and recovery path. Distinguish observed behaviour from assumptions. For example, can an editor prepare the next cue, identify what the audience sees, and recover from a lost camera while another source is on air?
+- **Interaction design and prototyping.** Use `product-design:ideate` to compare approaches where a workflow needs to change. Prototype the critical interaction at the editor's actual screen size. Test whether an editor can complete it without coaching. Capture errors, unnecessary steps and accidental Live actions. Preserve useful keyboard paths and familiar controls when refining the design.
+- **Glyphs and the design system.** Start from the custom CuePath glyphs already in development. Identify their source and approval status with the brand owner. Map each existing icon by meaning, action and context. Reuse one glyph for the same meaning across surfaces and distinguish similar actions such as Preview, monitor audio and Send Live. Document optical size, stroke, alignment, variants and accessible names. Check recognisability at the smallest rendered size, visible focus, touch targets and contrast across supported themes. Keep a visible text label for unfamiliar or consequential actions.
+- **Cross-project adoption.** Coordinate the shared glyph vocabulary with Website & Marketing and the implementing owners. When rollout is commissioned, validate a representative set in context before replacing icons across the project. Use Figma component libraries or interactive prototypes when they help reviewers test a decision. Hand off the approved source assets, semantic mapping, interaction states and acceptance checks.
 
 | Chat | Chat ID |
 | --- | --- |
 | Product Direction & Engineering Coordination | 01a1f87a-b56d-71c3-b91f-013291dbce2d |
+| Product Design | 01a29b44-171c-7922-bbdb-f2d6db222f87 |
 | Studio Development | 01a26c0c-da2a-7800-bd9c-e0b40c67fa02 |
 | Admin Development | 01a257aa-59fc-7d63-9e3c-3c14db45b31d |
 | Website & Marketing | 01a268e3-3ebb-7a51-aca0-4ccdfdfcb4fb |
+| QA & Usage Testing | 01a29bf1-3aa2-74d1-ba1a-c485aa075ad4 |
 | Release Integration | 01a27da0-162f-7ec0-abd1-d28fe1fd56c6 |
 | Connect — Paused | 01a26817-c1c8-7113-88b8-180601758949 |
 

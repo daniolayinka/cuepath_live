@@ -9,7 +9,7 @@ class LiveInput extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['user_id', 'group_id', 'name', 'type', 'receiver_url'];
+    protected $fillable = ['user_id', 'group_id', 'name', 'type', 'receiver_url', 'is_phone_camera'];
 
     protected $hidden = ['receiver_url'];
 
@@ -17,7 +17,7 @@ class LiveInput extends Model
 
     protected function casts(): array
     {
-        return ['receiver_url' => 'encrypted'];
+        return ['receiver_url' => 'encrypted', 'is_phone_camera' => 'boolean'];
     }
 
     public function getHasReceiverLinkAttribute(): bool

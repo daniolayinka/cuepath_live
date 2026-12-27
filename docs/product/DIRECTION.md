@@ -1,6 +1,6 @@
 # Product direction
 
-Adopted 16 December 2026. Updated 18 December 2026. Owner: Product Direction & Engineering Coordination.
+Adopted 16 December 2026. Updated 22 December 2026. Owner: Product Direction & Engineering Coordination.
 
 The public headline is “Your live production studio, right in your browser.”
 
@@ -8,17 +8,57 @@ The homepage supporting line is “Switch the camera. Mix the sound. Cue what’
 
 Operators prepare in Preview and control audience output with Send Live. The projector has a dedicated display. CuePath provides a live output URL. Add it as a browser source in OBS or another production tool that accepts a browser source. Send Live controls what appears there. Keep the output link private.
 
-## Free Bible and CuePath Studio
+## Offering and pricing
 
-Free Bible covers the complete Scripture presentation flow. An operator can select an available translation, find and bookmark a passage, preview it, send it to the projector or output link, advance verses and clear the screen without payment. Offer every YouVersion translation available and authorised for CuePath's use, subject to its publisher agreement. Verify availability and permitted use before naming a translation publicly.
+Use the short copy below on the homepage. Put Studio Live beneath the Studio card and link “View plan details” to /pricing. Show actual configured pricing, supported formats, seats and storage for the selected plan. Preserve custom plan names and restrictions.
 
-YouVersion content is free to end users and excluded from the church's subscription. Keep Scripture and its presentation features free of advertising, sponsorship and paid-plan promotions. Describe CuePath Studio in terms of its production tools.
+| Offering | Public price | Homepage copy | Action |
+| --- | --- | --- | --- |
+| CuePath Studio Bible | Free | Bring Scripture to the screen in the languages your congregation reads. | Open Bible Studio |
+| CuePath Studio | ₦5,000/month | Run your event from one workspace. Cue lyrics, graphics, slides and media, edit live captions, and bring your entire live output into OBS through a single URL. | Choose Studio |
+| Studio Live | Optional add-on · ₦0 · Beta Features | Take the shot from the stage or the field. Bring professional cameras and remote feeds into CuePath, preview each shot and take it live. Record your programme locally or stream directly to YouTube or Facebook. | Add Studio Live |
 
-CuePath Studio is the paid production plan. Its card opens with “Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds.” Keep the homepage card brief, retain the price and action, and link “View plan details” to /pricing. Show projector display and the live output URL as shared capabilities. On Pricing, list entitled benefits in order: Live Inputs, Central audio control, Live graphics, Live Transcription, Media playback, Word to Slides, Song library, Phone companion and Shared Workspace for team collaboration. Put the actual storage allowance and supported formats beneath the benefits under Plan details. Preserve custom plan names and entitlements.
+### View plan details
 
-The plan covers all other production sections, including songs and lyrics, lower thirds, excerpts, ticker, media, documents, Live Inputs, central audio, transcription, companion and team production tools. Free users see static, labelled screenshots of those sections. Their controls are inactive. Provide one separate upgrade action and enforce the same access boundary on the server. Shared Preview and output controls remain available for free Bible presentation.
+**CuePath Studio Bible.** Find passages, bookmark them and preview the next verse. Show the same passage in two languages side by side. Present verses full screen, on either side or in the lower quarter. Use a projector or bring Scripture into OBS as a Browser Source. Offer the same authorised catalogue and Scripture features to every workspace. Verify availability and permitted use per edition. Keep YouVersion Scripture free of ads, sponsorship and paid promotions.
 
-Public pricing, billing, onboarding, Studio access and administration should reflect the same plan boundary. The pricing correction preserves the existing subscription price and billing terms.
+**CuePath Studio.** Cue the next lyric, introduce a speaker and bring live captions into your broadcast.
+
+- Live graphics — Introduce speakers with lower thirds, highlight excerpts and quotations, and keep announcements moving with a ticker.
+- Song library — Organise songs, preview lyric slides and bring the right words on screen as the music moves.
+- Documents and Word to Slides — Present documents or turn even a last-minute Word file into styled slides, ready to go live.
+- Images and slideshows — Cue a single image or prepare a timed slideshow in Preview while your audience watches the current output.
+- Video and Audio Playback — Preview a video and play it on cue. Audio playback · Coming soon — Upload and play audio tracks from your Studio library.
+- Live transcription — Transcribe a meeting from your microphone or sound card, edit the wording and send captions on screen when they’re ready.
+- Live output link — Bring your entire live Studio output into OBS in real time through a single URL. Add it once as a Browser Source. Each time you send a cue live in CuePath, it appears in OBS.
+- Phone companion — Control slides from your phone, whether you’re in the room or across the ocean.
+- Shared Workspace for team collaboration.
+
+**Studio Live.** Requires CuePath Studio. Connect a professional camera through a capture card or send a camera invite to a contributor on location. Check the picture and sound in Preview, then take the shot live with your graphics and captions in place.
+
+- Professional camera inputs — Bring a capture-card camera into Studio for a stage, panel or event feed.
+- Remote camera feeds — Share an invite link or QR code. A contributor can open it on their phone and send a camera feed from across the room or another location.
+- Live camera switching — Prepare the next camera in Preview and choose when it goes on air.
+- Local programme recording — Save the finished programme to your device.
+- Direct livestreaming — Stream your programme from CuePath to YouTube or Facebook.
+
+### Workspace access and renewal
+
+New workspaces can start a two-month Studio trial without a card and opt into Live. At trial expiry, Bible access continues. Outside a trial or subscription, show static previews for paid tools and enforce the access boundary on the server. Keep shared Bible Preview, projector and output controls available.
+
+Studio Live is a workspace add-on for incoming camera video by remote link or capture card. Mic and sound-card transcription, central audio and outgoing Studio output stay in the base plan. Workspace owners explicitly add or remove Live. There are no existing paid camera users requiring grandfathering. Preserve saved camera configurations after removal.
+
+The current standard monthly total is ₦5,000 with or without the ₦0 add-on. If Live becomes paid, show the effective date and itemised total and obtain explicit consent at manual renewal. For a future ₦2,000 fee the choices would be ₦7,000 with Live or ₦5,000 for Studio alone. That fee is illustrative. Keep it out of current public pricing.
+
+### Signed-in billing flow approved 22 December 2026
+
+Show current workspace access, Manage Studio Live, Choose or renew Studio, then usage and receipts. In current access, identify the paid plan and paid-through date separately from trial or complimentary benefits. Members can see access and who manages it. Only the owner can start a trial, manage Live or submit a renewal.
+
+Show the current workspace rate before the owner adds Live, including for private plans. Starting the trial or visiting Billing leaves Live off. Confirm immediate removal and explain that saved camera settings are retained. Declining Live for a future renewal keeps the current entitlement through its end date.
+
+Use the recorded payment plan to identify a renewal, even when a complimentary grant changes the features available today. During an active paid period, show when the owner can switch plans and block a different-plan checkout. After expiry, submit the same eligible plan and price shown on screen. Require a new decision when a priced add-on quote changes.
+
+On signed-in billing, label a first purchase as a purchase, show “Not included” when Live is off, and explain that starting a trial preserves the workspace’s existing Live selection.
 
 ## Active scope
 
@@ -43,7 +83,7 @@ See the [latest audio decision and evidence](../features/studio/LIVE-INPUTS-V1.1
 
 Connect Communities, Meetings, participation, contributor queues, private cues, Community Feed and self-free return routing are paused. Preserve their source and restoration patches on connect-v1; never merge that branch into the supported release.
 
-Built-in Programme recording and direct streaming are outside current scope. Users can use OBS and their chosen distribution/meeting platforms. Native Windows/macOS/Android/iOS packaging is not the current delivery plan.
+Include native local programme recording and direct streaming to YouTube or Facebook in public and signed-in Studio Live copy without roadmap labels. Before pushing that copy, Release verifies each capability against the candidate and records any unverified destination. Where recording or streaming happens in OBS, name OBS as the tool performing it. Uploaded audio-track playback in base Studio retains its “Coming soon” label. Users can use OBS and their chosen distribution/meeting platforms. Native Windows/macOS/Android/iOS packaging is not the current delivery plan.
 
 ## Word to Slides and release status
 

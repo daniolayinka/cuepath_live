@@ -46,10 +46,13 @@ class GoogleAuthTest extends TestCase
 
     public function test_google_creates_verified_customers_and_reuses_the_provider_subject(): void
     {
+        config(['billing.trial_signups' => true]);
         $this->fakeProfile();
         $this->withSession(['google_oauth' => $this->pending()])->get('/auth/google/callback?state='.str_repeat('s', 64).'&code=valid')->assertRedirect('/onboarding');
         $user = User::where('google_id', 'google-123')->firstOrFail();
         $this->assertAuthenticatedAs($user);
+        $this->assertTrue($user->trial_eligible);
+        $this->assertNull($user->trial_started_at);
         $this->assertTrue($user->onboarding_required);
         $this->assertTrue($user->hasVerifiedEmail());
         $this->assertNull($user->account_owner_id);

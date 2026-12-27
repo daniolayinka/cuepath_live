@@ -12,7 +12,7 @@ class EnsureLiveInputsEnabled
     public function handle(Request $request, Closure $next): Response
     {
         abort_unless(config('live-inputs.enabled'), 404);
-        app(WorkspaceAccess::class)->requireFeature($request->user(), 'video');
+        app(WorkspaceAccess::class)->requireFeature($request->user(), 'live_inputs');
 
         return $next($request);
     }

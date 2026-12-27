@@ -1,5 +1,4 @@
-// Studio-owned capture. Device IDs stay private to this browser. Audio is
-// acquired only from an explicitly selected input; Main remains independent.
+// Camera capture is picture-only. Studio owns the Main audio connection.
 export function createLiveInputCapture({
     limit,
     env = window,
@@ -29,7 +28,7 @@ export function createLiveInputCapture({
         entry.stream = null;
         entry.ended = null;
     }
-    async function prepareDevice(id, deviceId, audioDeviceId = "") {
+    async function prepareDevice(id, deviceId) {
         if (disposed) throw new Error("Live-input capture session has ended.");
         if (
             !id ||
@@ -39,14 +38,8 @@ export function createLiveInputCapture({
             throw new Error(
                 "Choose a named source and a specific camera or capture card.",
             );
-        if (["default", "communications"].includes(audioDeviceId))
-            throw new Error("Choose a specific feed audio device.");
         let entry = entries.get(id);
-        if (
-            entry?.status === "ready" &&
-            entry.deviceId === deviceId &&
-            entry.audioDeviceId === audioDeviceId
-        )
+        if (entry?.status === "ready" && entry.deviceId === deviceId)
             return descriptor(entry);
         if (
             entry?.status === "ready" &&
@@ -64,7 +57,6 @@ export function createLiveInputCapture({
         entry = {
             id,
             deviceId,
-            audioDeviceId,
             generation: env.crypto.randomUUID(),
             status: "connecting",
             stream: null,
@@ -80,14 +72,7 @@ export function createLiveInputCapture({
                     height: { ideal: 720 },
                     frameRate: { ideal: 30 },
                 },
-                audio: audioDeviceId
-                    ? {
-                          deviceId: { exact: audioDeviceId },
-                          echoCancellation: false,
-                          noiseSuppression: false,
-                          autoGainControl: false,
-                      }
-                    : false,
+                audio: false,
             });
             if (disposed || entries.get(id) !== entry) {
                 stream.getTracks().forEach((track) => track.stop());
@@ -97,7 +82,7 @@ export function createLiveInputCapture({
             if (
                 !video ||
                 video.readyState !== "live" ||
-                (!audioDeviceId && stream.getAudioTracks().length)
+                stream.getAudioTracks().length
             )
                 throw new Error(
                     "The selected device did not supply an isolated live picture.",

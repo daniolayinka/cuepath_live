@@ -38,6 +38,7 @@ class CustomerAuthController extends Controller
             'marketing_opt_in' => ['nullable', 'boolean'],
         ]);
         $user = new User(Arr::only($data, ['name', 'email', 'password']));
+        $user->trial_eligible = config('billing.trial_signups');
         $user->onboarding_required = true;
         $user->marketing_opt_in = (bool) ($data['marketing_opt_in'] ?? false);
         $user->marketing_opt_in_at = $user->marketing_opt_in ? now() : null;

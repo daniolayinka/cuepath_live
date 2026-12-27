@@ -1,18 +1,13 @@
 <script setup>
 import { ref } from "vue";
-import {
-    Music2,
-    Quote,
-    FileText,
-    UserRound,
-    ArrowRight,
-} from "lucide-vue-next";
+import CuePathGlyph from "./CuePathGlyph.vue";
+import { ArrowRight } from "lucide-vue-next";
 import MarketingOutput from "./MarketingOutput.vue";
 const cues = [
-    { label: "A new day is rising", kind: "song", icon: Music2 },
-    { label: "Amara Okafor — Host", kind: "speaker", icon: UserRound },
-    { label: "Keynote excerpt", kind: "quote", icon: Quote },
-    { label: "Gathering notes.docx", kind: "document", icon: FileText },
+    { label: "A new day is rising", kind: "song", glyph: "song" },
+    { label: "Amara Okafor — Host", kind: "speaker", glyph: "lower_third" },
+    { label: "Keynote excerpt", kind: "quote", glyph: "excerpt" },
+    { label: "Gathering notes.docx", kind: "document", glyph: "file" },
 ];
 const selected = ref(0),
     live = ref(1),
@@ -31,7 +26,7 @@ const selected = ref(0),
                     sent = false;
                 "
             >
-                <component :is="cue.icon" :size="16" /><span>{{
+                <CuePathGlyph :name="cue.glyph" :variant="selected === index ? 'solid' : 'outline'" :size="16" /><span>{{
                     cue.label
                 }}</span></button
             ><small>Interactive demo · No account needed</small>
