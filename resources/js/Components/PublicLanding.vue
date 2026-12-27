@@ -1,4 +1,5 @@
 <script setup>
+import CuePathGlyph from "./CuePathGlyph.vue";
 import StudioPlanBenefits from "./StudioPlanBenefits.vue";
 import {
     computed,
@@ -756,8 +757,7 @@ const highlights = computed(() => [
                             }}</span>
                             <h3>{{ copy("pricing_7") }}</h3>
                             <p class="plan-price">
-                                {{ money(0)
-                                }}<small>{{ copy("pricing_8") }}</small>
+                                {{ copy("pricing_8") }}
                             </p>
                             <p>{{ copy("pricing_9") }}</p>
                             <ul>
@@ -771,9 +771,7 @@ const highlights = computed(() => [
                                     <Check :size="16" />{{ copy("pricing_12") }}
                                 </li>
                             </ul>
-                            <a
-                                href="/start/register"
-                                class="button button-outline"
+                            <a href="/start/login" class="button button-outline"
                                 >{{ copy("pricing_13") }}<ArrowRight :size="17"
                             /></a>
                         </article>
@@ -790,7 +788,9 @@ const highlights = computed(() => [
                                     / {{ annual ? "year" : "month" }}</small
                                 >
                             </p>
-                            <p>{{ copy("pricing_15") }}</p>
+                            <p v-if="defaultPaidPlan?.slug === 'paid'">
+                                {{ copy("pricing_15") }}
+                            </p>
                             <StudioPlanBenefits
                                 summary
                                 :plan="defaultPaidPlan"
@@ -802,6 +802,38 @@ const highlights = computed(() => [
                             ><small class="renewal-note">{{
                                 copy("pricing_17")
                             }}</small>
+                            <section
+                                v-if="
+                                    defaultPaidPlan?.features?.includes(
+                                        'video',
+                                    ) && defaultPaidPlan.studio_live
+                                "
+                                class="live-offer"
+                            >
+                                <h4><CuePathGlyph name="live_input" brand variant="solid" :size="20" /> Studio Live</h4>
+                                <p>
+                                    Optional add-on ·
+                                    {{
+                                        money(
+                                            defaultPaidPlan.studio_live[
+                                                annual
+                                                    ? "annual_amount"
+                                                    : "monthly_amount"
+                                            ],
+                                        )
+                                    }}
+                                    <span
+                                        v-if="defaultPaidPlan.studio_live.beta"
+                                        >· Beta Features</span
+                                    >
+                                </p>
+                                <p>{{ copy("live_intro") }}</p>
+                                <a
+                                    href="/start/billing"
+                                    class="button button-outline"
+                                    >{{ copy("live_cta") }}</a
+                                >
+                            </section>
                         </article>
                     </div>
                     <p class="shared-output">
@@ -1644,6 +1676,11 @@ const highlights = computed(() => [
     flex: none;
     color: var(--cuepath-ink);
     margin-top: 3px;
+}
+.live-offer {
+    margin-top: 1.5rem;
+    border-top: 1px solid currentColor;
+    padding-top: 1rem;
 }
 .paid-plan {
     border-color: var(--cuepath-success-border);

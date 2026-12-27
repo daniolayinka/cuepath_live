@@ -492,12 +492,12 @@
             {
                 "key": "pricing_2",
                 "label": "Heading",
-                "default": "Start free.\nMake room for more."
+                "default": "Choose your Studio plan"
             },
             {
                 "key": "pricing_3",
                 "label": "Introduction",
-                "default": "Present Bible passages for free. Choose a paid plan for songs and production tools."
+                "default": "Start with Free Bible. Choose Studio for live production and collaboration."
             },
             {
                 "key": "pricing_4",
@@ -517,17 +517,17 @@
             {
                 "key": "pricing_7",
                 "label": "Free plan name",
-                "default": "Free Bible"
+                "default": "CuePath Studio Bible"
             },
             {
                 "key": "pricing_8",
                 "label": "Free plan price suffix",
-                "default": "/ always"
+                "default": "Free"
             },
             {
                 "key": "pricing_9",
                 "label": "Free plan description",
-                "default": "Present Scripture on a projector, or add CuePath’s live output link as a source in OBS."
+                "default": "Bring Scripture to the screen in the languages your congregation reads."
             },
             {
                 "key": "pricing_10",
@@ -547,7 +547,7 @@
             {
                 "key": "pricing_13",
                 "label": "Free plan button label",
-                "default": "Start free"
+                "default": "Open Bible Studio"
             },
             {
                 "key": "pricing_14",
@@ -557,12 +557,12 @@
             {
                 "key": "pricing_15",
                 "label": "Paid plan description",
-                "default": "Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds."
+                "default": "Cue songs, graphics, documents and video, edit live captions and prepare timed slideshows in a shared workspace."
             },
             {
                 "key": "pricing_16",
                 "label": "Paid plan button label",
-                "default": "Choose paid access"
+                "default": "Choose Studio"
             },
             {
                 "key": "pricing_17",
@@ -597,17 +597,17 @@
             {
                 "key": "paid_feature_video",
                 "label": "Paid benefit: Media playback",
-                "default": "Media playback — Cue images, videos and slideshows in Preview while your audience watches the current output."
+                "default": "Images and slideshows — Cue a single image or prepare a timed slideshow in Preview while your audience watches the current output."
             },
             {
                 "key": "paid_feature_file",
                 "label": "Paid benefit: Word to Slides",
-                "default": "Word to Slides — Turn even a last-minute Word document into styled slides, ready to go live."
+                "default": "Documents and Word to Slides — Present documents or turn a last-minute Word file into styled slides, ready to go live."
             },
             {
                 "key": "paid_feature_transcribe",
                 "label": "Paid benefit: Live Transcription",
-                "default": "Live Transcription — Transcribe a meeting as it happens. Review and edit the wording in Preview, then select Send Live when you’re ready for the audience to see it."
+                "default": "Live transcription — Transcribe a meeting from your microphone or sound card, edit the wording and send captions on screen when they’re ready."
             },
             {
                 "key": "paid_feature_companion",
@@ -622,7 +622,7 @@
             {
                 "key": "paid_feature_audio",
                 "label": "Paid benefit: Central audio control",
-                "default": "Central audio control — Listen before you go live and balance your main audio with sound from clips and live feeds."
+                "default": "Central audio control — Monitor sound locally and choose which audio goes to OBS."
             },
             {
                 "key": "paid_feature_graphics",
@@ -637,12 +637,12 @@
             {
                 "key": "pricing_summary_camera",
                 "label": "Plan summary: Camera and audio",
-                "default": "Live camera switching and audio mixing"
+                "default": "Central audio control"
             },
             {
                 "key": "pricing_summary_transcribe",
                 "label": "Plan summary: Transcription",
-                "default": "Live Transcription — Edit the transcript and send it live as captions."
+                "default": "Live transcription from your microphone or sound card"
             },
             {
                 "key": "pricing_summary_media",
@@ -673,6 +673,16 @@
                 "key": "pricing_shared_output",
                 "label": "Plan summary: Shared output",
                 "default": "Both plans include projector display and a live output URL for OBS and other compatible tools."
+            },
+            {
+                "key": "live_intro",
+                "label": "Live add-on introduction",
+                "default": "Add incoming cameras to your workspace. Preview a remote camera or capture-card feed, then switch it live beneath your graphics."
+            },
+            {
+                "key": "live_cta",
+                "label": "Live add-on action",
+                "default": "Add Studio Live"
             }
         ],
         "images": []
