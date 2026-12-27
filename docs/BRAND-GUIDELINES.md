@@ -31,3 +31,23 @@ The product-demo section and its pinned screenshot stage use the user-approved `
 ## Public display typography
 
 Use the locally hosted faces registered in `resources/css/brand-typography.css`. Pair `--cuepath-font-display` with `--cuepath-weight-hero` (700) for hero headlines and wordmarks, `--cuepath-weight-heading` (600) for major page and section headings, and `--cuepath-weight-secondary` (500) for short supporting headings such as workflow steps and plan names. Use normal tracking at 500 and 600 and the existing fluid size scale. Keep body copy, buttons, form labels and audience output on their established type styles.
+
+## Studio feature glyphs
+
+Use [the outline vectors](../resources/art/glyphs/outline) at rest and [the solid vectors](../resources/art/glyphs/solid) for selected controls and standalone marketing marks. Each standalone SVG exports the brand artwork on a 24-unit grid. Navy carries the silhouette, with lime accents on six motifs. Excerpts, Songs and Ticker use navy alone.
+
+In Vue, use `<CuePathGlyph name="song" variant="solid" :size="24" />`. The component renders the same geometry in the surrounding text colour. Add the boolean `brand` prop for standalone solid marks on light surfaces. On dark, lime or low-contrast backgrounds, keep the default monochrome treatment. The bar, play triangle and bookmark retain their shape through negative space. It defaults to outline at 24 px. Retain a visible label or an accessible name on the parent control and keep its focus indicator. Use 16 px in demo controls and 17 px in the Studio rail.
+
+| Studio feature | Glyph key |
+| --- | --- |
+| Lower thirds | `lower_third` |
+| Excerpts | `excerpt` |
+| Songs | `song` |
+| Bible | `bible` |
+| Transcription | `transcribe` |
+| Incoming live video | `live_input` |
+| Ticker | `ticker` |
+| Saved video | `video` |
+| Documents and slides | `file` |
+
+Use dedicated action symbols for playback, microphone setup, mute and camera pairing. Use the CuePath logo for the product itself.

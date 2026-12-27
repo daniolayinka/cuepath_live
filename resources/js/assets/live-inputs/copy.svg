@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+  <title>Copy</title>
+  <path fill-rule="evenodd" d="M6 7H13Q17 7 17 11V18Q17 22 13 22H6Q2 22 2 18V11Q2 7 6 7ZM6.2 9.8Q4.8 9.8 4.8 11.2V17.8Q4.8 19.2 6.2 19.2H12.8Q14.2 19.2 14.2 17.8V11.2Q14.2 9.8 12.8 9.8Z"/>
+  <g fill="var(--source-glyph-accent, currentColor)"><path fill-rule="evenodd" d="M7 2H17.5Q22 2 22 6.5V17H19.2V6.5Q19.2 4.8 17.5 4.8H7Z"/></g>
+</svg>

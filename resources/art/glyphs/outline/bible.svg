@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" style="color:var(--glyph-ink,#0F2B6A)" fill="currentColor">
+  <path fill-rule="evenodd" d="M1 6q4-3 10.4-.5V20Q6 17.8 1 19.8ZM12.6 5.5q2-1.2 4-1.4v7l1.8-1.6 1.8 1.6V4q1.8.4 2.8 2v13.8q-4.5-2-10.4.2ZM3.1 7.3q3-1.5 6.4-.4v10q-3-1-6.4.2ZM14.5 7v9.8q3.5-.9 6.5.2v-4.2l-2.6-1.9-3 2.4V6.5Z"/>
+  <path fill="var(--glyph-inset,#9BB202)" d="M16.6 4.1Q18.3 3.7 20.2 4v7.1l-1.8-1.6-1.8 1.6Z"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+  <title>Refresh</title>
+  <path d="M21.75 13.5V14Q21.75 22 14 22H10Q2 22 2 14V10Q2 2 10 2H12Q16 2 18.7 4.7L20.5 6.5L18.4 8.6L16.6 6.8Q14.8 5 12 5H10Q5 5 5 10V14Q5 19 10 19H14Q18.75 19 18.75 14V13.5Z"/>
+  <g fill="var(--source-glyph-accent, currentColor)"><path d="M13.6 9.8L21.2 2.2Q22 1.4 22 2.6V9.5Q22 10.75 20.75 10.75H14Q12.65 10.75 13.6 9.8Z"/></g>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+  <title>Remote camera</title>
+  <path fill-rule="evenodd" d="M9.75 1V4H6.8A1.8 1.8 0 0 0 5 5.8V18.2A1.8 1.8 0 0 0 6.8 20H12.2A1.8 1.8 0 0 0 14 18.2V13H17V18.2A4.8 4.8 0 0 1 12.2 23H6.8A4.8 4.8 0 0 1 2 18.2V5.8A4.8 4.8 0 0 1 6.8 1ZM7.25 16H11.75V18.25H7.25Z"/>
+  <path fill="var(--source-glyph-accent, currentColor)" d="M12 1C18.3 1 22 4.7 22 11H19.25C19.25 6.35 16.65 3.75 12 3.75ZM12 6C15.25 6 17 7.75 17 11H14.25Q14.25 8.75 12 8.75Z"/>
+</svg>

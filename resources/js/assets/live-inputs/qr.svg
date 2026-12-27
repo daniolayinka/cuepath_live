@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+  <title>QR code</title>
+  <path fill-rule="evenodd" d="M4 1.5h4q2.5 0 2.5 2.5v4q0 2.5-2.5 2.5h-4q-2.5 0-2.5-2.5v-4q0-2.5 2.5-2.5Zm0 2.5v4h4v-4Z"/><path fill-rule="evenodd" d="M16 1.5h4q2.5 0 2.5 2.5v4q0 2.5-2.5 2.5h-4q-2.5 0-2.5-2.5v-4q0-2.5 2.5-2.5Zm0 2.5v4h4v-4Z"/><path fill-rule="evenodd" d="M4 13.5h4q2.5 0 2.5 2.5v4q0 2.5-2.5 2.5h-4q-2.5 0-2.5-2.5v-4q0-2.5 2.5-2.5Zm0 2.5v4h4v-4Z"/>
+  <g fill="var(--source-glyph-accent, currentColor)"><path d="M13.5 13.5H19V16H16V19H13.5ZM20 13.5H22.5V19H20ZM17.5 17.5H20V20H22.5V22.5H17.5ZM13.5 20H16V22.5H13.5Z"/></g>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+  <title>Audio muted</title>
+  <path fill-rule="evenodd" d="M2 8H6L11.5 3.5Q13 2.3 13 4.2V19.8Q13 21.7 11.5 20.5L6 16H2Q1 16 1 15V9Q1 8 2 8ZM4 10.75V13.25H7L10 15.7V8.3L7 10.75Z"/>
+  <g fill="var(--source-glyph-accent, currentColor)"><path fill-rule="evenodd" d="M14.5 9.5L16.25 7.75L18.75 10.25L21.25 7.75L23 9.5L20.5 12L23 14.5L21.25 16.25L18.75 13.75L16.25 16.25L14.5 14.5L17 12Z"/></g>
+</svg>

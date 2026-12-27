@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+  <title>Local camera</title>
+  <path fill-rule="evenodd" d="M6 4.5H11.5C15.1 4.5 16.5 6.15 16.5 9.5V14.5C16.5 17.85 15.1 19.5 11.5 19.5H6A5 5 0 0 1 1 14.5V9.5A5 5 0 0 1 6 4.5ZM6 7.5A2 2 0 0 0 4 9.5V14.5A2 2 0 0 0 6 16.5H11.5Q13.5 16.5 13.5 14.5V9.5Q13.5 7.5 11.5 7.5ZM6.5 11A1.25 1.25 0 0 1 7.75 9.75H9.75A1.25 1.25 0 0 1 11 11V13A1.25 1.25 0 0 1 9.75 14.25H7.75A1.25 1.25 0 0 1 6.5 13Z"/>
+  <path fill="var(--source-glyph-accent, currentColor)" d="M18 9.5L22 6.95Q23 6.35 23 7.55V16.45Q23 17.65 22 17.05L18 14.5Z"/>
+</svg>
