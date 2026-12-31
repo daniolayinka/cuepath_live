@@ -164,8 +164,8 @@ class AdminContentController extends Controller
                 'backUrl' => route('admin.content.edit', ['entry' => $entry])]);
         }
         $seo = $content->seo(['meta_title' => '', ...$data], '/', true);
-        if ($record->kind === 'page' && $record->slug === 'privacy-policy') {
-            return $content->render('PrivacyPolicy', ['content' => $data, 'preview' => true, 'backUrl' => route('admin.content.edit', ['entry' => $entry])], $seo);
+        if (PublicContent::isLegalPage($record->kind, $record->slug)) {
+            return $content->render('LegalPage', ['content' => $data, 'preview' => true, 'backUrl' => route('admin.content.edit', ['entry' => $entry])], $seo);
         }
         if ($record->kind === 'post') {
             return $content->render('Blog', ['article' => $data, 'preview' => true, 'backUrl' => route('admin.content.edit', ['entry' => $entry]),
@@ -220,7 +220,8 @@ class AdminContentController extends Controller
             'uploadUrl' => route('admin.content.media.store'), 'uploadedAsset' => $request->session()->get('editorial_upload'),
             'coverPreviewUrl' => empty($draft['cover_image_id']) ? null : $content->assetUrl($draft['cover_image_id'], true),
             'socialPreviewUrl' => empty($draft['social_image_id']) ? null : $content->assetUrl($draft['social_image_id'], true),
-            'draftBodyHtml' => ($kind === 'post' || ($kind === 'page' && $record?->slug === 'privacy-policy')) ? app(ArticleBody::class)->render($draft, true) : '',
+            'isLegalPage' => PublicContent::isLegalPage($kind, $record?->slug),
+            'draftBodyHtml' => ($kind === 'post' || PublicContent::isLegalPage($kind, $record?->slug)) ? app(ArticleBody::class)->render($draft, true) : '',
             'bodyImagePreviews' => collect($draft['body_blocks'] ?? [])->where('type', 'image')->mapWithKeys(fn (array $block): array => [$block['asset_id'] => $content->assetUrl($block['asset_id'], true)])->all(),
             'embedHosts' => config('content.embed_hosts'),
         ]);

@@ -29,6 +29,7 @@ const props = defineProps({
     coverPreviewUrl: String,
     socialPreviewUrl: String,
     draftBodyHtml: String,
+    isLegalPage: Boolean,
     campaignCreateUrl: String,
     bodyImagePreviews: Object,
     landingImagePreviews: Object,
@@ -44,14 +45,11 @@ const section = computed(
         `content.${{ page: "pages", faq: "faqs", post: "posts" }[props.kind]}`,
 );
 const searchForm = useForm({ search: props.search || "" });
-const isPrivacyPage = computed(
-    () => props.kind === "page" && props.draft?.slug === "privacy-policy",
-);
 const initial = () => ({
     kind: props.kind,
     version: props.entry?.version || null,
     ...props.draft,
-    ...(props.kind === "post" || isPrivacyPage.value
+    ...(props.kind === "post" || props.isLegalPage
         ? { body_format: "blocks", body_blocks: props.draft?.body_blocks || [] }
         : {}),
 });
@@ -443,8 +441,8 @@ const date = (value) =>
                                 required
                             ></textarea>
                         </template>
-                        <template v-if="kind === 'post' || isPrivacyPage">
-                            <h3 class="body-label">{{ isPrivacyPage ? "Policy text" : "Article body" }}</h3>
+                        <template v-if="kind === 'post' || isLegalPage">
+                            <h3 class="body-label">{{ isLegalPage ? "Page text" : "Article body" }}</h3>
                             <ArticleBlockEditor
                                 :key="`${entry?.id || 'new'}-${entry?.version || 0}`"
                                 v-model="form.body_blocks"
@@ -462,7 +460,7 @@ const date = (value) =>
                                 {{ form.errors.body }}
                             </p></template
                         >
-                        <template v-if="kind === 'page' && !isAuthPresentation && !isPrivacyPage"
+                        <template v-if="kind === 'page' && !isAuthPresentation && !isLegalPage"
                             ><label for="hero-title"
                                 >Page introduction heading</label
                             ><textarea

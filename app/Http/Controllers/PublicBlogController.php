@@ -57,8 +57,8 @@ class PublicBlogController extends Controller
                 if (($kind === 'page' && $entry->slug === AuthPresentation::SLUG) || ! ($data['indexable'] ?? true)) {
                     continue;
                 }
-                if ($kind === 'page' && $entry->published_slug === 'privacy-policy') {
-                    $urls[] = rtrim(config('customer.public_url'), '/').'/privacy-policy';
+                if ($kind === 'page' && in_array($entry->published_slug, ['privacy-policy', 'terms-of-service'], true)) {
+                    $urls[] = rtrim(config('customer.public_url'), '/').'/'.$entry->published_slug;
 
                     continue;
                 }

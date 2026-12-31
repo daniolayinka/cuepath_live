@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class ArticleBodyTest extends TestCase
@@ -35,11 +36,13 @@ class ArticleBodyTest extends TestCase
         $this->get('https://cuepathlive.com/blog/visual-article')->assertOk()->assertSee('<h2>A heading</h2>', false)->assertSee('property="og:type" content="article"', false);
     }
 
-    public function test_moved_privacy_page_can_edit_publish_and_restore_the_original_policy(): void
+    #[TestWith(['privacy-policy'])]
+    #[TestWith(['terms-of-service'])]
+    public function test_legal_page_can_edit_publish_and_restore_the_original_text(string $slug): void
     {
-        $policy = [...$this->data([$this->block('paragraph', ['html' => 'Original policy'])]), 'slug' => 'privacy-policy'];
+        $policy = [...$this->data([$this->block('paragraph', ['html' => 'Original policy'])]), 'slug' => $slug];
         $this->post('/admin/content', $policy)->assertSessionHasNoErrors();
-        $entry = DB::table('content_entries')->where('slug', 'privacy-policy');
+        $entry = DB::table('content_entries')->where('slug', $slug);
         $id = (clone $entry)->value('id');
         $url = '/admin/content/'.$id;
         $this->post($url.'/publication', ['action' => 'publish', 'version' => 1])->assertSessionHasNoErrors();
@@ -48,7 +51,7 @@ class ArticleBodyTest extends TestCase
         unset($update['author'], $update['excerpt']);
         $this->put($url, $update)->assertRedirect()->assertSessionHasNoErrors();
         $this->assertStringContainsString('Original policy', (clone $entry)->value('published'));
-        $this->get($url.'/preview')->assertInertia(fn (Page $page) => $page->component('PrivacyPolicy', false)->where('preview', true)->where('content.body_html', '<p>Revised policy</p>'));
+        $this->get($url.'/preview')->assertInertia(fn (Page $page) => $page->component('LegalPage', false)->where('preview', true)->where('content.body_html', '<p>Revised policy</p>'));
         $this->post($url.'/publication', ['action' => 'publish', 'version' => 3])->assertSessionHasNoErrors();
         $this->assertStringContainsString('Revised policy', (clone $entry)->value('published'));
         $firstRevision = DB::table('content_revisions')->where('entry_id', $id)->orderBy('id')->value('id');

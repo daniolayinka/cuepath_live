@@ -100,7 +100,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureStaffAccess::c
 Route::get('/start/{destination}', [JourneyHandoffController::class, 'start'])->whereIn('destination', ['register', 'login', 'billing'])->middleware('throttle:60,1')->name('journey.start');
 Route::get('/journey/accept/{destination}', [JourneyHandoffController::class, 'accept'])->whereIn('destination', ['register', 'login', 'billing'])->middleware(['signed:relative', 'throttle:60,1'])->name('journey.accept');
 
-Route::get('/privacy-policy', [PublicSiteController::class, 'privacy'])->name('public.privacy');
+Route::get('/privacy-policy', [PublicSiteController::class, 'legal'])->defaults('slug', 'privacy-policy')->name('public.privacy');
+Route::get('/terms-of-service', [PublicSiteController::class, 'legal'])->defaults('slug', 'terms-of-service')->name('public.terms');
 Route::permanentRedirect('/privacy', '/privacy-policy');
 Route::permanentRedirect('/blog/privacy-policy', '/privacy-policy');
 Route::get('/blog', [PublicBlogController::class, 'index'])->name('public.blog');

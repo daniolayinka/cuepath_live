@@ -9,14 +9,14 @@ use Inertia\Response;
 
 class PublicSiteController extends Controller
 {
-    public function privacy(PublicContent $content): Response
+    public function legal(PublicContent $content, string $slug): Response
     {
-        $page = $content->present($content->page('privacy-policy'));
-        $seo = $content->seo($page, '/privacy-policy');
-        $seo['canonical'] = rtrim(config('customer.public_url'), '/').'/privacy-policy';
+        $page = $content->present($content->page($slug));
+        $seo = $content->seo($page, '/'.$slug);
+        $seo['canonical'] = rtrim(config('customer.public_url'), '/').'/'.$slug;
         $seo['type'] = 'website';
 
-        return $content->render('PrivacyPolicy', ['content' => $page], $seo);
+        return $content->render('LegalPage', ['content' => $page], $seo);
     }
 
     public function show(Request $request, PublicContent $content): Response

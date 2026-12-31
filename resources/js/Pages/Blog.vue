@@ -108,7 +108,7 @@ const date = (value) =>
                 <ManagedFaqs :faqs="faqs" />
             </template>
         </main>
-        <footer><a href="/">CuePath</a><a href="/privacy-policy">Privacy policy</a><span>From cue to screen.</span></footer>
+        <footer><a href="/">CuePath</a><a href="/privacy-policy">Privacy policy</a> <a href="/terms-of-service">Terms of service</a><span>From cue to screen.</span></footer>
     </div>
 </template>
 <style scoped>

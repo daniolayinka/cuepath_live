@@ -15,6 +15,11 @@ class PublicContent
 {
     public const TIMEZONE = 'Africa/Lagos';
 
+    public static function isLegalPage(?string $kind, ?string $slug): bool
+    {
+        return $kind === 'page' && in_array($slug, ['privacy-policy', 'terms-of-service'], true);
+    }
+
     public function published(string $kind): Builder
     {
         return DB::table('content_entries')->where('kind', $kind)->whereNotNull('published')

@@ -50,7 +50,7 @@
                 @foreach($publicFaqs ?? [] as $faq)
                     <details><summary>{{ $faq['title'] }}</summary><p>{{ $faq['answer'] }}</p></details>
                 @endforeach
-                <footer><a href="/privacy-policy">Privacy policy</a></footer>
+                <footer><a href="/privacy-policy">Privacy policy</a> <a href="/terms-of-service">Terms of service</a></footer>
             </main>
         </noscript>
         @php($darkBoot = ($page['component'] ?? '') === 'PublicSite' && ($page['props']['page'] ?? '') === 'home')

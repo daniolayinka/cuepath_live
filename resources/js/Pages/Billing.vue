@@ -936,7 +936,7 @@ function checkout() {
             <Link href="/email-settings">Email preferences</Link>
         </p>
         <ManagedFaqs v-if="!authenticated" :faqs="faqs" />
-        <footer v-if="!authenticated"><a href="/privacy-policy">Privacy policy</a></footer>
+        <footer v-if="!authenticated"><a href="/privacy-policy">Privacy policy</a> <a href="/terms-of-service">Terms of service</a></footer>
     </main>
 </template>
 <style scoped>

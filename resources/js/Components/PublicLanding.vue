@@ -900,7 +900,7 @@ const highlights = computed(() => [
                 <nav aria-label="Help and resources">
                     <strong>Resources</strong><a href="/blog">Blog</a
                     ><a href="/privacy-policy">Privacy policy</a
-                    ><a href="#faq">Frequently asked questions</a
+                    > <a href="/terms-of-service">Terms of service</a><a href="#faq">Frequently asked questions</a
                     ><a href="/start/login">Sign in</a
                     ><a :href="(appUrl || '') + '/forgot-password'"
                         >Account recovery</a
