@@ -581,7 +581,16 @@
 }
 
 .studio-app.studio-app .top-actions {
-    gap: 12px;
+    margin-inline-start: auto;
+    justify-content: flex-end;
+    gap: 5px;
+}
+.studio-app.studio-app .top-actions :is(.stream-trigger, .outputs-trigger, .studio-settings-trigger) {
+    min-height: 32px;
+    padding: 5px 9px;
+    gap: 5px;
+    font-size: 12px;
+    white-space: nowrap;
 }
 .studio-app.studio-app .top-profile-divider {
     width: 1px;
