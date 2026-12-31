@@ -2,7 +2,7 @@
 import sections from "../../content/landing-sections.json";
 const copy = defineModel("copy", { type: Object, required: true });
 const images = defineModel("images", { type: Object, required: true });
-defineProps({ previews: Object, errors: Object, uploading: Boolean });
+defineProps({ previews: Object, errors: Object, uploading: Boolean, uploadFeedback: Object });
 defineEmits(["upload"]);
 function restoreImage(key, alt) {
     images.value[key] = { asset_id: null, alt };
@@ -77,6 +77,10 @@ function restoreImage(key, alt) {
                         JPG, PNG or WebP, up to 5 MB. Keep a similar aspect
                         ratio for the best fit.
                     </p>
+                    <template v-if="uploadFeedback?.slot === 'landing' && uploadFeedback.key === field.key">
+                        <p v-if="uploadFeedback.error" class="error" role="alert">{{ uploadFeedback.error }}</p>
+                        <p v-else-if="uploadFeedback.message" role="status">{{ uploadFeedback.message }}</p>
+                    </template>
                     <label :for="`alt-${field.key}`">Alternative text</label>
                     <input
                         :id="`alt-${field.key}`"

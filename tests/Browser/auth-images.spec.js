@@ -74,25 +74,23 @@ test("authentication image editor uploads, resets and submits a draft on desktop
     await page.route("**/admin/content/501/edit", (route) =>
         route.fulfill({ contentType: "text/html", body: html }),
     );
-    await page.route("**/admin/content/media", (route) =>
-        route.fulfill({
-            headers: {
-                "X-Inertia": "true",
-                "Content-Type": "application/json",
+    await page.route("**/admin/content/media", (route) => {
+        const lyrics = route
+            .request()
+            .postDataBuffer()
+            .includes(Buffer.from("lyrics"));
+        return route.fulfill({
+            status: 201,
+            json: {
+                id: lyrics
+                    ? "22222222-2222-4222-8222-222222222222"
+                    : "11111111-1111-4111-8111-111111111111",
+                slot: "auth",
+                auth_key: lyrics ? "lyrics" : "scripture",
+                url: "/brand/cuepath-icon-32.png",
             },
-            body: JSON.stringify(
-                snapshot({
-                    ...props,
-                    uploadedAsset: {
-                        id: "11111111-1111-4111-8111-111111111111",
-                        slot: "auth",
-                        auth_key: "scripture",
-                        url: "/brand/cuepath-icon-32.png",
-                    },
-                }),
-            ),
-        }),
-    );
+        });
+    });
     let saved;
     await page.route("**/admin/content/501", (route) => {
         saved = route.request().postDataJSON();
@@ -128,16 +126,29 @@ test("authentication image editor uploads, resets and submits a draft on desktop
         .getByLabel("Alternative text", { exact: true })
         .first()
         .fill("Updated Scripture capture");
+    const replacements = page.getByLabel("Replace image", { exact: true });
+    await replacements.nth(1).setInputFiles("public/brand/cuepath-icon-32.png");
+    await expect(
+        page.getByRole("button", { name: "Reset to default", exact: true }),
+    ).toHaveCount(2);
+    await expect(
+        page.getByLabel("Alternative text", { exact: true }).first(),
+    ).toHaveValue("Updated Scripture capture");
+    await page
+        .getByLabel("Alternative text", { exact: true })
+        .nth(1)
+        .fill("Updated lyrics");
     await page.screenshot({
         path: test.info().outputPath("auth-images-desktop.png"),
         fullPage: true,
     });
     await page
         .getByRole("button", { name: "Reset to default", exact: true })
+        .first()
         .click();
     await expect(
         page.getByRole("button", { name: "Reset to default", exact: true }),
-    ).toHaveCount(0);
+    ).toHaveCount(1);
     await page
         .locator("#content-editor")
         .getByRole("button", { name: "Save draft", exact: true })
@@ -145,6 +156,10 @@ test("authentication image editor uploads, resets and submits a draft on desktop
     await expect
         .poll(() => saved?.auth_images?.scripture)
         .toEqual({ asset_id: null, alt: "" });
+    expect(saved.auth_images.lyrics).toEqual({
+        asset_id: "22222222-2222-4222-8222-222222222222",
+        alt: "Updated lyrics",
+    });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(
         page.getByRole("heading", { name: "Authentication scenario images" }),

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\SeparatePublicSite;
+use App\LandingContent;
 use App\Models\User;
 use App\PublicContent;
 use Carbon\CarbonImmutable;
@@ -11,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
 use Tests\TestCase;
 
@@ -256,6 +258,29 @@ class ContentManagementTest extends TestCase
         $this->put('/admin/content/'.$id, [...$this->postData(), 'slug' => 'article-10', 'version' => 2, 'body' => 'A scheduled replacement.'])->assertRedirect();
         $this->post('/admin/content/'.$id.'/publication', ['action' => 'schedule', 'version' => 3, 'publish_at' => now()->addDay()->timezone('Africa/Lagos')->format('Y-m-d\TH:i')])->assertRedirect();
         $this->get('https://cuepathlive.com/blog/article-10')->assertSee('A useful article body.')->assertDontSee('A scheduled replacement.');
+    }
+
+    public function test_json_image_upload_returns_a_private_preview_for_each_editor_slot_without_saving_content(): void
+    {
+        Storage::fake('local');
+        $this->verified('editor');
+        $before = DB::table('content_entries')->orderBy('id')->get(['draft', 'published', 'version'])->toJson();
+        $targets = [
+            ['slot' => 'cover'], ['slot' => 'social'],
+            ['slot' => 'body', 'block_id' => (string) Str::uuid()],
+            ['slot' => 'auth', 'auth_key' => 'scripture'],
+        ];
+        foreach (app(LandingContent::class)->imageKeys() as $key) {
+            $targets[] = ['slot' => 'landing', 'landing_key' => $key];
+        }
+        foreach ($targets as $target) {
+            $this->travel(4)->seconds();
+            $response = $this->post('/admin/content/media', [...$target, 'image' => UploadedFile::fake()->image('replacement.png')], ['Accept' => 'application/json'])
+                ->assertCreated()->assertJson($target);
+            $this->get($response->json('url'))->assertOk()->assertHeader('Content-Type', 'image/png');
+            $this->get('/content-media/'.$response->json('id'))->assertNotFound();
+        }
+        $this->assertSame($before, DB::table('content_entries')->orderBy('id')->get(['draft', 'published', 'version'])->toJson());
     }
 
     public function test_landing_copy_and_images_follow_the_draft_preview_publish_workflow(): void

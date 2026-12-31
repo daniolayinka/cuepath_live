@@ -7,6 +7,7 @@ use App\AuthPresentation;
 use App\LandingContent;
 use App\PublicContent;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EditorialMediaController extends Controller
 {
-    public function store(Request $request, PublicContent $content): RedirectResponse
+    public function store(Request $request, PublicContent $content): JsonResponse|RedirectResponse
     {
         $data = $request->validate(['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=10000,max_height=10000'], 'slot' => ['required', Rule::in(['cover', 'social', 'body', 'landing', 'auth'])], 'auth_key' => ['required_if:slot,auth', 'nullable', Rule::in(array_keys(AuthPresentation::SLOTS))], 'block_id' => ['required_if:slot,body', 'nullable', 'uuid'], 'landing_key' => ['required_if:slot,landing', 'nullable', Rule::in(app(LandingContent::class)->imageKeys())]]);
         $id = Str::uuid()->toString();
@@ -38,7 +39,12 @@ class EditorialMediaController extends Controller
             throw $exception;
         }
 
-        return back()->with('editorial_upload', ['id' => $id, 'url' => $content->assetUrl($id, true), 'slot' => $data['slot'], 'auth_key' => $data['auth_key'] ?? null, 'landing_key' => $data['landing_key'] ?? null, 'block_id' => $data['block_id'] ?? null])->with('status', 'Editorial image uploaded. Add alternative text, then save the draft.');
+        $asset = ['id' => $id, 'url' => $content->assetUrl($id, true), 'slot' => $data['slot'], 'auth_key' => $data['auth_key'] ?? null, 'landing_key' => $data['landing_key'] ?? null, 'block_id' => $data['block_id'] ?? null];
+        if ($request->wantsJson()) {
+            return response()->json($asset, 201);
+        }
+
+        return back()->with('editorial_upload', $asset)->with('status', 'Editorial image uploaded. Add alternative text, then save the draft.');
     }
 
     public function show(Request $request, string $asset, PublicContent $content): StreamedResponse

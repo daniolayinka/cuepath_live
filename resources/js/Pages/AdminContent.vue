@@ -1,6 +1,7 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { Link, useForm } from "@inertiajs/vue3";
+import { api } from "../lib/api";
 import LandingSectionEditor from "../Components/LandingSectionEditor.vue";
 import AuthImageEditor from "../Components/AuthImageEditor.vue";
 import AdminShell from "../Components/AdminShell.vue";
@@ -25,7 +26,6 @@ const props = defineProps({
     canPublish: Boolean,
     editorialTimezone: String,
     uploadUrl: String,
-    uploadedAsset: Object,
     coverPreviewUrl: String,
     socialPreviewUrl: String,
     draftBodyHtml: String,
@@ -63,13 +63,7 @@ const publication = useForm({
     publish_at: "",
 });
 const restoreForm = useForm({ version: props.entry?.version });
-const upload = useForm({
-    image: null,
-    slot: "cover",
-    block_id: null,
-    landing_key: null,
-    auth_key: null,
-});
+const upload = reactive({ processing: false, slot: "", key: "", message: "", error: "" });
 const authPreviews = ref({ ...props.authImagePreviews });
 const landingPreviews = ref({ ...props.landingImagePreviews });
 const bodyPreviews = ref({ ...props.bodyImagePreviews });
@@ -77,7 +71,7 @@ const coverUrl = ref(props.coverPreviewUrl);
 const socialUrl = ref(props.socialPreviewUrl);
 const slugEdited = ref(Boolean(props.entry));
 watch(
-    () => [props.entry?.id, props.entry?.version, props.kind, props.mode],
+    [() => props.entry?.id, () => props.entry?.version, () => props.kind, () => props.mode],
     () => {
         form.defaults(initial());
         form.reset();
@@ -105,10 +99,26 @@ watch(
                 .slice(0, 160);
     },
 );
-watch(
-    () => props.uploadedAsset,
-    (asset) => {
-        if (!asset) return;
+async function replaceImage(image, slot, key = "") {
+    if (!image || upload.processing) return;
+    Object.assign(upload, { slot, key, error: "", message: "" });
+    if (image.size > 5 * 1024 * 1024) {
+        upload.error = "Choose an image of 5 MB or less.";
+        return;
+    }
+
+    upload.processing = true;
+    upload.message = "Uploading image…";
+    const data = new FormData();
+    data.append("image", image);
+    data.append("slot", slot);
+    const keyField = { landing: "landing_key", auth: "auth_key", body: "block_id" }[slot];
+    if (keyField) data.append(keyField, key);
+    try {
+        const asset = await api(props.uploadUrl, "POST", data);
+        if (!asset.id || !asset.url || asset.slot !== slot || (keyField && asset[keyField] !== key)) {
+            throw new Error("The upload could not be confirmed. Check your staff session and try again.");
+        }
         if (asset.slot === "auth") {
             form.auth_images[asset.auth_key].asset_id = asset.id;
             authPreviews.value[asset.auth_key] = { url: asset.url };
@@ -129,43 +139,13 @@ watch(
             form.social_image_id = asset.id;
             socialUrl.value = asset.url;
         }
-    },
-);
-function uploadAuthImage(image, key) {
-    upload.image = image;
-    upload.slot = "auth";
-    upload.auth_key = key;
-    upload.landing_key = null;
-    upload.block_id = null;
-    upload.post(props.uploadUrl, {
-        preserveState: true,
-        preserveScroll: true,
-        onSuccess: () => upload.reset("image", "auth_key"),
-    });
-}
-function uploadLandingImage(image, key) {
-    upload.auth_key = null;
-    upload.image = image;
-    upload.slot = "landing";
-    upload.landing_key = key;
-    upload.block_id = null;
-    upload.post(props.uploadUrl, {
-        preserveState: true,
-        preserveScroll: true,
-        onSuccess: () => upload.reset("image", "landing_key"),
-    });
-}
-function uploadBodyImage(image, blockId) {
-    upload.auth_key = null;
-    upload.landing_key = null;
-    upload.image = image;
-    upload.slot = "body";
-    upload.block_id = blockId;
-    upload.post(props.uploadUrl, {
-        preserveState: true,
-        preserveScroll: true,
-        onSuccess: () => upload.reset("image", "block_id"),
-    });
+        upload.message = "Image replaced in this editor. Save the draft to keep it.";
+    } catch (error) {
+        upload.message = "";
+        upload.error = error.status === 413 ? "The server rejected the image size. Choose a smaller file and try again." : error.message;
+    } finally {
+        upload.processing = false;
+    }
 }
 function save() {
     if (props.entry) form.put(props.saveUrl, { preserveScroll: true });
@@ -176,18 +156,7 @@ function publish(action) {
     publication.post(props.publicationUrl, { preserveScroll: true });
 }
 function uploadImage(event, slot) {
-    upload.auth_key = null;
-    upload.landing_key = null;
-    const image = event.target.files[0];
-    if (!image) return;
-    upload.image = image;
-    upload.slot = slot;
-    upload.block_id = null;
-    upload.post(props.uploadUrl, {
-        preserveState: true,
-        preserveScroll: true,
-        onSuccess: () => upload.reset("image"),
-    });
+    replaceImage(event.target.files[0], slot);
     event.target.value = "";
 }
 function removeImage(slot) {
@@ -450,7 +419,7 @@ const date = (value) =>
                                 :image-previews="bodyPreviews"
                                 :uploading="upload.processing"
                                 :embed-hosts="embedHosts"
-                                @upload="uploadBodyImage"
+                                @upload="(file, key) => replaceImage(file, 'body', key)"
                             />
                             <p
                                 v-if="form.errors.body"
@@ -493,31 +462,18 @@ const date = (value) =>
                         :previews="authPreviews"
                         :errors="form.errors"
                         :uploading="upload.processing"
-                        @upload="uploadAuthImage"
+                        @upload="(file, key) => replaceImage(file, 'auth', key)"
                     />
-                    <p
-                        v-if="upload.errors.auth_key || upload.errors.image"
-                        class="error"
-                        role="alert"
-                    >
-                        {{ upload.errors.auth_key || upload.errors.image }}
-                    </p>
                     <LandingSectionEditor
                         v-if="kind === 'page' && form.slug === 'home'"
                         v-model:copy="form.landing_copy"
                         v-model:images="form.landing_images"
                         :previews="landingPreviews"
+                        :upload-feedback="upload"
                         :errors="form.errors"
                         :uploading="upload.processing"
-                        @upload="uploadLandingImage"
+                        @upload="(file, key) => replaceImage(file, 'landing', key)"
                     />
-                    <p
-                        v-if="upload.errors.image || upload.errors.landing_key"
-                        class="error"
-                        role="alert"
-                    >
-                        {{ upload.errors.image || upload.errors.landing_key }}
-                    </p>
                     <section v-if="kind === 'post'" class="cms-panel">
                         <h2>Cover image</h2>
                         <img
@@ -696,13 +652,13 @@ const date = (value) =>
                         {{ error }}
                     </p>
                     <p
-                        v-for="(error, key) in upload.errors"
-                        :key="key"
+                        v-if="upload.error && upload.slot !== 'landing'"
                         class="error"
                         role="alert"
                     >
-                        {{ error }}
+                        {{ upload.error }}
                     </p>
+                    <p v-if="upload.message && upload.slot !== 'landing'" role="status">{{ upload.message }}</p>
                     <button
                         type="submit"
                         :disabled="form.processing || upload.processing"
@@ -748,7 +704,7 @@ const date = (value) =>
                             ><button
                                 type="button"
                                 :disabled="
-                                    form.isDirty || publication.processing
+                                    form.isDirty || upload.processing || publication.processing
                                 "
                                 @click="publish('publish')"
                             >
@@ -764,6 +720,7 @@ const date = (value) =>
                                 class="secondary"
                                 :disabled="
                                     !publication.publish_at ||
+                                    upload.processing ||
                                     form.isDirty ||
                                     publication.processing
                                 "
@@ -778,7 +735,7 @@ const date = (value) =>
                                 type="button"
                                 class="danger"
                                 :disabled="
-                                    form.isDirty || publication.processing
+                                    form.isDirty || upload.processing || publication.processing
                                 "
                                 @click="publish('unpublish')"
                             >
@@ -826,7 +783,7 @@ const date = (value) =>
                                     type="button"
                                     class="text-button"
                                     :disabled="
-                                        form.isDirty || restoreForm.processing
+                                        form.isDirty || upload.processing || restoreForm.processing
                                     "
                                     @click="
                                         restoreForm.post(revision.restore_url, {
