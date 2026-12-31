@@ -36,15 +36,18 @@ class SquadPayments
         return $this->testCheckoutAvailable($user) ? ['amount' => self::TEST_CHECKOUT_AMOUNT_KOBO, 'days' => 1] : null;
     }
 
-    private function endpoint(): string
+    public function endpoint(): string
     {
         return config('billing.squad.environment') === 'live' ? 'https://api-d.squadco.com' : 'https://sandbox-api-d.squadco.com';
     }
 
-    public function initiate(User $user, string $interval, string $planSlug = 'paid', bool $live = false, ?int $quotedLive = null, ?int $version = null): string
+    public function initiate(User $user, string $interval, string $planSlug = 'paid', bool $live = false, ?int $quotedLive = null, ?int $version = null, bool $autoRenew = false, ?int $quotedTotal = null): string
     {
         abort_unless($this->configured(), 503, 'Payments are not available yet. Please try again later.');
         abort_unless(in_array($interval, ['monthly', 'annual', 'test'], true), 422);
+        if ($autoRenew) {
+            abort_unless($user->isOwner() && $user->is_active && $interval !== 'test', 422);
+        }
         if ($interval === 'test') {
             abort_unless($this->testCheckoutAvailable($user), 403, 'This checkout is restricted to the payment test account.');
         }
@@ -67,6 +70,9 @@ class SquadPayments
         $retainBeta = $interval !== 'test' && $plan['studio_live']['beta'] && $user->studio_live_until !== null && in_array('video', $plan['features'], true);
         $plan['order'] = ['studio_live' => $live || $retainBeta, 'base_amount' => $amount, 'live_amount' => $surcharge, 'live_revision' => (int) $user->studio_live_revision];
         $amount += $surcharge;
+        if ($autoRenew && ($version !== $plan['version'] || $quotedTotal !== $amount)) {
+            throw new StaleCheckoutQuote;
+        }
         $reference = 'CuePath'.str_replace('-', '', (string) Str::uuid());
         $id = (string) Str::uuid();
         $attribution = request()->hasSession() ? request()->session()->get('campaign_attribution', []) : [];
@@ -75,21 +81,26 @@ class SquadPayments
             $recipientId = DB::table('campaign_recipients')->where('id', $attribution['recipient_id'])->where('user_id', $user->id)
                 ->where('last_clicked_at', '>=', now()->subDays(config('campaigns.attribution_days')))->value('id');
         }
-        DB::table('billing_payments')->insert([
-            'id' => $id, 'user_id' => $user->id, 'reference' => $reference,
-            'interval' => $interval, 'amount' => $amount, 'currency' => config('billing.currency'),
-            'email' => $user->email, 'environment' => config('billing.squad.environment'),
-            'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
-            'plan_slug' => $plan['slug'], 'plan_snapshot' => json_encode($plan, JSON_THROW_ON_ERROR),
-            'campaign_recipient_id' => $recipientId,
-        ]);
+        DB::transaction(function () use ($user, $reference, $plan, $interval, $amount, $autoRenew, $id, $recipientId): void {
+            if ($autoRenew) {
+                app(SquadAutoRenewals::class)->reserve($user, $reference, $plan, $interval, $amount);
+            }
+            DB::table('billing_payments')->insert([
+                'id' => $id, 'user_id' => $user->id, 'reference' => $reference,
+                'interval' => $interval, 'amount' => $amount, 'currency' => config('billing.currency'),
+                'email' => $user->email, 'environment' => config('billing.squad.environment'),
+                'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+                'plan_slug' => $plan['slug'], 'plan_snapshot' => json_encode($plan, JSON_THROW_ON_ERROR),
+                'campaign_recipient_id' => $recipientId,
+            ]);
+        });
         app(CustomerJourney::class)->record('checkout_started', $user, ['interval' => $interval, 'plan_slug' => $plan['slug']]);
         try {
             $response = Http::withToken(config('billing.squad.secret_key'))->acceptJson()->connectTimeout(5)->timeout(20)->post($this->endpoint().'/transaction/initiate', [
                 'amount' => $amount, 'email' => $user->email, 'customer_name' => $user->name,
                 'currency' => config('billing.currency'), 'initiate_type' => 'inline',
                 'transaction_ref' => $reference, 'callback_url' => route('billing.return', $reference),
-                'is_recurring' => false, 'pass_charge' => false,
+                'is_recurring' => $autoRenew, 'pass_charge' => false,
                 'metadata' => ['payment_id' => $id],
             ])->throw();
             $url = $response->json('data.checkout_url');
@@ -99,6 +110,10 @@ class SquadPayments
                 throw new \RuntimeException('Invalid checkout destination.');
             }
         } catch (Throwable) {
+            if ($autoRenew) {
+                DB::table('billing_auto_renewals')->where('enrollment_reference', $reference)->where('status', 'pending')
+                    ->update(['status' => 'cancelled', 'updated_at' => now()]);
+            }
             DB::table('billing_payments')->where('id', $id)->update(['status' => 'initiation_failed', 'updated_at' => now()]);
             app(CustomerJourney::class)->record('checkout_failed', $user, ['interval' => $interval, 'plan_slug' => $plan['slug']]);
             throw ValidationException::withMessages(['payment' => 'Checkout could not be opened. Please try again shortly.']);

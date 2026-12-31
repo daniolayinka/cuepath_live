@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\PlanCatalog;
 use App\PublicContent;
+use App\SquadAutoRenewals;
 use App\SquadPayments;
 use App\WorkspaceAccess;
 use Illuminate\Http\JsonResponse;
@@ -46,6 +47,7 @@ class BillingController extends Controller
             'planCatalog' => app(PlanCatalog::class)->all(true),
             'payments' => $request->user()->isOwner() ? DB::table('billing_payments')->where('user_id', $request->user()->id)->latest()->limit(20)->get(['reference', 'interval', 'amount', 'currency', 'status', 'paid_at', 'access_until', 'created_at']) : [],
             'status' => $request->session()->get('status'),
+            'autoRenewal' => app(SquadAutoRenewals::class)->details($request->user()),
             'testCheckout' => $squad->testCheckoutDetails($request->user()),
         ]);
     }
@@ -94,9 +96,16 @@ class BillingController extends Controller
     public function checkout(Request $request, SquadPayments $squad): HttpResponse
     {
         abort_unless($request->user()->isOwner(), 403, 'Only the workspace owner can manage billing.');
-        $data = $request->validate(['interval' => ['required', Rule::in($squad->testCheckoutAvailable($request->user()) ? ['monthly', 'annual', 'test'] : ['monthly', 'annual'])], 'plan_slug' => ['nullable', 'string', 'max:40'], 'studio_live' => ['sometimes', 'boolean'], 'studio_live_amount' => ['required_if:studio_live,true', 'nullable', 'integer', 'min:0'], 'plan_version' => ['required_if:studio_live,true', 'nullable', 'integer', 'min:0'], 'campaign_recipient_id' => ['prohibited'], 'amount' => ['prohibited'], 'currency' => ['prohibited'], 'user_id' => ['prohibited']]);
+        $data = $request->validate(['interval' => ['required', Rule::in($squad->testCheckoutAvailable($request->user()) ? ['monthly', 'annual', 'test'] : ['monthly', 'annual'])], 'plan_slug' => ['nullable', 'string', 'max:40'], 'studio_live' => ['sometimes', 'boolean'], 'studio_live_amount' => ['required_if:studio_live,true', 'nullable', 'integer', 'min:0'], 'auto_renew' => ['sometimes', 'boolean'], 'auto_renew_amount' => ['required_if:auto_renew,true', 'nullable', 'integer', 'min:1'], 'plan_version' => ['required_if:auto_renew,true', 'required_if:studio_live,true', 'nullable', 'integer', 'min:0'], 'campaign_recipient_id' => ['prohibited'], 'amount' => ['prohibited'], 'currency' => ['prohibited'], 'user_id' => ['prohibited']]);
 
-        return Inertia::location($squad->initiate($request->user(), $data['interval'], $data['plan_slug'] ?? 'paid', (bool) ($data['studio_live'] ?? false), isset($data['studio_live_amount']) ? (int) $data['studio_live_amount'] : null, isset($data['plan_version']) ? (int) $data['plan_version'] : null));
+        return Inertia::location($squad->initiate($request->user(), $data['interval'], $data['plan_slug'] ?? 'paid', (bool) ($data['studio_live'] ?? false), isset($data['studio_live_amount']) ? (int) $data['studio_live_amount'] : null, isset($data['plan_version']) ? (int) $data['plan_version'] : null, (bool) ($data['auto_renew'] ?? false), isset($data['auto_renew_amount']) ? (int) $data['auto_renew_amount'] : null));
+    }
+
+    public function cancelRenewal(Request $request, SquadAutoRenewals $renewals, SquadPayments $squad): RedirectResponse
+    {
+        $renewals->cancel($request->user(), $squad);
+
+        return redirect()->route('billing')->with('status', 'Automatic renewal is cancelled.');
     }
 
     public function returned(Request $request, string $reference, SquadPayments $squad): RedirectResponse
@@ -122,6 +131,7 @@ class BillingController extends Controller
                 abort_unless($request->input('Body.transaction_ref') === $payment->reference, 422);
                 $confirmed = $squad->confirm($payment->reference);
                 abort_unless($confirmed, 503, 'Awaiting payment verification.');
+                app(SquadAutoRenewals::class)->acceptVerifiedToken(DB::table('billing_payments')->where('id', $payment->id)->first(), $request->input('Body'));
                 Log::info('Squad webhook confirmed', ['reference' => $payment->reference]);
             }
         }

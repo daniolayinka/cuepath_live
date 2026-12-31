@@ -155,6 +155,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class])->group(function () 
     Route::get('/billing', [BillingController::class, 'show'])->name('billing');
     Route::put('/billing/studio-live', [BillingController::class, 'studioLive'])->name('billing.studio-live');
     Route::post('/billing/trial', [BillingController::class, 'startTrial'])->middleware('throttle:6,1')->name('billing.trial');
+    Route::delete('/billing/auto-renewal', [BillingController::class, 'cancelRenewal'])->middleware('throttle:6,1,cancel-renewal')->name('billing.auto-renewal.cancel');
     Route::post('/billing/checkout', [BillingController::class, 'checkout'])->middleware('throttle:4,1')->name('billing.checkout');
     Route::get('/billing/return/{reference}', [BillingController::class, 'returned'])->where('reference', '[a-zA-Z0-9]{24,80}')->middleware('throttle:20,1')->name('billing.return');
 });
