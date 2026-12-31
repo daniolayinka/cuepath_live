@@ -1,6 +1,6 @@
 <?php
 
-// Local review catalogue. Other environments serve only configured edition codes.
+// Supported YouVersion editions. Books and passages require authorisation from the provider.
 return [
     'YV-111' => [
         'name' => 'New International Version 2011',

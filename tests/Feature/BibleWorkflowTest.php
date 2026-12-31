@@ -190,15 +190,15 @@ class BibleWorkflowTest extends TestCase
         Event::assertDispatchedTimes(LiveStateChanged::class, 1);
     }
 
-    public function test_production_catalogue_requires_a_key_and_only_includes_selected_known_editions(): void
+    public function test_supported_catalogue_is_the_same_in_local_and_production_with_an_app_key(): void
     {
-        app()->instance('env', 'production');
-        config(['services.bible.youversion_key' => 'fixture', 'services.bible.youversion_editions' => []]);
-        $this->assertSame([], YouVersionBible::editions());
-        config(['services.bible.youversion_editions' => ['YV-111', 'unknown']]);
-        $this->assertSame(['YV-111'], array_keys(YouVersionBible::editions()));
-        config(['services.bible.youversion_key' => null]);
-        $this->assertSame([], YouVersionBible::editions());
+        foreach (['local', 'production'] as $environment) {
+            app()->instance('env', $environment);
+            config(['services.bible.youversion_key' => 'test-fixture']);
+            $this->assertSame(config('bible_editions'), YouVersionBible::editions());
+            config(['services.bible.youversion_key' => null]);
+            $this->assertSame([], YouVersionBible::editions());
+        }
     }
 
     public function test_every_listed_youversion_edition_can_be_sent_live_in_local_studio(): void

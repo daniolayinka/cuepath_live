@@ -12,7 +12,6 @@ return [
 
     'bible' => [
         'youversion_key' => env('YOUVERSION_APP_KEY', env('you_version_key')),
-        'youversion_editions' => array_map('trim', explode(',', (string) env('YOUVERSION_EDITION_CODES', ''))),
         'base_url' => env('AO_BIBLE_REST', 'https://bible.helloao.org/api'),
     ],
 
