@@ -147,6 +147,7 @@ const renewalStatus = computed(() => ({
     active: "Active",
     cancellation_pending: "Cancellation pending",
     cancelled: "Cancelled",
+    review_required: "Needs review",
     needs_review: "Needs review",
     failed: "Payment failed",
 })[props.autoRenewal?.status] ?? "Needs review");
@@ -470,12 +471,13 @@ function checkout() {
                         Next charge on <time :datetime="autoRenewal.next_charge_at">{{ date(autoRenewal.next_charge_at) }}</time>.
                     </template>
                 </p>
-                <template v-if="hasRenewal && autoRenewal.status !== 'cancellation_pending'">
-                    <button v-if="!confirmCancellation" type="button" class="billing-pay" @click="confirmCancellation = true">Cancel automatic renewal</button>
+                <template v-if="hasRenewal">
+                    <button v-if="!confirmCancellation" type="button" class="billing-pay" @click="confirmCancellation = true">{{ autoRenewal.status === "cancellation_pending" ? "Retry cancellation" : "Cancel automatic renewal" }}</button>
                     <div v-else @keydown.esc="confirmCancellation = false">
-                        <p>Stop future automatic renewals? Your current paid access continues through its expiry date.</p>
+                        <p v-if="autoRenewal.status === 'cancellation_pending'">Retry removing the saved payment authorization with Squad?</p>
+                        <p v-else>Stop future automatic renewals? Your current paid access continues through its expiry date.</p>
                         <button type="button" class="billing-pay" :disabled="cancelRenewalForm.processing" @click="cancelAutoRenewal">Confirm cancellation</button>
-                        <button type="button" class="billing-pay" :disabled="cancelRenewalForm.processing" @click="confirmCancellation = false">Keep automatic renewal</button>
+                        <button type="button" class="billing-pay" :disabled="cancelRenewalForm.processing" @click="confirmCancellation = false">{{ autoRenewal.status === "cancellation_pending" ? "Go back" : "Keep automatic renewal" }}</button>
                     </div>
                 </template>
                 <p v-for="(error, key) in cancelRenewalForm.errors" :key="key" role="alert" class="billing-error">{{ error }}</p>
