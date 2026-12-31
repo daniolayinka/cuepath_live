@@ -86,11 +86,19 @@ class AdminAccessTest extends TestCase
     {
         Notification::fake();
         $this->actingAs($this->staff())->post('/admin/verify/send')->assertRedirect();
-        $this->post('/admin/verify/send')->assertTooManyRequests();
+        $this->freezeTime();
+        $this->postJson('/admin/verify/send')->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->post('/admin/verify/send')->assertRedirect('/admin/verify');
+        $this->get('/admin/verify')->assertInertia(fn (Page $page) => $page->where('cooldowns.send', fn ($wait) => $wait >= 59 && $wait <= 60)->where('cooldowns.confirm', 0));
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $this->post('/admin/verify', ['code' => '000000'])->assertSessionHasErrors('code');
         }
-        $this->post('/admin/verify', ['code' => '000000'])->assertTooManyRequests();
+        $this->postJson('/admin/verify', ['code' => '000000'])->assertTooManyRequests()->assertHeader('Retry-After', '600');
+        $this->post('/admin/verify', ['code' => '000000'])->assertRedirect('/admin/verify');
+        $this->travel(61)->seconds();
+        $this->get('/admin/verify')->assertInertia(fn (Page $page) => $page->where('cooldowns.send', 0)->where('cooldowns.confirm', 539));
+        $this->travel(539)->seconds();
+        $this->get('/admin/verify')->assertInertia(fn (Page $page) => $page->where('cooldowns.send', 0)->where('cooldowns.confirm', 0));
     }
 
     /** @return array<string, array{string}> */

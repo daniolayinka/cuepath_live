@@ -9,6 +9,8 @@ use App\Http\Middleware\SeparatePublicSite;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -25,6 +27,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [EnsureActiveAccount::class, HandleInertiaRequests::class, OutputHeaders::class, RecordCustomerJourney::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (ThrottleRequestsException $exception, Request $request): ?RedirectResponse {
+            if (! $request->expectsJson() && $request->routeIs('admin.verify.send', 'admin.verify.confirm')) {
+                return redirect()->route('admin.verify', [], 303);
+            }
+
+            return null;
+        });
         $exceptions->dontFlash(['stream_key']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

@@ -1,9 +1,42 @@
 <script setup>
 import { Head, useForm } from "@inertiajs/vue3";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import BrandLogo from "../Components/BrandLogo.vue";
 import AdminAppearance from "../Components/AdminAppearance.vue";
 import { useAdminTheme } from "../lib/admin-theme";
-const props = defineProps({ email: String, status: String, urls: Object });
+const props = defineProps({
+    email: String,
+    status: String,
+    urls: Object,
+    cooldowns: Object,
+});
+const elapsed = ref(0);
+let receivedAt = Date.now();
+let timer;
+watch(
+    () => props.cooldowns,
+    () => {
+        receivedAt = Date.now();
+        elapsed.value = 0;
+    },
+);
+onMounted(() => {
+    timer = window.setInterval(() => {
+        elapsed.value = Math.floor((Date.now() - receivedAt) / 1000);
+    }, 250);
+});
+onUnmounted(() => window.clearInterval(timer));
+const sendWait = computed(() =>
+    Math.max(0, (props.cooldowns?.send ?? 0) - elapsed.value),
+);
+const confirmWait = computed(() =>
+    Math.max(0, (props.cooldowns?.confirm ?? 0) - elapsed.value),
+);
+function duration(seconds) {
+    return (
+        Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+    );
+}
 const send = useForm({});
 const verify = useForm({ code: "" });
 const logout = useForm({});
@@ -32,13 +65,23 @@ const theme = useAdminTheme();
                 Staff verification lasts for 8 hours.
             </p>
             <p v-if="status" role="status" class="notice">{{ status }}</p>
-            <form @submit.prevent="send.post(urls.send)">
-                <button :disabled="send.processing" class="secondary">
-                    {{ send.processing ? "Sending…" : "Send a new code" }}
+            <form @submit.prevent="!sendWait && send.post(urls.send)">
+                <button
+                    :disabled="send.processing || sendWait > 0"
+                    class="secondary"
+                >
+                    {{
+                        send.processing
+                            ? "Sending…"
+                            : sendWait
+                              ? `Send again in ${duration(sendWait)}`
+                              : "Send a new code"
+                    }}
                 </button>
             </form>
             <form
                 @submit.prevent="
+                    !confirmWait &&
                     verify.post(urls.verify, {
                         onSuccess: () => verify.reset(),
                     })
@@ -66,8 +109,14 @@ const theme = useAdminTheme();
                         "Codes expire after 10 minutes. Requesting a new code replaces the previous one."
                     }}
                 </p>
-                <button :disabled="verify.processing">
-                    {{ verify.processing ? "Verifying…" : "Open admin" }}
+                <button :disabled="verify.processing || confirmWait > 0">
+                    {{
+                        verify.processing
+                            ? "Verifying…"
+                            : confirmWait
+                              ? `Try again in ${duration(confirmWait)}`
+                              : "Open admin"
+                    }}
                 </button>
             </form>
             <form @submit.prevent="logout.post(urls.logout)">

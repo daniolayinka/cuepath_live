@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -20,8 +21,21 @@ class AdminVerificationController extends Controller
         return Inertia::render('AdminVerification', [
             'email' => $request->user()->email,
             'status' => $request->session()->get('status'),
+            'cooldowns' => [
+                'send' => $this->retryAfter($request, 'admin-code-send'),
+                'confirm' => $this->retryAfter($request, 'admin-code-confirm'),
+            ],
             'urls' => ['send' => route('admin.verify.send'), 'verify' => route('admin.verify.confirm'), 'logout' => route('logout')],
         ]);
+    }
+
+    private function retryAfter(Request $request, string $name): int
+    {
+        $limit = RateLimiter::limiter($name)($request);
+        // Laravel's named throttle middleware hashes the limiter name and its per-user key.
+        $key = md5($name.$limit->key);
+
+        return RateLimiter::tooManyAttempts($key, $limit->maxAttempts) ? RateLimiter::availableIn($key) : 0;
     }
 
     public function send(Request $request): RedirectResponse
