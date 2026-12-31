@@ -5,7 +5,6 @@ import StudioPopover from "./StudioPopover.vue";
 import { api } from "../lib/api";
 
 const state = ref(null);
-const setupOpen = ref(false);
 const profile = ref("720p30");
 const title = ref("CuePath Programme");
 const busy = ref(false);
@@ -75,27 +74,27 @@ onBeforeUnmount(() => {
 </script>
 <template>
     <div class="programme-stream">
-        <StudioPopover :label="trigger" button-class="primary stream-trigger" align-end heading @opened="refresh" @dismiss="setupOpen = false">
+        <StudioPopover :label="trigger" button-class="primary stream-trigger" align-end heading @opened="refresh">
             <template #trigger>
                 <Radio :size="17" aria-hidden="true" />{{ trigger }}
                 <span v-if="trigger === 'Streaming'" class="sending-dot" aria-hidden="true"></span>
             </template>
             <section class="youtube-destination" aria-label="YouTube streaming">
-                <button type="button" class="destination-row youtube-choice" :aria-expanded="setupOpen" @click="setupOpen = !setupOpen">
+                <component :is="active ? 'div' : 'a'" class="destination-row youtube-choice"
+                    :href="active ? undefined : '/studio/youtube/connect'"
+                    :target="active ? undefined : '_blank'" :rel="active ? undefined : 'noopener'">
                     <svg class="youtube-icon" viewBox="0 0 32 24" aria-hidden="true"><rect x="1" y="2" width="30" height="20" rx="6" fill="#c00"/><path d="m13 7 9 5-9 5z" fill="white"/></svg>
-                    <strong>YouTube</strong><span aria-hidden="true">{{ setupOpen ? "▴" : "▾" }}</span>
-                </button>
+                    <strong>YouTube</strong>
+                    <span v-if="!active">{{ state?.channel ? "Change channel" : "Connect with Google" }}</span>
+                </component>
                 <p v-if="description" role="status">{{ description }}</p>
-                <form v-if="setupOpen && !active" @submit.prevent="control(true)">
-                    <a href="/studio/youtube/connect" target="_blank" rel="noopener">{{ state?.channel ? "Change YouTube channel" : "Connect with Google" }}</a>
-                    <template v-if="state?.channel">
+                <form v-if="state?.channel && !active" @submit.prevent="control(true)">
                     <p>Connected to {{ state.channel }}</p>
                     <label>Broadcast title<input v-model="title" maxlength="100" required /></label>
                     <p>This broadcast will be private on YouTube.</p>
                     <label>Quality<select v-model="profile" :disabled="busy"><option>720p30</option><option>1080p30</option></select></label>
                     <p v-if="state && !state.configured && !statusError" role="status">This workspace’s streaming service needs setup. Contact your workspace administrator.</p>
                     <button class="primary" :disabled="busy || !state?.configured || statusError || !title.trim()">Start YouTube stream</button>
-                    </template>
                 </form>
                 <button v-if="active" class="secondary" :disabled="busy" @click="control(false)">Stop stream</button>
                 <p v-if="actionError" role="alert">{{ actionError }}</p>
@@ -112,8 +111,8 @@ onBeforeUnmount(() => {
 .programme-stream :deep(.stream-trigger) { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
 .sending-dot { width:8px; height:8px; border-radius:50%; background:currentColor; }
 .destination-row { display:flex; align-items:center; gap:10px; }
-.youtube-choice { width:100%; color:inherit; background:transparent; border:0; padding:4px 0; text-align:left; cursor:pointer; }
-.youtube-choice span { margin-inline-start:auto; }
+.youtube-choice { width:100%; color:inherit; background:transparent; border:0; padding:4px 0; text-align:left; text-decoration:none; }
+.youtube-choice span { margin-inline-start:auto; font-size:13px; text-decoration:underline; }
 .youtube-icon { width:32px; flex:none; }
 .youtube-destination { display:grid; gap:12px; padding:14px; background:var(--ui-inset); border:1px solid var(--ui-border); border-radius:8px; }
 .youtube-destination p { margin:0; font-size:13px; }

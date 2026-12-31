@@ -59,8 +59,13 @@ try {
     await page.addStyleTag({
         content: "body > :not(#app) { visibility: hidden !important; }",
     });
-    if (localRecording && pictureDelayMs) {
-        // Move the picture on the MP4 timeline while retaining the encoded samples.
+    const nativeMime = "video/mp4;codecs=avc1.42E01E,mp4a.40.2";
+    const convertAudio = localRecording && !(await page.evaluate(
+        (type) => MediaRecorder.isTypeSupported(type), nativeMime,
+    ));
+    const captureMime = convertAudio ? "video/mp4;codecs=avc1.42E01E,opus" : nativeMime;
+    if (localRecording && (pictureDelayMs || convertAudio)) {
+        // Linux Chrome can encode H.264 with Opus when native AAC is unavailable.
         const shift = pictureDelayMs / 1000;
         encoder = spawn(
             ffmpeg,
@@ -80,10 +85,11 @@ try {
                 "0:v:0",
                 "-map",
                 "0:a:0",
-                "-c",
+                "-c:v",
                 "copy",
-                "-bsf:v",
-                `setts=pts=PTS+${shift}/TB:dts=DTS+${shift}/TB`,
+                "-c:a",
+                convertAudio ? "aac" : "copy",
+                ...(pictureDelayMs ? ["-bsf:v", `setts=pts=PTS+${shift}/TB:dts=DTS+${shift}/TB`] : []),
                 "-movflags",
                 "+delay_moov+default_base_moof+frag_keyframe",
                 "-flush_packets",
@@ -170,7 +176,7 @@ try {
                 .catch(() => finish(1)),
         );
     }
-    await page.evaluate(async (localRecording) => {
+    await page.evaluate(async ({ localRecording, captureMime }) => {
         const stream = await navigator.mediaDevices.getDisplayMedia({
             preferCurrentTab: true,
             systemAudio: "exclude",
@@ -190,7 +196,7 @@ try {
             .getVideoTracks()[0]
             .applyConstraints({ frameRate: { min: 5, ideal: 30, max: 30 } });
         const recorder = new MediaRecorder(stream, {
-            mimeType: "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+            mimeType: captureMime,
             videoBitsPerSecond: 3500000,
             audioBitsPerSecond: 128000,
             videoKeyFrameIntervalDuration: 1000,
@@ -233,7 +239,7 @@ try {
         }
         recorder.start(localRecording ? 1000 : 500);
         window.dispatchEvent(new Event("cuepath:programme-capture-ready"));
-    }, localRecording);
+    }, { localRecording, captureMime });
 } catch {
     // Never log the private receiver URL or browser exception text.
     await finish(1);
