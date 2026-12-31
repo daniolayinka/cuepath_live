@@ -30,12 +30,23 @@ class YouTubeConnectionController extends Controller
 
     public function callback(Request $request, WorkspaceAccess $access, YouTubeChannel $youtube): Response
     {
-        $access->requireFeature($request->user(), 'live_inputs');
-        $pending = $request->session()->pull('youtube_oauth');
-        abort_unless($pending && $pending['user'] === $request->user()->id && $pending['expires'] >= now()->timestamp && is_string($request->query('state')) && hash_equals($pending['state'], $request->query('state')), 403, 'Channel connection expired. Return to Studio and connect again.');
-        if (! $request->filled('code') || $request->query('error')) {
-            return response('Channel connection cancelled. Return to CuePath Studio.');
+        $pending = $request->session()->get('youtube_oauth');
+        $state = $request->query('state');
+        $matches = $pending && $pending['user'] === $request->user()->id
+            && is_string($state) && hash_equals($pending['state'], $state);
+
+        if ($request->query('error') === 'access_denied') {
+            if ($matches) {
+                $request->session()->forget('youtube_oauth');
+            }
+
+            return response()->view('youtube-cancelled')->header('Cache-Control', 'no-store');
         }
+
+        $access->requireFeature($request->user(), 'live_inputs');
+        abort_unless($matches && $pending['expires'] >= now()->timestamp, 403, 'Channel connection expired. Return to Studio and connect again.');
+        $request->session()->forget('youtube_oauth');
+        abort_if($request->has('error') || ! is_string($request->query('code')) || ! $request->filled('code'), 422, 'YouTube could not complete the connection. Return to Studio and try again.');
         $tokens = $youtube->token(['grant_type' => 'authorization_code', 'code' => $request->query('code'), 'code_verifier' => $pending['verifier'], 'redirect_uri' => route('youtube.callback')]);
         abort_unless(filled($tokens['refresh_token'] ?? null), 422, 'Reconnect your YouTube channel and allow CuePath access.');
         $name = $youtube->identify($tokens['access_token']);

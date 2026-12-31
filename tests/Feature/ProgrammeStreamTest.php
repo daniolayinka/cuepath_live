@@ -22,6 +22,34 @@ class ProgrammeStreamTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_youtube_cancellation_is_safe_to_repeat_and_preserves_a_newer_attempt(): void
+    {
+        $owner = User::factory()->create(['paid_until' => now()->addDay(), 'studio_live_until' => now()->addDay()]);
+        $connection = ['name' => 'Existing channel', 'refresh_token' => 'fixture-token'];
+        $owner->forceFill(['youtube_connection' => $connection])->save();
+        $pending = ['state' => 'new', 'user' => $owner->id, 'verifier' => 'fixture', 'expires' => now()->addMinutes(10)->timestamp];
+        $url = route('youtube.callback', ['error' => 'access_denied']);
+        $this->actingAs($owner)->withSession(['youtube_oauth' => $pending]);
+        $this->get($url.'&state=old')->assertOk()->assertSee('Back to Studio')->assertSee(route('studio'))->assertSessionHas('youtube_oauth', $pending);
+        $this->get($url.'&state=new')->assertOk()->assertSessionMissing('youtube_oauth');
+        $this->get($url.'&state=new')->assertOk()->assertSee('YouTube connection cancelled');
+        $pending['expires'] = now()->subMinute()->timestamp;
+        $this->withSession(['youtube_oauth' => $pending])->get($url.'&state=new')->assertOk()->assertSessionMissing('youtube_oauth');
+        $this->assertSame($connection, $owner->fresh()->youtube_connection);
+        Http::assertNothingSent();
+    }
+
+    public function test_youtube_errors_and_expired_success_do_not_exchange_tokens(): void
+    {
+        $owner = User::factory()->create(['paid_until' => now()->addDay(), 'studio_live_until' => now()->addDay()]);
+        $pending = ['state' => 'current', 'user' => $owner->id, 'verifier' => 'fixture', 'expires' => now()->addMinute()->timestamp];
+        $this->actingAs($owner)->withSession(['youtube_oauth' => $pending])
+            ->getJson(route('youtube.callback', ['state' => 'current', 'error' => 'server_error']))->assertUnprocessable()->assertJsonPath('message', 'YouTube could not complete the connection. Return to Studio and try again.');
+        $pending['expires'] = now()->subMinute()->timestamp;
+        $this->withSession(['youtube_oauth' => $pending])->get(route('youtube.callback', ['state' => 'current', 'code' => 'unused']))->assertForbidden();
+        Http::assertNothingSent();
+    }
+
     public function test_stream_has_one_destination_and_survives_reopening_without_recording_or_taking(): void
     {
         $this->actingAs(User::factory()->create(['paid_until' => now()->addWeek(), 'studio_live_until' => now()->addWeek()]));
