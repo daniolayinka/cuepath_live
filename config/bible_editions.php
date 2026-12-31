@@ -1,6 +1,6 @@
 <?php
 
-// YouVersion editions available for local review only. Keys include the provider Bible ID.
+// Local review catalogue. Other environments serve only configured edition codes.
 return [
     'YV-111' => [
         'name' => 'New International Version 2011',

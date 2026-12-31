@@ -14,7 +14,16 @@ class YouVersionBible
 {
     public static function editions(): array
     {
-        return app()->isLocal() && config('services.bible.youversion_key') ? config('bible_editions', []) : [];
+        if (! config('services.bible.youversion_key')) {
+            return [];
+        }
+
+        $catalogue = config('bible_editions', []);
+
+        return app()->isLocal() ? $catalogue : array_intersect_key(
+            $catalogue,
+            array_flip(config('services.bible.youversion_editions', []))
+        );
     }
 
     private function get(string $code, string $suffix = '', array $query = []): array
