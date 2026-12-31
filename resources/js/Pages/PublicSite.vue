@@ -278,7 +278,7 @@ const price = computed(() =>
                             <a :href="studioTrialOffer ? '/start/register' : '/start/billing'" class="public-button"
                                 >{{ studioTrialOffer?.label ?? "Choose Studio" }} <ArrowRight :size="17" /></a
                             ><small class="renewal-note"
-                                >{{ studioTrialOffer?.note ?? "Renew manually. No automatic card debits." }}</small
+                                >{{ studioTrialOffer?.note ?? "Renew manually or choose automatic renewal at checkout." }}</small
                             >
                         </article>
                     </div>

@@ -21,6 +21,7 @@ const props = defineProps({
     checkoutReady: Boolean,
     status: String,
     testCheckout: Object,
+    autoRenewal: Object,
     authenticated: { type: Boolean, default: true },
 });
 const paymentSlug = computed(
@@ -137,6 +138,24 @@ function toggleLive() {
             },
         });
 }
+const autoRenew = ref(false);
+const cancelRenewalForm = useForm({});
+const confirmCancellation = ref(false);
+const hasRenewal = computed(() => Boolean(props.autoRenewal && props.autoRenewal.status !== "cancelled"));
+const renewalStatus = computed(() => ({
+    pending: "Awaiting payment confirmation",
+    active: "Active",
+    cancellation_pending: "Cancellation pending",
+    cancelled: "Cancelled",
+    needs_review: "Needs review",
+    failed: "Payment failed",
+})[props.autoRenewal?.status] ?? "Needs review");
+function cancelAutoRenewal() {
+    cancelRenewalForm.delete("/billing/auto-renewal", {
+        preserveScroll: true,
+        onSuccess: () => { confirmCancellation.value = false; },
+    });
+}
 const testForm = useForm({ interval: "test" });
 const theme = readBrowserValue("cuepath-theme", "-theme");
 const money = (amount) =>
@@ -161,6 +180,16 @@ const selectedPrice = computed(
             form.interval === "annual" ? "annual_amount" : "monthly_amount"
         ] ?? props.plan.prices[form.interval],
 );
+const canEnroll = computed(() =>
+    props.authenticated && props.plan.is_owner && props.checkoutReady &&
+    !props.plan.complimentary_active && !hasRenewal.value &&
+    selectedPlan.value?.public && !switchBlocked.value &&
+    (liveAmount.value === 0 || includeLive.value !== null)
+);
+const recurringTotal = computed(() => selectedPrice.value + (includeLive.value ? liveAmount.value : 0));
+watch([selectedPlan, periodKey, includeLive, recurringTotal, canEnroll, () => selectedPlan.value?.version], () => {
+    autoRenew.value = false;
+});
 function checkout() {
     if (
         !selectedPlan.value ||
@@ -168,12 +197,16 @@ function checkout() {
         (liveAmount.value > 0 && includeLive.value === null)
     )
         return;
+    const consent = canEnroll.value && autoRenew.value
+        ? { auto_renew: true, auto_renew_amount: recurringTotal.value }
+        : {};
     form.transform((data) =>
         catalogLive.value &&
         (includeLive.value === true ||
             (liveAmount.value === 0 && cameraAccess.value))
             ? {
                   ...data,
+                  ...consent,
                   plan_slug: selectedPlan.value.slug,
                   studio_live: true,
                   studio_live_amount: liveAmount.value,
@@ -181,6 +214,7 @@ function checkout() {
               }
             : {
                   ...data,
+                  ...consent,
                   plan_slug: selectedPlan.value.slug,
                   studio_live: false,
                   plan_version: selectedPlan.value.version,
@@ -188,6 +222,7 @@ function checkout() {
     ).post("/billing/checkout", {
         preserveScroll: true,
         onError: async (errors) => {
+            autoRenew.value = false;
             if (!errors.stale_quote) return;
             includeLive.value = null;
             form.plan_slug = selectedPlan.value?.slug ?? "";
@@ -425,6 +460,25 @@ function checkout() {
                 <p v-if="authenticated && !plan.is_owner">
                     Your workspace owner manages Studio Live.
                 </p>
+            </section>
+            <section v-if="authenticated && plan.is_owner && autoRenewal" class="billing-card account-section">
+                <h2>Automatic renewal</h2>
+                <p role="status">{{ renewalStatus }}</p>
+                <p v-if="hasRenewal">
+                    {{ money(autoRenewal.amount) }} per {{ autoRenewal.interval === "annual" ? "year" : "month" }}.
+                    <template v-if="autoRenewal.status === 'active' && autoRenewal.next_charge_at">
+                        Next charge on <time :datetime="autoRenewal.next_charge_at">{{ date(autoRenewal.next_charge_at) }}</time>.
+                    </template>
+                </p>
+                <template v-if="hasRenewal && autoRenewal.status !== 'cancellation_pending'">
+                    <button v-if="!confirmCancellation" type="button" class="billing-pay" @click="confirmCancellation = true">Cancel automatic renewal</button>
+                    <div v-else @keydown.esc="confirmCancellation = false">
+                        <p>Stop future automatic renewals? Your current paid access continues through its expiry date.</p>
+                        <button type="button" class="billing-pay" :disabled="cancelRenewalForm.processing" @click="cancelAutoRenewal">Confirm cancellation</button>
+                        <button type="button" class="billing-pay" :disabled="cancelRenewalForm.processing" @click="confirmCancellation = false">Keep automatic renewal</button>
+                    </div>
+                </template>
+                <p v-for="(error, key) in cancelRenewalForm.errors" :key="key" role="alert" class="billing-error">{{ error }}</p>
             </section>
             <div
                 v-if="!plan.complimentary_active"
@@ -729,10 +783,15 @@ function checkout() {
                             </div>
                         </section>
                         <p class="billing-note">
-                            Pay for one period at a time. No automatic card
-                            charges. Renewing early adds time to your current
-                            access.
+                            This payment buys one {{ form.interval === "annual" ? "year" : "month" }} of access.
+                            Renewing early adds time to your current access.
                         </p>
+                        <label v-if="canEnroll" class="automatic-renewal-choice">
+                            <input type="checkbox" v-model="autoRenew" :disabled="form.processing" />
+                            <span>Automatically renew {{ selectedPlan.name }} at {{ money(recurringTotal) }}
+                            every {{ form.interval === "annual" ? "year" : "month" }} using my card through Squad.
+                            I can cancel future renewals in Billing.</span>
+                        </label>
                         <div
                             v-if="form.errors.stale_quote"
                             ref="quoteNotice"
@@ -1093,6 +1152,8 @@ function checkout() {
     color: var(--muted);
     flex: none;
 }
+.automatic-renewal-choice { display: flex; align-items: baseline; gap: .6rem; padding-block: .75rem; }
+.automatic-renewal-choice input { flex: none; }
 .billing-note {
     font-size: 12px;
     line-height: 1.7;

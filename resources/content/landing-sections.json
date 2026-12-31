@@ -668,7 +668,7 @@
             {
                 "key": "pricing_17",
                 "label": "Renewal note",
-                "default": "Renew manually. No automatic card debits."
+                "default": "Renew manually or choose automatic renewal at checkout."
             },
             {
                 "key": "pricing_18",
