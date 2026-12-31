@@ -229,6 +229,43 @@ class BillingWorkflowTest extends TestCase
         $this->assertFalse(app(WorkspaceAccess::class)->paid($user->fresh()));
     }
 
+    public function test_allowlisted_owner_can_use_their_one_time_price_once_and_resume_the_pending_checkout(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $member = User::factory()->create(['account_owner_id' => $owner->id]);
+        config(['billing.test_checkout.enabled' => true, 'billing.test_checkout.emails' => [$owner->email, $other->email, $member->email],
+            'billing.test_checkout.one_time_amounts' => [Str::lower($owner->email) => 10000, Str::lower($member->email) => 10000]]);
+        $checkout = 'https://sandbox-pay.squadco.com/private-test';
+        Http::fake(['*/transaction/initiate' => Http::response(['data' => ['checkout_url' => $checkout]])]);
+        $this->actingAs($member)->postJson('/billing/checkout', ['interval' => 'test'])->assertForbidden();
+        $this->actingAs($other)->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout.amount', 100000)->etc());
+        $this->actingAs($owner)->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout.amount', 10000)->etc());
+        $this->post('/billing/checkout', ['interval' => 'test'])->assertRedirect($checkout);
+        $this->post('/billing/checkout', ['interval' => 'test'])->assertRedirect($checkout);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request['amount'] === 10000 && $request['is_recurring'] === false);
+        $payment = DB::table('billing_payments')->where('user_id', $owner->id)->sole();
+        Http::fake(['*/transaction/verify/'.$payment->reference => Http::response($this->verified($owner, $payment->reference))]);
+        $this->get('/billing/return/'.$payment->reference)->assertRedirect('/billing');
+        $this->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout', null)->etc());
+        $this->postJson('/billing/checkout', ['interval' => 'test'])->assertUnprocessable();
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+        $this->assertDatabaseHas('billing_payments', ['id' => $payment->id, 'amount' => 10000, 'status' => 'paid']);
+    }
+
+    public function test_override_is_still_private_and_an_inflight_initiation_cannot_create_another_checkout(): void
+    {
+        $owner = User::factory()->create();
+        config(['billing.test_checkout.enabled' => true, 'billing.test_checkout.one_time_amounts' => [Str::lower($owner->email) => 10000]]);
+        $this->actingAs($owner)->postJson('/billing/checkout', ['interval' => 'test'])->assertUnprocessable();
+        config(['billing.test_checkout.emails' => [$owner->email]]);
+        $this->order($owner, 'test', 10000);
+        $this->postJson('/billing/checkout', ['interval' => 'test'])->assertUnprocessable()->assertJsonValidationErrors('payment');
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('billing_payments', 1);
+    }
+
     public function test_previously_initiated_private_payment_verifies_at_its_recorded_price(): void
     {
         $this->freezeTime();
