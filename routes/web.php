@@ -120,6 +120,9 @@ Route::get('/email-preferences/{user}', [CustomerPreferencesController::class, '
 Route::get('/email-settings', [CustomerPreferencesController::class, 'account'])->middleware('auth')->name('preferences.account');
 Route::post('/email-preferences/{user}', [CustomerPreferencesController::class, 'update'])->whereNumber('user')->middleware(['signed:relative', 'throttle:6,1'])->name('preferences.update');
 
+Route::get('/{destination}', [PublicSiteController::class, 'destination'])
+    ->where('destination', '(?:features|use-cases|docs)/[a-z0-9-]+|docs|faq|testimonials')
+    ->name('public.destination');
 Route::get('/features', [PublicSiteController::class, 'show'])->name('public.features');
 Route::domain(parse_url(config('customer.public_url'), PHP_URL_HOST))->get('/', [PublicSiteController::class, 'show'])->name('public.home');
 Route::domain('www.'.parse_url(config('customer.public_url'), PHP_URL_HOST))->get('/', fn () => redirect()->away(config('customer.public_url')));

@@ -1,4 +1,6 @@
 <script setup>
+import StudioLiveFeatures from "./StudioLiveFeatures.vue";
+import PublicNavigation from "./PublicNavigation.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import StudioPlanBenefits from "./StudioPlanBenefits.vue";
 import {
@@ -15,15 +17,10 @@ import {
     ArrowUpRight,
     Check,
     ChevronDown,
-    Menu,
-    X,
-    BookOpen,
-    Quote,
     Monitor,
     Layers,
     Users,
     Smartphone,
-    Mic,
     FileText,
 } from "lucide-vue-next";
 import PublicSeo from "./PublicSeo.vue";
@@ -60,7 +57,6 @@ const props = defineProps({
     faqs: { type: Array, default: () => [] },
     preview: Boolean,
 });
-const menuOpen = ref(false);
 const heroMotionPaused = ref(false);
 const heroColumns = [
     ["hero_image_1", "hero_image_2", "hero_image_3"],
@@ -89,20 +85,19 @@ const demoScrollStyle = computed(() =>
         ? {
               "--demo-header-height": `${demoHeaderHeight.value}px`,
               "--demo-stage-height": `${demoStageHeight.value}px`,
-              height: `${demoTrackHeight.value}px`,
+              "--demo-track-height": `${demoTrackHeight.value}px`,
           }
         : undefined,
 );
-const screens = computed(() =>
-    landingSections
-        .find((section) => section.key === "demo")
-        .images.map((field, index) => ({
-            label: copy(`demo_tab_${index + 1}`),
-            caption: copy(`demo_caption_${index + 1}`),
-            image: imageUrl(field.key),
-            alt: imageAlt(field.key),
-        })),
-);
+// Keep existing CMS slot identities when adding a chapter between Graphics and Media.
+const demoChapters = [[1, "bible"], [2, "song"], [3, "lower_third"], [6, "transcribe"], [4, "video"], [5, "file"]];
+const screens = computed(() => demoChapters.map(([slot, glyph]) => ({
+    glyph,
+    label: copy(`demo_tab_${slot}`),
+    caption: copy(`demo_caption_${slot}`),
+    image: imageUrl(`demo_screen_${slot}`),
+    alt: imageAlt(`demo_screen_${slot}`),
+})));
 // Keep decoded layers mounted. Only the incoming/outgoing opacity changes;
 // neither image URLs nor the panel's geometry change as the user scrolls.
 watch(activeDemo, (index) => {
@@ -146,7 +141,7 @@ function queueDemoScroll() {
 function measureDemo() {
     scrollDemoEnabled.value =
         !motionPreference?.matches && window.innerHeight >= 600;
-    demoHeaderHeight.value = header.value?.offsetHeight || 80;
+    demoHeaderHeight.value = header.value?.$el?.offsetHeight || 80;
     demoStageHeight.value = window.innerHeight - demoHeaderHeight.value;
     const step = Math.max(280, Math.min(520, window.innerHeight * 0.65));
     demoTrackHeight.value = demoStageHeight.value + step * screens.value.length;
@@ -232,32 +227,41 @@ const price = computed(() =>
 );
 const highlights = computed(() => [
     {
-        icon: BookOpen,
+        glyph: "bible",
+        images: [{ key: "feature_scripture" }],
         title: copy("feature_1_title"),
         text: copy("feature_1_text"),
     },
     {
-        icon: Quote,
+        glyph: "excerpt",
+        images: [{ key: "feature_graphics" }],
         title: copy("feature_2_title"),
         text: copy("feature_2_text"),
     },
     {
-        icon: FileText,
+        glyph: "video",
+        images: [{ key: "feature_video" }],
         title: copy("feature_3_title"),
         text: copy("feature_3_text"),
     },
     {
         icon: Layers,
+        images: [{ key: "feature_background" }],
         title: copy("feature_4_title"),
         text: copy("feature_4_text"),
     },
     {
-        icon: Mic,
+        glyph: "transcribe",
+        images: [{ key: "feature_transcript" }],
         title: copy("feature_5_title"),
         text: copy("feature_5_text"),
     },
     {
         icon: Users,
+        images: [
+            { key: "feature_workspace_owner", caption: "Owner preview" },
+            { key: "feature_workspace_member", caption: "Member preview" },
+        ],
         title: copy("feature_6_title"),
         text: copy("feature_6_text"),
     },
@@ -279,60 +283,7 @@ const highlights = computed(() => [
             Private preview · saved draft
         </div>
         <a class="skip-link" href="#main-content">Skip to content</a>
-        <header ref="header" class="site-header">
-            <div class="wide header-inner">
-                <a class="brand brand-light" href="/" aria-label="CuePath home"
-                    ><img
-                        :src="'/brand/cuepath-white.svg'"
-                        width="44"
-                        height="38"
-                        alt=""
-                    /><span>CuePath</span></a
-                >
-                <nav class="desktop-nav" aria-label="Main navigation">
-                    <a href="#features">Product</a
-                    ><a href="#use-cases">Use cases</a
-                    ><a href="#pricing">Pricing</a><a href="/blog">Blog</a
-                    ><a href="#faq">FAQ</a>
-                </nav>
-                <div class="header-actions">
-                    <a class="sign-in" href="/start/login">Sign in</a
-                    ><a class="button button-small" href="/start/register"
-                        >Start free</a
-                    ><button
-                        class="menu-toggle"
-                        :aria-expanded="menuOpen"
-                        aria-controls="landing-menu"
-                        :aria-label="
-                            menuOpen ? 'Close navigation' : 'Open navigation'
-                        "
-                        @click="menuOpen = !menuOpen"
-                    >
-                        <component :is="menuOpen ? X : Menu" :size="24" />
-                    </button>
-                </div>
-            </div>
-            <nav
-                v-if="menuOpen"
-                id="landing-menu"
-                class="mobile-nav"
-                aria-label="Mobile navigation"
-            >
-                <a
-                    v-for="[label, href] in [
-                        ['Product', '#features'],
-                        ['Use cases', '#use-cases'],
-                        ['Pricing', '#pricing'],
-                        ['Blog', '/blog'],
-                        ['FAQ', '#faq'],
-                    ]"
-                    :key="href"
-                    :href="href"
-                    @click="menuOpen = false"
-                    >{{ label }}<ArrowUpRight :size="17"
-                /></a>
-            </nav>
-        </header>
+        <PublicNavigation ref="header" />
         <main id="main-content">
             <section class="hero" aria-labelledby="hero-title">
                 <div class="wide hero-inner">
@@ -410,6 +361,7 @@ const highlights = computed(() => [
             <section
                 id="product-demo"
                 ref="demo"
+                :style="demoScrollStyle"
                 class="demo-section section"
                 :class="{ 'is-scroll-demo': scrollDemoEnabled }"
                 tabindex="-1"
@@ -424,7 +376,6 @@ const highlights = computed(() => [
                 <div
                     ref="demoTrack"
                     class="demo-scroll-track"
-                    :style="demoScrollStyle"
                 >
                     <div ref="demoStage" class="demo-sticky">
                         <div class="wide">
@@ -511,7 +462,7 @@ const highlights = computed(() => [
                                         changeDemo(screens.length - 1, $event)
                                     "
                                 >
-                                    {{ screen.label }}
+                                    <CuePathGlyph :name="screen.glyph" :variant="activeDemo === index ? 'solid' : 'outline'" :size="16" /> {{ screen.label }}
                                 </button>
                             </div>
                             <p class="demo-caption" aria-live="polite">
@@ -552,37 +503,21 @@ const highlights = computed(() => [
                     <p class="eyebrow ink-eyebrow">{{ copy("use_cases_1") }}</p>
                     <h2 id="use-cases-title">{{ copy("use_cases_2") }}</h2>
                     <div class="use-case-grid">
-                        <article>
+                        <article v-for="(offset, index) in [3, 7, 11]" :key="offset">
                             <div class="case-number">
-                                {{ copy("use_cases_3") }}
+                                {{ copy(`use_cases_${offset + 0}`) }}
                             </div>
-                            <h3>{{ copy("use_cases_4") }}</h3>
-                            <p>{{ copy("use_cases_5") }}</p>
+                            <h3>{{ copy(`use_cases_${offset + 1}`) }}</h3>
+                            <p>{{ copy(`use_cases_${offset + 2}`) }}</p>
                             <img
-                                :src="imageUrl('use_cases_image_1')"
-                                :alt="imageAlt('use_cases_image_1')"
+                                v-if="imageUrl(`use_cases_image_${index + 1}`)"
+                                :src="imageUrl(`use_cases_image_${index + 1}`)"
+                                :alt="imageAlt(`use_cases_image_${index + 1}`)"
                                 width="423"
                                 height="238"
                                 loading="lazy"
-                            /><a href="/features" class="text-link"
-                                >{{ copy("use_cases_6")
-                                }}<ArrowUpRight :size="18"
-                            /></a>
-                        </article>
-                        <article>
-                            <div class="case-number">
-                                {{ copy("use_cases_7") }}
-                            </div>
-                            <h3>{{ copy("use_cases_8") }}</h3>
-                            <p>{{ copy("use_cases_9") }}</p>
-                            <img
-                                :src="imageUrl('use_cases_image_2')"
-                                :alt="imageAlt('use_cases_image_2')"
-                                width="423"
-                                height="238"
-                                loading="lazy"
-                            /><a href="/features" class="text-link"
-                                >{{ copy("use_cases_10")
+                            /><a :href="['/features#use-case-worship', '/features#use-case-conferences', '/features#use-case-workshops'][index]" class="text-link"
+                                >{{ copy(`use_cases_${offset + 3}`)
                                 }}<ArrowUpRight :size="18"
                             /></a>
                         </article>
@@ -641,7 +576,9 @@ const highlights = computed(() => [
                             v-for="feature in highlights"
                             :key="feature.title"
                         >
+                            <CuePathGlyph v-if="feature.glyph" brand :name="feature.glyph" variant="solid" :size="25" />
                             <component
+                                v-else
                                 :is="feature.icon"
                                 :size="25"
                                 :stroke-width="1.5"
@@ -649,12 +586,22 @@ const highlights = computed(() => [
                             />
                             <h3>{{ feature.title }}</h3>
                             <p>{{ feature.text }}</p>
+                            <div class="feature-captures">
+                                <figure v-for="image in feature.images.filter(item => imageUrl(item.key))" :key="image.key">
+                                    <img :src="imageUrl(image.key)" :alt="imageAlt(image.key)" loading="lazy" />
+                                    <figcaption v-if="image.caption">{{ image.caption }}</figcaption>
+                                </figure>
+                            </div>
                         </article>
                     </div>
                     <p class="feature-footnote">{{ copy("features_4") }}</p>
                 </div>
             </section>
             <section class="outputs-section section">
+                <div class="wide output-inner camera-workflow">
+                    <img v-if="imageUrl('camera_setup')" class="workflow-shot" :src="imageUrl('camera_setup')" :alt="imageAlt('camera_setup')" loading="lazy" width="1440" height="808" />
+                    <div><h2>{{ copy("camera_heading") }}</h2><p>{{ copy("camera_body") }}</p></div>
+                </div>
                 <div class="wide output-inner">
                     <div class="output-visual">
                         <img
@@ -718,8 +665,8 @@ const highlights = computed(() => [
                         <img
                             :src="imageUrl('companion_image_1')"
                             :alt="imageAlt('companion_image_1')"
-                            width="390"
-                            height="844"
+                            width="876"
+                            height="1602"
                             loading="lazy"
                         />
                         <figcaption>{{ copy("companion_8") }}</figcaption>
@@ -829,6 +776,7 @@ const highlights = computed(() => [
                                     >
                                 </p>
                                 <p>{{ copy("live_intro") }}</p>
+                <StudioLiveFeatures />
                                 <a
                                     href="/start/billing"
                                     class="button button-outline"
@@ -941,6 +889,9 @@ const highlights = computed(() => [
 .landing :is(a, button, summary, [tabindex]):focus-visible {
     outline: 3px solid var(--cuepath-focus);
     outline-offset: 5px;
+}
+.landing .demo-tabs button:focus-visible {
+    outline-color: var(--cuepath-navy);
 }
 .footer-description {
     white-space: pre-line;
@@ -1285,10 +1236,12 @@ const highlights = computed(() => [
     border-color: var(--cuepath-navy);
 }
 .demo-section .section-heading {
+    max-width: 980px;
     margin-bottom: 34px;
 }
-.demo-section h2 {
-    font-size: var(--cuepath-type-display);
+#demo-title {
+    font-size: min(47px, var(--cuepath-type-display));
+    font-weight: var(--cuepath-weight-hero, 700);
 }
 .demo-section .section-heading > p {
     font-size: var(--cuepath-type-lead);
@@ -1365,13 +1318,13 @@ const highlights = computed(() => [
 }
 .use-case-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     margin-top: 50px;
-    gap: 70px;
+    gap: 28px;
 }
 .use-case-grid article + article {
     border-left: 1px solid var(--cuepath-border);
-    padding-left: 70px;
+    padding-left: 28px;
 }
 .case-number {
     font-size: 11px;
@@ -1466,10 +1419,13 @@ const highlights = computed(() => [
     margin-top: 48px;
 }
 .feature-grid article {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     padding: 30px 0 20px;
     border-top: 1px solid var(--cuepath-border);
 }
-.feature-grid svg {
+.feature-grid :is(svg, .cuepath-glyph) {
     color: var(--cuepath-ink);
     margin-bottom: 24px;
 }
@@ -1481,6 +1437,21 @@ const highlights = computed(() => [
     color: var(--cuepath-ink-muted);
     max-width: 340px;
 }
+.feature-captures {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-top: auto;
+    padding-top: 1rem;
+    box-sizing: content-box;
+}
+.feature-captures figure { flex: 1; min-width: 0; margin: 0; }
+.feature-captures img { display: block; width: 100%; height: auto; }
+.feature-captures figcaption { margin-top: 4px; font-size: 12px; }
+.workflow-shot { display: block; width: 100%; height: auto; margin-top: 1rem; }
+.camera-workflow { margin-bottom: clamp(2rem, 5vw, 5rem); }
 .feature-footnote {
     margin: 12px 0 0 !important;
     color: var(--cuepath-ink-muted);
@@ -1578,6 +1549,7 @@ const highlights = computed(() => [
 }
 .phone-capture img {
     display: block;
+    height: auto;
     width: 100%;
     border: 1px solid var(--cuepath-border);
     border-radius: 15px;
@@ -1818,6 +1790,9 @@ const highlights = computed(() => [
 .demo-scroll-track {
     position: relative;
 }
+.is-scroll-demo .demo-scroll-track {
+    height: var(--demo-track-height);
+}
 .is-scroll-demo .demo-sticky {
     position: sticky;
     top: var(--demo-header-height);
@@ -1827,6 +1802,7 @@ const highlights = computed(() => [
     align-items: center;
     background: var(--cuepath-surface-demo);
 }
+.is-scroll-demo .section-heading,
 .is-scroll-demo .demo-surface {
     width: min(100%, calc((var(--demo-stage-height) - 180px) * 1460 / 808));
 }
@@ -2107,9 +2083,6 @@ const highlights = computed(() => [
         padding-bottom: 0;
     }
 
-    .demo-section h2 {
-        font-size: var(--cuepath-type-display);
-    }
     .section-heading {
         margin-bottom: 30px;
     }
@@ -2197,7 +2170,7 @@ const highlights = computed(() => [
         position: relative;
         padding: 24px 0 15px 44px;
     }
-    .feature-grid svg {
+    .feature-grid :is(svg, .cuepath-glyph) {
         position: absolute;
         left: 0;
         top: 27px;

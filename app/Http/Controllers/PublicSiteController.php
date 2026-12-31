@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\PlanCatalog;
 use App\PublicContent;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Response;
 
@@ -17,6 +18,24 @@ class PublicSiteController extends Controller
         $seo['type'] = 'website';
 
         return $content->render('LegalPage', ['content' => $page], $seo);
+    }
+
+    public function destination(string $destination, PublicContent $content): Response|RedirectResponse
+    {
+        $pages = json_decode(file_get_contents(resource_path('content/public-destinations.json')), true, flags: JSON_THROW_ON_ERROR);
+        abort_unless(isset($pages[$destination]), 404);
+        if (isset($pages[$destination]['anchor'])) {
+            return redirect('/features#'.$pages[$destination]['anchor'], 301);
+        }
+
+        $page = $pages[$destination];
+        $data = ['title' => $page['title'], 'meta_title' => $page['title'].' · CuePath', 'meta_description' => $page['intro'], 'hero_description' => $page['intro'], 'sections' => $page['sections']];
+
+        return $content->render('PublicDestination', [
+            'path' => $destination,
+            'content' => $data,
+            'faqs' => $destination === 'faq' ? $content->faqs() : [],
+        ], $content->seo($data, '/'.$destination));
     }
 
     public function show(Request $request, PublicContent $content): Response

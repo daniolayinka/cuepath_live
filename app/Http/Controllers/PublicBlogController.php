@@ -50,7 +50,8 @@ class PublicBlogController extends Controller
 
     public function sitemap(PublicContent $content): HttpResponse
     {
-        $urls = [];
+        $destinations = json_decode(file_get_contents(resource_path('content/public-destinations.json')), true, flags: JSON_THROW_ON_ERROR);
+        $urls = array_map(fn (string $path): string => rtrim(config('customer.public_url'), '/').'/'.$path, array_filter(array_keys($destinations), fn (string $path): bool => ! isset($destinations[$path]['anchor'])));
         foreach (['page', 'post'] as $kind) {
             foreach ($content->published($kind)->get() as $entry) {
                 $data = $content->decode($entry->published);

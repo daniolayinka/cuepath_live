@@ -1,4 +1,6 @@
 <script setup>
+import StudioLiveFeatures from "../Components/StudioLiveFeatures.vue";
+import PublicNavigation from "../Components/PublicNavigation.vue";
 import StudioPlanBenefits from "../Components/StudioPlanBenefits.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { Head, Link, useForm } from "@inertiajs/vue3";
@@ -195,6 +197,7 @@ function checkout() {
 }
 </script>
 <template>
+    <PublicNavigation v-if="!authenticated" />
     <main
         class="billing-page"
         :class="{
@@ -207,7 +210,7 @@ function checkout() {
             title="Plan and billing · CuePath"
         />
         <Head><link rel="stylesheet" href="/marketing/fonts.css" /></Head>
-        <header class="billing-header">
+        <header v-if="authenticated" class="billing-header">
             <a href="/" class="billing-brand"
                 ><BrandLogo /><strong>CuePath</strong></a
             ><a
@@ -322,6 +325,7 @@ function checkout() {
                     transcription and the private OBS output link are included
                     in Studio.
                 </p>
+                <StudioLiveFeatures />
                 <div
                     v-if="
                         authenticated &&
@@ -590,6 +594,15 @@ function checkout() {
                                     Live camera switching — Prepare the next
                                     camera in Preview and choose when it goes on
                                     air.
+                                </li>
+                                <li>
+                                    Local programme recording —
+                                    Where enabled, save the finished picture and sound to your
+                                    device.
+                                </li>
+                                <li>
+                                    Direct livestreaming — Where enabled, stream
+                                    your programme to YouTube (beta). Facebook streaming is coming soon.
                                 </li>
                             </ul>
                             <a

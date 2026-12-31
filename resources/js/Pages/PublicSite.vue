@@ -1,8 +1,11 @@
 <script setup>
+import StudioLiveFeatures from "../Components/StudioLiveFeatures.vue";
+import FeatureGlossary from "../Components/FeatureGlossary.vue";
+import PublicNavigation from "../Components/PublicNavigation.vue";
 import StudioPlanBenefits from "../Components/StudioPlanBenefits.vue";
 import { computed, ref } from "vue";
 import { Head } from "@inertiajs/vue3";
-import { ArrowRight, Check, Menu, X, Play, ChevronDown } from "lucide-vue-next";
+import { ArrowRight, Check, Play, ChevronDown } from "lucide-vue-next";
 import BrandLogo from "../Components/BrandLogo.vue";
 import PublicLanding from "../Components/PublicLanding.vue";
 import PublicSeo from "../Components/PublicSeo.vue";
@@ -17,36 +20,7 @@ const props = defineProps({
     faqs: { type: Array, default: () => [] },
     preview: Boolean,
 });
-const menuOpen = ref(false);
 const annual = ref(false);
-const activeScreen = ref(0);
-const screens = [
-    {
-        label: "Excerpts",
-        image: "/marketing/studio-excerpts.jpg",
-        alt: "CuePath studio with the excerpt library, a demonstration quote, Preview and Live monitors",
-        title: "Make the next moment your own.",
-        text: "Choose an excerpt, check the layout and prepare your next cue while the current screen stays live.",
-    },
-    {
-        label: "Lower thirds",
-        image: "/marketing/studio-lower-thirds.jpg",
-        alt: "CuePath lower thirds workspace previewing a demonstration speaker introduction",
-        title: "Put a name to the moment.",
-        text: "Keep speaker names and roles together in reusable groups. Preview each introduction before sending it to the audience.",
-    },
-    {
-        label: "Documents",
-        image: "/marketing/studio-documents.jpg",
-        alt: "CuePath document workspace with a demonstration Word document, page thumbnails and output monitors",
-        title: "Bring your documents to the screen.",
-        text: "Present PDF and PowerPoint pages, or turn Word text into landscape slides. Browse the pages and choose what comes next.",
-    },
-];
-function selectScreen(index, event) {
-    activeScreen.value = (index + screens.length) % screens.length;
-    event.currentTarget.parentElement.children[activeScreen.value].focus();
-}
 const price = computed(() =>
     new Intl.NumberFormat("en-NG", {
         style: "currency",
@@ -77,53 +51,7 @@ const price = computed(() =>
         </div>
         <Head><link rel="stylesheet" href="/marketing/fonts.css" /></Head>
         <a class="public-skip" href="#main-content">Skip to content</a>
-        <header class="public-header">
-            <div class="public-container nav-inner">
-                <a href="/" class="public-brand" aria-label="CuePath home"
-                    ><BrandLogo /><strong>CuePath</strong></a
-                >
-                <nav class="desktop-navigation" aria-label="Public navigation">
-                    <a href="#features">Features</a
-                    ><a href="#how-it-works">How it works</a
-                    ><a href="#pricing">Pricing</a><a href="/blog">Blog</a>
-                </nav>
-                <div class="nav-actions">
-                    <a :href="'/start/login'">Sign in</a
-                    ><a :href="'/start/register'" class="public-button compact"
-                        >Start free</a
-                    ><button
-                        class="mobile-menu-toggle"
-                        :aria-expanded="menuOpen"
-                        aria-controls="mobile-navigation"
-                        :aria-label="
-                            menuOpen ? 'Close navigation' : 'Open navigation'
-                        "
-                        @click="menuOpen = !menuOpen"
-                    >
-                        <component :is="menuOpen ? X : Menu" :size="22" />
-                    </button>
-                </div>
-            </div>
-            <nav
-                v-if="menuOpen"
-                id="mobile-navigation"
-                class="mobile-navigation"
-                aria-label="Mobile navigation"
-            >
-                <a
-                    v-for="[label, target] in [
-                        ['Features', '#features'],
-                        ['How it works', '#how-it-works'],
-                        ['Pricing', '#pricing'],
-                        ['Blog', '/blog'],
-                    ]"
-                    :key="target"
-                    :href="target"
-                    @click="menuOpen = false"
-                    >{{ label }}</a
-                >
-            </nav>
-        </header>
+        <PublicNavigation />
         <main id="main-content">
             <section class="public-hero">
                 <div class="public-container">
@@ -172,7 +100,7 @@ const price = computed(() =>
                     <figure class="studio-capture hero-capture">
                         <img
                             :src="'/marketing/studio-excerpts.jpg'"
-                            :alt="screens[0].alt"
+                            alt="CuePath Studio excerpt library with Preview and Live monitors"
                             width="1460"
                             height="808"
                             fetchpriority="high"
@@ -225,98 +153,7 @@ const price = computed(() =>
                     </article>
                 </div>
             </section>
-            <section id="features" class="product-gallery chapter-tinted">
-                <div class="public-container section-space">
-                    <div class="section-heading-row">
-                        <div>
-                            <p class="public-kicker">A CLOSER LOOK</p>
-                            <h2>
-                                The tools behind<br />your next live moment.
-                            </h2>
-                        </div>
-                        <p class="section-intro">
-                            A single studio for your content and your output.
-                            Explore actual screens from the working app.
-                        </p>
-                    </div>
-                    <div
-                        class="screen-tabs"
-                        role="tablist"
-                        aria-label="Explore studio screens"
-                    >
-                        <button
-                            v-for="(screen, index) in screens"
-                            :id="'screen-tab-' + index"
-                            :key="screen.label"
-                            role="tab"
-                            :aria-selected="activeScreen === index"
-                            aria-controls="studio-screen"
-                            :tabindex="activeScreen === index ? 0 : -1"
-                            @click="activeScreen = index"
-                            @keydown.right.prevent="
-                                selectScreen(activeScreen + 1, $event)
-                            "
-                            @keydown.left.prevent="
-                                selectScreen(activeScreen - 1, $event)
-                            "
-                            @keydown.home.prevent="selectScreen(0, $event)"
-                            @keydown.end.prevent="
-                                selectScreen(screens.length - 1, $event)
-                            "
-                        >
-                            {{ screen.label }}
-                        </button>
-                    </div>
-                    <div
-                        id="studio-screen"
-                        role="tabpanel"
-                        :aria-labelledby="'screen-tab-' + activeScreen"
-                        tabindex="0"
-                    >
-                        <figure class="studio-capture">
-                            <img
-                                :src="screens[activeScreen].image"
-                                :alt="screens[activeScreen].alt"
-                                width="1460"
-                                height="808"
-                                loading="lazy"
-                            />
-                        </figure>
-                        <div class="screen-description">
-                            <h3>{{ screens[activeScreen].title }}</h3>
-                            <p>{{ screens[activeScreen].text }}</p>
-                        </div>
-                    </div>
-                    <div class="capability-grid">
-                        <article>
-                            <span>01 / WORSHIP</span>
-                            <h3>Keep the words flowing.</h3>
-                            <p>
-                                A searchable song library, saved favourites and
-                                numbered slides are included with paid access.
-                            </p>
-                        </article>
-                        <article>
-                            <span>02 / MEDIA</span>
-                            <h3>Make space for more.</h3>
-                            <p>
-                                Bring video, images and slideshows into your
-                                presentation, with a separate preview before you
-                                send.
-                            </p>
-                        </article>
-                        <article>
-                            <span>03 / LIVE WORDS</span>
-                            <h3>Let every message land.</h3>
-                            <p>
-                                Review transcribed paragraphs before displaying
-                                them, and use a scrolling ticker for
-                                announcements.
-                            </p>
-                        </article>
-                    </div>
-                </div>
-            </section>
+            <FeatureGlossary />
             <section class="companion-section public-container section-space">
                 <div>
                     <p class="public-kicker">THE PHONE COMPANION</p>
@@ -383,8 +220,8 @@ const price = computed(() =>
                     </div>
                     <div class="pricing-grid">
                         <article class="public-plan">
-                            <h3>Free Bible</h3>
-                            <p class="plan-price">₦0</p>
+                            <h3>CuePath Studio Bible</h3>
+                            <p class="plan-price">Free</p>
                             <p>
                                 Present Scripture on a projector, or add
                                 CuePath’s live output link as a source in OBS.
@@ -427,11 +264,17 @@ const price = computed(() =>
                                 >
                             </p>
                             <p>
-                                Switch cameras, mix audio and bring graphics,
-                                captions and media on screen as the event
-                                unfolds.
+                                Cue lyrics, graphics, slides and media, edit
+                                live captions and send your complete programme
+                                to OBS through a single URL.
                             </p>
                             <StudioPlanBenefits :plan="defaultPaidPlan" />
+                            <section v-if="defaultPaidPlan?.features?.includes('video') && defaultPaidPlan.studio_live">
+                                <h4>Studio Live · Optional add-on</h4>
+                                <p>Connect professional cameras and remote feeds, preview each shot and take it live.</p>
+                <StudioLiveFeatures />
+                                <a href="/pricing">View Studio Live details</a>
+                            </section>
                             <a :href="studioTrialOffer ? '/start/register' : '/start/billing'" class="public-button"
                                 >{{ studioTrialOffer?.label ?? "Choose Studio" }} <ArrowRight :size="17" /></a
                             ><small class="renewal-note"

@@ -1,4 +1,5 @@
 <script setup>
+import PublicNavigation from "../Components/PublicNavigation.vue";
 import { Head } from "@inertiajs/vue3";
 import BrandLogo from "../Components/BrandLogo.vue";
 import PublicSeo from "../Components/PublicSeo.vue";
@@ -31,14 +32,7 @@ const date = (value) =>
         <div v-if="preview" class="preview-banner">
             Private preview · saved draft <a :href="backUrl">Back to editor</a>
         </div>
-        <header>
-            <a href="/" class="brand"><BrandLogo /><strong>CuePath</strong></a>
-            <nav aria-label="Public navigation">
-                <a href="/features">Features</a><a href="/pricing">Pricing</a
-                ><a href="/blog" aria-current="page">Blog</a
-                ><a :href="'/start/login'">Sign in</a>
-            </nav>
-        </header>
+        <PublicNavigation />
         <main id="blog-main">
             <article v-if="article" class="article">
                 <a href="/blog" class="back">← All articles</a>
@@ -118,7 +112,6 @@ const date = (value) =>
     color: #171d35;
     font-family: "Plus Jakarta Sans", Arial, sans-serif;
 }
-header,
 footer {
     max-width: 1180px;
     margin: auto;
@@ -354,13 +347,6 @@ a:focus-visible {
 @media (max-width: 540px) {
     .posts {
         grid-template-columns: 1fr;
-    }
-    header {
-        align-items: flex-start;
-        flex-wrap: wrap;
-    }
-    header nav {
-        gap: 18px;
     }
     main {
         padding-inline: 20px;

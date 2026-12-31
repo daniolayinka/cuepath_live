@@ -38,12 +38,58 @@
         <noscript>
             <style>#app { display: none; }</style>
             <main class="public-fallback" style="max-width:960px;margin:40px auto;padding:24px;font-family:Arial,sans-serif;line-height:1.7">
-                <nav aria-label="Public navigation"><a href="/">CuePath</a> · <a href="/features">Features</a> · <a href="/pricing">Pricing</a> · <a href="/blog">Blog</a></nav>
+                @php($destinations = json_decode(file_get_contents(resource_path('content/public-destinations.json')), true, flags: JSON_THROW_ON_ERROR))
+                <nav aria-label="Public navigation">
+                    <a href="/">CuePath</a>
+                    @foreach(['Product', 'Use cases', 'Pricing', 'Resources'] as $group)
+                        @if($group === 'Pricing')
+                            <a href="/pricing">Pricing</a>
+                        @else
+                            <details><summary>{{ $group }}</summary>
+                                @if($group === 'Product')<a href="/features">All features</a>@endif
+                                <ul>
+                                    @foreach($destinations as $slug => $item)
+                                        @if($item['group'] === $group || ($group === 'Product' && str_starts_with($slug, 'features/')))
+                                            <li><a href="{{ isset($item['anchor']) ? '/features#'.$item['anchor'] : '/'.$slug }}">{{ $item['title'] }}</a></li>
+                                        @endif
+                                    @endforeach
+                                    @if($group === 'Resources')<li><a href="/blog">Blog</a></li>@endif
+                                </ul>
+                            </details>
+                        @endif
+                    @endforeach
+                    <a href="/start/login">Sign in</a> · <a href="/start/register">Start free</a>
+                </nav>
+                @if(request()->is('docs'))
+                    <ul>
+                        @foreach($destinations as $slug => $item)
+                            @if($item['group'] === 'Help guides')<li><a href="{{ isset($item['anchor']) ? '/features#'.$item['anchor'] : '/'.$slug }}">{{ $item['title'] }}</a></li>@endif
+                        @endforeach
+                    </ul>
+                @endif
                 <h1>{{ $publicFallback['hero_title'] ?? $publicFallback['title'] }}</h1>
                 <p>{{ $publicFallback['hero_description'] ?? $publicFallback['excerpt'] ?? '' }}</p>
                 @if(!empty($publicFallback['author']))<p>By {{ $publicFallback['author'] }}</p>@endif
                 @if(!empty($publicFallback['cover_url']))<img src="{{ $publicFallback['cover_url'] }}" alt="{{ $publicFallback['cover_image_alt'] ?? '' }}" style="max-width:100%">@endif
                 @if(!empty($publicFallback['body_html']))<article>{!! $publicFallback['body_html'] !!}</article>@endif
+                @foreach($publicFallback['sections'] ?? [] as $section)
+                    <section><h2>{{ $section['title'] }}</h2><p>{{ $section['text'] }}</p></section>
+                @endforeach
+                @if(request()->is('features'))
+                    @foreach($destinations as $entry)
+                        @if(isset($entry['anchor']))
+                            <section id="{{ $entry['anchor'] }}">
+                                <h2>{{ $entry['headline'] ?? $entry['title'] }}</h2><p>{{ $entry['intro'] }}</p>
+                                <ol>@foreach($entry['sections'] as $step)
+                                    <li><strong>{{ $step['title'] }}</strong><p>{{ $step['text'] }}</p>
+                                    @foreach($step['figures'] ?? [] as $figure)
+                                        <figure><img style="max-width:100%" src="/marketing/studio-captures/walkthrough/{{ $figure['image'] }}.webp" alt="{{ $figure['alt'] }}"><figcaption>{{ $figure['caption'] }}</figcaption></figure>
+                                    @endforeach</li>
+                                @endforeach</ol>
+                            </section>
+                        @endif
+                    @endforeach
+                @endif
                 @foreach($publicListing ?? [] as $article)
                     <article><h2><a href="{{ $article['url'] }}">{{ $article['title'] }}</a></h2><p>{{ $article['excerpt'] }}</p></article>
                 @endforeach
