@@ -44,9 +44,11 @@ Use the short copy below on the homepage. Put Studio Live beneath the Studio car
 
 ### Workspace access and renewal
 
-New workspaces can start a two-month Studio trial without a card and opt into Live. At trial expiry, Bible access continues. Outside a trial or subscription, show static previews for paid tools and enforce the access boundary on the server. Keep shared Bible Preview, projector and output controls available.
+New workspaces can start a two-month Studio trial without a card and opt into Live. Every active complimentary grant, including one issued before this policy, gives the workspace full Studio and Studio Live access through its recorded expiry. This includes camera inputs, local programme recording and direct streaming to supported destinations. Keep normal quotas, workspace roles and operator controls in effect.
 
-Studio Live is a workspace add-on for incoming camera video by remote link or capture card. Mic and sound-card transcription, central audio and outgoing Studio output stay in the base plan. Workspace owners explicitly add or remove Live. There are no existing paid camera users requiring grandfathering. Preserve saved camera configurations after removal.
+During a complimentary grant, Billing shows the grant and its expiry and hides upgrade, add-on and trial calls to action. Derive access from the active grant without changing the underlying subscription, paid Live selection or trial dates and eligibility. At expiry, apply any remaining paid or trial entitlement. When only Bible access remains, show static previews for paid tools and enforce the boundary on the server. Keep shared Bible Preview, projector and output controls available.
+
+Studio Live is a workspace add-on for incoming camera video by remote link or capture card. Mic and sound-card transcription, central audio and outgoing Studio output stay in the base plan. Outside active complimentary grants, eligible workspace owners explicitly add or remove Live. There are no existing paid camera users requiring grandfathering. Preserve saved camera configurations after removal.
 
 The current standard monthly total is ₦5,000 with or without the ₦0 add-on. If Live becomes paid, show the effective date and itemised total and obtain explicit consent at manual renewal. For a future ₦2,000 fee the choices would be ₦7,000 with Live or ₦5,000 for Studio alone. That fee is illustrative. Keep it out of current public pricing.
 

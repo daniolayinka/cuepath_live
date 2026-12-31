@@ -57,7 +57,7 @@ class StudioLiveBillingTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_private_restricted_plan_preserves_the_grant_and_rejects_camera_activation_and_checkout(): void
+    public function test_active_grant_includes_all_studio_features_until_expiry_and_preserves_plan_limits(): void
     {
         DB::table('billing_plans')->insert(['slug' => 'private-songs', 'name' => 'Choir', 'monthly_amount' => 100000, 'annual_amount' => 1000000,
             'storage_bytes' => 1000000, 'additional_members' => 0, 'features' => '["song"]', 'public' => false]);
@@ -66,10 +66,47 @@ class StudioLiveBillingTest extends TestCase
         $this->assertSame('Choir', $summary['plan_name']);
         $this->assertTrue($summary['features']['song']);
         $this->assertFalse($summary['studio_live']['can_manage']);
-        $this->assertFalse($summary['features']['live_inputs']);
+        $this->assertTrue($summary['features']['live_inputs']);
+        $this->assertTrue($summary['features']['transcribe']);
+        $this->assertSame(1000000, $summary['storage_limit_bytes']);
+        $this->assertSame(0, $summary['additional_members']);
+        $member = User::factory()->create(['account_owner_id' => $owner->id]);
+        $access = app(WorkspaceAccess::class);
+        $this->assertTrue($access->allows($member, 'live_inputs'));
+        $member->is_active = false;
+        $this->assertFalse($access->allows($member, 'live_inputs'));
         $this->actingAs($owner)->putJson('/billing/studio-live', ['enabled' => true])->assertForbidden();
         $this->postJson('/billing/checkout', ['plan_slug' => 'private-songs', 'interval' => 'annual'])->assertUnprocessable();
+        $this->travelTo($owner->complimentary_until);
+        $this->assertFalse($access->allows($owner, 'live_inputs'));
+        $this->assertNull($owner->fresh()->studio_live_until);
         Http::assertNothingSent();
+    }
+
+    public function test_grant_expiry_resumes_the_saved_paid_live_and_trial_terms(): void
+    {
+        $grantEnd = now()->addWeek()->startOfSecond();
+        $owner = User::factory()->create([
+            'complimentary_until' => $grantEnd,
+            'paid_until' => $grantEnd->copy()->addMonth(),
+            'studio_live_until' => $grantEnd->copy()->addDay(),
+            'trial_eligible' => true,
+        ]);
+        $access = app(WorkspaceAccess::class);
+        $this->travelTo($grantEnd->copy()->subSecond());
+        $this->assertTrue($access->summary($owner)['complimentary_active']);
+        $this->assertFalse($access->summary($owner)['trial']['can_start']);
+        $this->actingAs($owner)->post('/billing/trial')->assertConflict();
+        $this->putJson('/billing/studio-live', ['enabled' => false])->assertForbidden();
+        $this->travelTo($grantEnd);
+        $summary = $access->summary($owner->fresh());
+        $this->assertFalse($summary['complimentary_active']);
+        $this->assertTrue($summary['features']['live_inputs']);
+        $this->assertTrue($summary['trial']['can_start']);
+        $this->travelTo($owner->studio_live_until);
+        $this->assertFalse($access->allows($owner, 'live_inputs'));
+        $this->assertTrue($access->paid($owner));
+        $this->assertNull($owner->fresh()->trial_started_at);
     }
 
     public function test_stale_inertia_quote_returns_to_billing_with_current_prices_for_review(): void

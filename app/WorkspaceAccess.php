@@ -34,7 +34,12 @@ class WorkspaceAccess
         $catalog = app(PlanCatalog::class);
         $slug = $owner?->complimentary_until?->isFuture() ? ($owner->complimentary_plan_slug ?: 'paid') : ($owner?->billing_plan_slug ?: 'paid');
         if (! $owner?->trial_ends_at?->isFuture()) {
-            return $catalog->find($slug);
+            $plan = $catalog->find($slug);
+            if ($owner?->complimentary_until?->isFuture()) {
+                $plan['features'] = PlanCatalog::FEATURES;
+            }
+
+            return $plan;
         }
 
         $studio = $catalog->find();
@@ -50,6 +55,10 @@ class WorkspaceAccess
     {
         if ($feature === 'live_inputs') {
             $owner = $this->owner($user);
+
+            if ($owner?->complimentary_until?->isFuture()) {
+                return $user->is_active && $owner->is_active;
+            }
 
             return $user->is_active && $owner?->is_active && $owner->studio_live_until?->isFuture()
                 && ($owner->trial_ends_at?->isFuture() || $owner->paid_until?->isFuture() || $owner->complimentary_until?->isFuture())
@@ -98,6 +107,7 @@ class WorkspaceAccess
         $owner = $this->owner($user);
         $paid = $this->paid($user);
         $plan = $this->plan($user);
+        $complimentary = (bool) ($user->is_active && $owner?->is_active && $owner->complimentary_until?->isFuture());
         $until = $owner?->complimentary_until?->isFuture() ? $owner->complimentary_until : $owner?->paid_until;
         if ($owner?->paid_until?->isFuture() && $owner?->complimentary_until?->isFuture() && ($owner->billing_plan_slug ?: 'paid') === ($owner->complimentary_plan_slug ?: 'paid') && $owner->paid_until->greaterThan($until)) {
             $until = $owner->paid_until;
@@ -107,13 +117,14 @@ class WorkspaceAccess
             'plan' => $paid ? 'paid' : 'free',
             'paid_until' => $until?->toIso8601String(),
             'trial' => [
-                'can_start' => $user->isOwner() && $user->is_active && $user->trial_eligible && ! $user->trial_started_at,
+                'can_start' => ! $complimentary && $user->isOwner() && $user->is_active && $user->trial_eligible && ! $user->trial_started_at,
                 'active' => (bool) ($user->is_active && $owner?->is_active && $owner->trial_ends_at?->isFuture()),
                 'started_at' => $owner?->trial_started_at?->toIso8601String(),
                 'ends_at' => $owner?->trial_ends_at?->toIso8601String(),
             ],
             'payment_plan_slug' => $owner?->billing_plan_slug ?: 'paid',
             'payment_paid_until' => $owner?->paid_until?->toIso8601String(),
+            'complimentary_active' => $complimentary,
             'complimentary_until' => $owner?->complimentary_until?->toIso8601String(),
             'plan_slug' => $plan['slug'], 'plan_name' => $plan['name'],
             'interval' => $owner?->billing_interval,
@@ -123,8 +134,8 @@ class WorkspaceAccess
             'storage_limit_bytes' => $paid ? $this->storageLimit($user) : 0,
             'storage_used_bytes' => $this->usedStorage($user),
             'additional_members' => $paid ? $plan['additional_members'] : 0,
-            'studio_live' => [...$plan['studio_live'], 'enabled' => $owner?->studio_live_until !== null,
-                'can_manage' => $user->isOwner() && $user->is_active && ($owner->trial_ends_at?->isFuture() || $owner->paid_until?->isFuture() || $owner->complimentary_until?->isFuture()) && in_array('video', $plan['features'], true), 'ends_at' => $owner?->studio_live_until?->toIso8601String()],
+            'studio_live' => [...$plan['studio_live'], 'enabled' => $complimentary || $owner?->studio_live_until !== null,
+                'can_manage' => ! $complimentary && $user->isOwner() && $user->is_active && ($owner->trial_ends_at?->isFuture() || $owner->paid_until?->isFuture() || $owner->complimentary_until?->isFuture()) && in_array('video', $plan['features'], true), 'ends_at' => $owner?->studio_live_until?->toIso8601String()],
             'features' => collect(['live_inputs', 'song', 'lower_third', 'excerpt', 'ticker', 'video', 'file', 'transcribe', 'bible', 'team', 'companion'])->mapWithKeys(fn ($feature) => [$feature => $this->allows($user, $feature)])->all(),
         ];
     }

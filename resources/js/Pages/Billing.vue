@@ -264,9 +264,9 @@ function checkout() {
                     }}
                     {{ date(plan.payment_paid_until) }}.
                 </p>
-                <p v-if="plan.complimentary_until">
+                <p v-if="plan.complimentary_active">
                     Complimentary Studio access through
-                    {{ date(plan.complimentary_until) }}.
+                    {{ date(plan.complimentary_until) }}. Studio Live, programme recording and streaming are included.
                 </p>
                 <template v-if="authenticated">
                     <form
@@ -312,7 +312,7 @@ function checkout() {
                 </template>
             </section>
             <section
-                v-if="authenticated"
+                v-if="authenticated && !plan.complimentary_active"
                 class="billing-card account-section"
                 id="studio-live"
                 aria-labelledby="manage-live"
@@ -422,6 +422,7 @@ function checkout() {
                 </p>
             </section>
             <div
+                v-if="!plan.complimentary_active"
                 class="billing-grid"
                 :class="{ 'signed-billing': authenticated }"
             >
@@ -823,7 +824,7 @@ function checkout() {
                 </p>
             </section>
             <section
-                v-if="authenticated && plan.is_owner && testCheckout"
+                v-if="authenticated && plan.is_owner && !plan.complimentary_active && testCheckout"
                 class="billing-card billing-usage"
                 aria-labelledby="test-checkout-title"
             >

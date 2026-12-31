@@ -51,7 +51,7 @@ class BillingController extends Controller
         $data = $request->validate(['enabled' => ['required', 'boolean']]);
         DB::transaction(function () use ($request, $data, $access): void {
             $owner = $request->user()->newQuery()->lockForUpdate()->findOrFail($request->user()->id);
-            abort_unless($owner->isOwner() && $owner->is_active, 403);
+            abort_unless($owner->isOwner() && $owner->is_active && ! $owner->complimentary_until?->isFuture(), 403);
             if (! $data['enabled']) {
                 $owner->studio_live_until = null;
                 $owner->studio_live_revision++;
@@ -80,6 +80,7 @@ class BillingController extends Controller
         $start = now();
         $changed = $user->newQuery()->whereKey($user->id)->whereNull('account_owner_id')
             ->where('is_active', true)->where('trial_eligible', true)->whereNull('trial_started_at')
+            ->where(fn ($query) => $query->whereNull('complimentary_until')->orWhere('complimentary_until', '<=', $start))
             ->update(['trial_started_at' => $start, 'trial_ends_at' => $start->copy()->addMonthsNoOverflow(2)]);
         abort_unless($changed || $user->fresh()?->trial_ends_at?->isFuture(), 409, 'This workspace has already used its trial.');
 
