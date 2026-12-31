@@ -150,8 +150,9 @@ class PlatformManagementTest extends TestCase
         $this->post('/login', ['email' => $this->admin->email, 'password' => 'password'])->assertRedirect('/admin');
         $customer = User::factory()->create();
         $this->staff($this->admin)->post('/admin/accounts/'.$customer->id.'/action', $this->action('revoke_sessions'))->assertRedirect();
-        $this->actingAs($customer->fresh())->withSession(['auth_version' => 0])->get('/billing')->assertForbidden();
-        $this->post('/login', ['email' => $customer->email, 'password' => 'password'])->assertRedirect('/');
+        $this->actingAs($customer->fresh())->withSession(['auth_version' => 0])->get('/billing')->assertRedirect('/login')->assertSessionHas('status');
+        $this->assertGuest();
+        $this->post('/login', ['email' => $customer->email, 'password' => 'password'])->assertRedirect('/billing');
         $this->get('/billing')->assertOk();
     }
 

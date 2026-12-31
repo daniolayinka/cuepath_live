@@ -111,6 +111,10 @@ class GoogleAuthController extends Controller
             return redirect()->route('verification.notice');
         }
 
+        if (! $user->onboarding_required && $request->session()->get('url.intended') === route('billing')) {
+            return redirect()->intended(route('billing'));
+        }
+
         return redirect()->route(StaffAccess::allows($user, 'admin.access') ? 'admin.index' : ($user->onboarding_required ? 'onboarding' : 'studio'));
     }
 
