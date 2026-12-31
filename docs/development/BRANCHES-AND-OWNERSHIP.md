@@ -20,6 +20,8 @@ Branch scope describes changes relative to the agreed baseline, not the entire i
 
 ## Development to release
 
+Obtain explicit user approval before disabling, restricting or overriding an approved feature. In the handoff, record the requested change, its scope and the approval. Report outstanding verification separately so operators retain control of when to use the feature.
+
 1. Product establishes the intended change and acceptance boundary.
 2. The area owner works in its assigned branch/worktree, groups related commits, runs its normal technical checks and provides the results in the Release handoff. The user decides when to involve QA.
 3. Release Integration reviews source commits and ownership handoffs from studio, admin and website. Avoid bulk-copying dirty working trees or overwriting another owner's shared changes.
