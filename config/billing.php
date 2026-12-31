@@ -10,6 +10,7 @@ return [
     'bible_enabled' => (bool) env('BIBLE_ENABLED', true),
     'test_checkout' => [
         'enabled' => (bool) env('SQUAD_TEST_CHECKOUT_ENABLED', false),
+        'one_time_amounts' => array_change_key_case(json_decode(env('SQUAD_TEST_CHECKOUT_ONE_TIME_AMOUNTS', '{}'), true, 512, JSON_THROW_ON_ERROR)),
         'emails' => array_values(array_filter(array_map('trim', explode(',', env('SQUAD_TEST_CHECKOUT_EMAILS', ''))))),
     ],
     'squad' => [

@@ -3,6 +3,7 @@
 namespace App;
 
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -27,13 +28,33 @@ class SquadPayments
 
     public function testCheckoutAvailable(User $user): bool
     {
-        return config('billing.test_checkout.enabled') && $user->isOwner()
-            && in_array(Str::lower($user->email), array_map(fn ($email) => Str::lower($email), config('billing.test_checkout.emails', [])), true);
+        if (! config('billing.test_checkout.enabled') || ! $user->isOwner()
+            || ! in_array(Str::lower($user->email), array_map(fn ($email) => Str::lower($email), config('billing.test_checkout.emails', [])), true)) {
+            return false;
+        }
+
+        $override = $this->oneTimeTestAmount($user);
+
+        return $override === null || ! $this->testPayments($user, $override)->whereNotNull('paid_at')->exists();
+    }
+
+    private function oneTimeTestAmount(User $user): ?int
+    {
+        $amount = config('billing.test_checkout.one_time_amounts', [])[Str::lower($user->email)] ?? null;
+        abort_if($amount !== null && (! is_int($amount) || $amount < 1), 503, 'The private checkout price is unavailable.');
+
+        return $amount;
+    }
+
+    private function testPayments(User $user, int $amount): Builder
+    {
+        return DB::table('billing_payments')->where('user_id', $user->id)->where('interval', 'test')
+            ->where('amount', $amount)->where('currency', config('billing.currency'))->where('environment', config('billing.squad.environment'));
     }
 
     public function testCheckoutDetails(User $user): ?array
     {
-        return $this->testCheckoutAvailable($user) ? ['amount' => self::TEST_CHECKOUT_AMOUNT_KOBO, 'days' => 1] : null;
+        return $this->testCheckoutAvailable($user) ? ['amount' => $this->oneTimeTestAmount($user) ?? self::TEST_CHECKOUT_AMOUNT_KOBO, 'days' => 1] : null;
     }
 
     private function endpoint(): string
@@ -51,7 +72,8 @@ class SquadPayments
         $plan = app(PlanCatalog::class)->find($planSlug);
         abort_unless($plan['active'] && ($plan['public'] || $interval === 'test'), 422, 'This plan is not open for checkout.');
         abort_if($interval !== 'test' && $user->paid_until?->isFuture() && ($user->billing_plan_slug ?: 'paid') !== $planSlug, 422, 'You can switch plans after your current paid period ends. Renew your existing plan to extend it.');
-        $amount = $interval === 'test' ? self::TEST_CHECKOUT_AMOUNT_KOBO : $plan[$interval === 'annual' ? 'annual_amount' : 'monthly_amount'];
+        $oneTimeAmount = $interval === 'test' ? $this->oneTimeTestAmount($user) : null;
+        $amount = $interval === 'test' ? ($oneTimeAmount ?? self::TEST_CHECKOUT_AMOUNT_KOBO) : $plan[$interval === 'annual' ? 'annual_amount' : 'monthly_amount'];
         abort_unless(is_int($amount) && $amount > 0, 422);
         if ($interval !== 'test' && $version !== null && $version !== $plan['version']) {
             throw new StaleCheckoutQuote;
@@ -75,14 +97,33 @@ class SquadPayments
             $recipientId = DB::table('campaign_recipients')->where('id', $attribution['recipient_id'])->where('user_id', $user->id)
                 ->where('last_clicked_at', '>=', now()->subDays(config('campaigns.attribution_days')))->value('id');
         }
-        DB::table('billing_payments')->insert([
-            'id' => $id, 'user_id' => $user->id, 'reference' => $reference,
-            'interval' => $interval, 'amount' => $amount, 'currency' => config('billing.currency'),
-            'email' => $user->email, 'environment' => config('billing.squad.environment'),
-            'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
-            'plan_slug' => $plan['slug'], 'plan_snapshot' => json_encode($plan, JSON_THROW_ON_ERROR),
-            'campaign_recipient_id' => $recipientId,
-        ]);
+        $existingCheckout = DB::transaction(function () use ($user, $reference, $plan, $interval, $amount, $id, $recipientId, $oneTimeAmount): ?string {
+            if ($oneTimeAmount !== null) {
+                $owner = User::lockForUpdate()->findOrFail($user->id);
+                abort_unless($this->testCheckoutAvailable($owner) && $this->oneTimeTestAmount($owner) === $oneTimeAmount, 422, 'This one-time checkout is no longer available.');
+                $pending = $this->testPayments($owner, $oneTimeAmount)->where('status', 'pending')->first();
+                if ($pending) {
+                    if (! $pending->checkout_url) {
+                        throw ValidationException::withMessages(['payment' => 'Your checkout is being prepared. Please try again shortly.']);
+                    }
+
+                    return $pending->checkout_url;
+                }
+            }
+            DB::table('billing_payments')->insert([
+                'id' => $id, 'user_id' => $user->id, 'reference' => $reference,
+                'interval' => $interval, 'amount' => $amount, 'currency' => config('billing.currency'),
+                'email' => $user->email, 'environment' => config('billing.squad.environment'),
+                'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+                'plan_slug' => $plan['slug'], 'plan_snapshot' => json_encode($plan, JSON_THROW_ON_ERROR),
+                'campaign_recipient_id' => $recipientId,
+            ]);
+
+            return null;
+        });
+        if ($existingCheckout !== null) {
+            return $existingCheckout;
+        }
         app(CustomerJourney::class)->record('checkout_started', $user, ['interval' => $interval, 'plan_slug' => $plan['slug']]);
         try {
             $response = Http::withToken(config('billing.squad.secret_key'))->acceptJson()->connectTimeout(5)->timeout(20)->post($this->endpoint().'/transaction/initiate', [
