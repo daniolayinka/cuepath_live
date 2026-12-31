@@ -84,6 +84,25 @@ class SquadAutoRenewalsTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_stale_checkout_cannot_enroll_an_owner_after_a_complimentary_grant_starts(): void
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner);
+        User::whereKey($owner->id)->update(['complimentary_until' => now()->addMonth()]);
+        $this->assertNull($owner->complimentary_until);
+        $consent = ['interval' => 'monthly', 'auto_renew' => true, 'auto_renew_amount' => 500000, 'plan_version' => app(PlanCatalog::class)->find()['version']];
+        $this->postJson('/billing/checkout', $consent)->assertUnprocessable()->assertJsonValidationErrors('auto_renew');
+        $this->assertDatabaseCount('billing_auto_renewals', 0);
+        $this->assertDatabaseCount('billing_payments', 0);
+        Http::assertNothingSent();
+
+        $this->freezeTime();
+        User::whereKey($owner->id)->update(['complimentary_until' => now(), 'trial_ends_at' => now()->addDay()]);
+        Http::fake(['*/transaction/initiate' => Http::response(['data' => ['checkout_url' => 'https://sandbox-pay.squadco.com/checkout']])]);
+        $this->post('/billing/checkout', $consent)->assertRedirect('https://sandbox-pay.squadco.com/checkout');
+        $this->assertDatabaseHas('billing_auto_renewals', ['user_id' => $owner->id, 'status' => 'pending']);
+    }
+
     public function test_stale_amount_test_checkout_and_member_cannot_authorize_charges(): void
     {
         $owner = User::factory()->create();

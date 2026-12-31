@@ -29,7 +29,12 @@ class SquadAutoRenewals
     public function reserve(User $user, string $reference, array $plan, string $interval, int $amount): void
     {
         // The caller's transaction also creates the corresponding payment order.
-        User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+        $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+        abort_unless($owner->isOwner() && $owner->is_active, 403);
+        if ($owner->complimentary_until?->isFuture()) {
+            throw ValidationException::withMessages(['auto_renew' => 'You can choose automatic renewal after your complimentary access ends.']);
+        }
+
         $prior = DB::table('billing_auto_renewals')->where('user_id', $user->id)->lockForUpdate()->first();
         if ($prior && $prior->status !== 'cancelled') {
             throw ValidationException::withMessages(['auto_renew' => 'Cancel the existing automatic renewal before enrolling again.']);
