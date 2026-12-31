@@ -899,6 +899,7 @@ const highlights = computed(() => [
                 </nav>
                 <nav aria-label="Help and resources">
                     <strong>Resources</strong><a href="/blog">Blog</a
+                    ><a href="/privacy">Privacy policy</a
                     ><a href="#faq">Frequently asked questions</a
                     ><a href="/start/login">Sign in</a
                     ><a :href="(appUrl || '') + '/forgot-password'"
