@@ -16,6 +16,7 @@ const props = defineProps({
     faqs: { type: Array, default: () => [] },
     plan: Object,
     planCatalog: { type: Array, default: () => [] },
+    account: Object,
     payments: Array,
     checkoutReady: Boolean,
     status: String,
@@ -251,6 +252,10 @@ function checkout() {
                 <h2 id="workspace-access" ref="trialHeading" tabindex="-1">
                     Current workspace access
                 </h2>
+                <div v-if="account" class="billing-identity">
+                    <p><strong>{{ account.name }}</strong> · {{ account.email }}</p>
+                    <p>Workspace: {{ account.workspace || "Unnamed workspace" }} · {{ account.role }}</p>
+                </div>
                 <p>CuePath Studio Bible · Free</p>
                 <p v-if="plan.plan === 'paid'">
                     Available today: {{ workspaceName }}.

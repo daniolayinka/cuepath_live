@@ -37,7 +37,11 @@ class BillingController extends Controller
 
     public function show(Request $request, WorkspaceAccess $access, SquadPayments $squad): Response
     {
+        $user = $request->user();
+        $owner = $access->owner($user);
+
         return Inertia::render('Billing', [
+            'account' => ['name' => $user->name, 'email' => $user->email, 'workspace' => $owner?->workspace_name, 'role' => $user->isOwner() ? 'Owner' : 'Member'],
             'plan' => $access->summary($request->user()), 'checkoutReady' => $squad->configured(), 'authenticated' => true,
             'planCatalog' => app(PlanCatalog::class)->all(true),
             'payments' => $request->user()->isOwner() ? DB::table('billing_payments')->where('user_id', $request->user()->id)->latest()->limit(20)->get(['reference', 'interval', 'amount', 'currency', 'status', 'paid_at', 'access_until', 'created_at']) : [],

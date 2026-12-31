@@ -22,6 +22,17 @@ class BillingWorkflowTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_billing_identifies_the_signed_in_user_and_the_shared_workspace(): void
+    {
+        $owner = User::factory()->create(['workspace_name' => 'Test workspace']);
+        $member = User::factory()->create(['account_owner_id' => $owner->id]);
+        foreach ([$owner, $member] as $user) {
+            $this->actingAs($user)->get('/billing')->assertOk()->assertInertia(fn ($page) => $page
+                ->where('account.name', $user->name)->where('account.email', $user->email)
+                ->where('account.workspace', 'Test workspace')->where('account.role', $user->isOwner() ? 'Owner' : 'Member')->etc());
+        }
+    }
+
     private function order(User $user, string $interval = 'monthly', ?int $amount = null): string
     {
         $ref = 'CuePath'.str_replace('-', '', (string) Str::uuid());
