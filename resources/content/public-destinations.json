@@ -344,16 +344,17 @@
     "title": "Help Center",
     "group": "Resources",
     "intro": "Choose the task you want to complete in CuePath.",
-    "image": null,
-    "alt": null,
+    "image": "/marketing/landing/studio-demo-camera.webp",
+    "alt": "Incoming camera in Preview beside the current live shot",
     "sections": []
   },
   "docs/getting-started": {
     "title": "Prepare your first cue",
     "group": "Help guides",
     "intro": "Use a Scripture reading to try the complete Preview and Live workflow.",
-    "image": "scripture",
-    "alt": "Bible passage ready in Preview",
+    "landing_slot": "feature_graphics",
+    "image": "/marketing/landing/studio-demo-graphics.webp",
+    "alt": "Studio Preview shows a lower third over a presenter",
     "sections": [
       {
         "title": "Open Bible",
@@ -369,8 +370,9 @@
     "title": "Prepare graphics, slides and media",
     "group": "Help guides",
     "intro": "Work through the next three cues in the order the audience will see them.",
-    "image": "docx-group",
-    "alt": "Document library with slide thumbnails",
+    "landing_slot": "demo_screen_5",
+    "image": "/marketing/landing/studio-demo-documents.webp",
+    "alt": "Word presentation with slide thumbnails and a styled slide in Preview",
     "sections": [
       {
         "title": "Prepare the introduction",
@@ -386,8 +388,8 @@
     "title": "Connect your audience output",
     "group": "Help guides",
     "intro": "Choose an output for the room or for your production software.",
-    "image": "service-composition",
-    "alt": "Composed audience output with service title",
+    "image": "/marketing/landing/studio-demo-outputs.webp",
+    "alt": "Studio output controls for recording and YouTube streaming",
     "sections": [
       {
         "title": "Project in the room",
@@ -403,8 +405,9 @@
     "title": "Frequently asked questions",
     "group": "Resources",
     "intro": "Answers about preparing an event, presenting Scripture and connecting your output.",
-    "image": null,
-    "alt": null,
+    "landing_slot": "feature_scripture",
+    "image": "/marketing/landing/studio-demo-bible.webp",
+    "alt": "Two Bible translations displayed side by side in Studio",
     "sections": []
   },
   "testimonials": {

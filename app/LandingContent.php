@@ -14,6 +14,24 @@ class LandingContent
 
     public const HOME_META_DESCRIPTION = 'Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds. Show your live output on a projector or bring it into OBS and other compatible production tools through a single URL.';
 
+    private const PREVIOUS_DEMO_CAPTIONS = [
+        'demo_caption_1' => 'Find a passage in your chosen translation. Keep the current verse on screen while you preview the next one.',
+        'demo_caption_2' => 'Select the next verse or chorus while the congregation sings the line already on screen.',
+        'demo_caption_3' => 'Prepare a name tag, introduce a topic with a lower third or bring up a quotation. Use a ticker for notices that need to stay visible across cues.',
+        'demo_caption_4' => 'Cue a video from the moment you want, place a photograph behind text or arrange images into a timed slideshow.',
+        'demo_caption_5' => 'Preview a PDF or PowerPoint page, or turn a Word document into styled slides and choose where to begin.',
+        'demo_caption_6' => 'Review a passage of transcribed speech, edit the wording and send it on screen as a caption.',
+    ];
+
+    private const PREVIOUS_DEMO_ALT_TEXT = [
+        'demo_screen_1' => 'James 3:3 in the left half of Preview over a service photograph, with James 3:1 still Live',
+        'demo_screen_2' => 'Song lyrics in the lower quarter over a photograph of a woman singing.',
+        'demo_screen_3' => 'Sunday Worship Service lower third over a man holding a microphone at New Tribes Assembly.',
+        'demo_screen_4' => 'Service photographs in the slideshow editor, with the third photograph selected in Preview',
+        'demo_screen_5' => 'Docx to Slide selected in Files, with a 35-slide presentation and its title slide in Preview',
+        'demo_screen_6' => 'A saved Meeting transcript in the lower quarter over a black-and-white worship photograph.',
+    ];
+
     public function sections(): array
     {
         return json_decode(file_get_contents(resource_path('content/landing-sections.json')), true, flags: JSON_THROW_ON_ERROR);
@@ -58,10 +76,19 @@ class LandingContent
         }
         foreach ($this->sections() as $section) {
             foreach ($section['copy'] as $field) {
-                $data['landing_copy'][$field['key']] ??= $field['default'];
+                $key = $field['key'];
+                $saved = $data['landing_copy'][$key] ?? null;
+                if ($saved === null || (isset(self::PREVIOUS_DEMO_CAPTIONS[$key]) && $saved === self::PREVIOUS_DEMO_CAPTIONS[$key])) {
+                    $data['landing_copy'][$key] = $field['default'];
+                }
             }
             foreach ($section['images'] as $field) {
-                $data['landing_images'][$field['key']] ??= ['asset_id' => null, 'alt' => $field['alt']];
+                $key = $field['key'];
+                $data['landing_images'][$key] ??= ['asset_id' => null, 'alt' => $field['alt']];
+                $image = $data['landing_images'][$key];
+                if (isset(self::PREVIOUS_DEMO_ALT_TEXT[$key]) && empty($image['asset_id']) && ($image['alt'] ?? null) === self::PREVIOUS_DEMO_ALT_TEXT[$key]) {
+                    $data['landing_images'][$key]['alt'] = $field['alt'];
+                }
             }
         }
 

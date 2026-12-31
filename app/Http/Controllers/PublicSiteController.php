@@ -31,8 +31,18 @@ class PublicSiteController extends Controller
         $page = $pages[$destination];
         $data = ['title' => $page['title'], 'meta_title' => $page['title'].' · CuePath', 'meta_description' => $page['intro'], 'hero_description' => $page['intro'], 'sections' => $page['sections']];
 
+        $resourceImage = null;
+        if (isset($page['landing_slot'])) {
+            $home = $content->decode($content->published('page')->where('published_slug', 'home')->value('published'));
+            $image = $home['landing_images'][$page['landing_slot']] ?? [];
+            if (! empty($image['asset_id'])) {
+                $resourceImage = ['url' => $content->assetUrl($image['asset_id']), 'alt' => $image['alt'] ?? ''];
+            }
+        }
+
         return $content->render('PublicDestination', [
             'path' => $destination,
+            'resourceImage' => $resourceImage,
             'content' => $data,
             'faqs' => $destination === 'faq' ? $content->faqs() : [],
         ], $content->seo($data, '/'.$destination));

@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import PublicNavigation from "../Components/PublicNavigation.vue";
 import PublicSeo from "../Components/PublicSeo.vue";
 import pages from "../../content/public-destinations.json";
@@ -9,8 +9,9 @@ const props = defineProps({
   content: Object,
   seo: Object,
   faqs: Array,
+  resourceImage: Object,
 });
-const page = pages[props.path];
+const page = computed(() => pages[props.path]);
 const guides = Object.entries(pages).filter(
   ([, p]) => p.group === "Help guides",
 );
@@ -41,11 +42,11 @@ function slide(direction) {
         <img
           v-if="page.image"
           :src="
-            page.image.startsWith('/')
+            resourceImage?.url ?? (page.image.startsWith('/')
               ? page.image
-              : '/marketing/studio-captures/' + page.image + '.webp'
+              : '/marketing/studio-captures/' + page.image + '.webp')
           "
-          :alt="page.alt"
+          :alt="resourceImage?.alt ?? page.alt"
         />
       </div>
       <div class="reading">

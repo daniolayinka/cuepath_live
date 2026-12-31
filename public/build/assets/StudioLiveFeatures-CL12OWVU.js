@@ -1,0 +1,1 @@
+import{_ as e}from"./_plugin-vue_export-helper-DlAUqK2U.js";import{o,c as r}from"./app-BnWXzEOw.js";const t={};function c(n,i){return o(),r("p",null,"Where enabled, record the finished picture and sound to your device, or stream directly to YouTube (beta) with Studio Live. Facebook streaming is coming soon.")}const d=e(t,[["render",c]]);export{d as S};

@@ -72,7 +72,7 @@
             {
                 "key": "demo_caption_1",
                 "label": "Screen 1 caption",
-                "default": "Find a passage in your chosen translation. Keep the current verse on screen while you preview the next one."
+                "default": "Compare a passage in two translations. Check the wording and layout in Preview before you put the reading on screen."
             },
             {
                 "key": "demo_tab_2",
@@ -82,7 +82,7 @@
             {
                 "key": "demo_caption_2",
                 "label": "Screen 2 caption",
-                "default": "Select the next verse or chorus while the congregation sings the line already on screen."
+                "default": "Choose a song and cue its title, verse or chorus. The Live monitor shows which words the congregation can see."
             },
             {
                 "key": "demo_tab_3",
@@ -92,7 +92,7 @@
             {
                 "key": "demo_caption_3",
                 "label": "Screen 3 caption",
-                "default": "Prepare a name tag, introduce a topic with a lower third or bring up a quotation. Use a ticker for notices that need to stay visible across cues."
+                "default": "Introduce a speaker by name or bring a session topic on screen. Check the lower third against the picture in Preview."
             },
             {
                 "key": "demo_tab_4",
@@ -102,7 +102,7 @@
             {
                 "key": "demo_caption_4",
                 "label": "Screen 4 caption",
-                "default": "Cue a video from the moment you want, place a photograph behind text or arrange images into a timed slideshow."
+                "default": "Arrange photographs in a slideshow and preview the sequence. Set how long each image stays on screen."
             },
             {
                 "key": "demo_tab_5",
@@ -112,7 +112,7 @@
             {
                 "key": "demo_caption_5",
                 "label": "Screen 5 caption",
-                "default": "Preview a PDF or PowerPoint page, or turn a Word document into styled slides and choose where to begin."
+                "default": "Turn a Word document into slides, then choose a page from the thumbnails and check it in Preview before presenting."
             },
             {
                 "key": "demo_tab_6",
@@ -122,45 +122,45 @@
             {
                 "key": "demo_caption_6",
                 "label": "Transcription caption",
-                "default": "Review a passage of transcribed speech, edit the wording and send it on screen as a caption."
+                "default": "Select a passage from the transcript, review the wording and cue it as a caption over the picture."
             }
         ],
         "images": [
             {
                 "key": "demo_screen_1",
-                "label": "James 3:3 in the left half of Preview over a service photograph, with James 3:1 still Live",
-                "default": "/marketing/studio-captures/scripture.webp",
-                "alt": "James 3:3 in the left half of Preview over a service photograph, with James 3:1 still Live"
+                "label": "Two Bible translations displayed side by side in Studio",
+                "default": "/marketing/landing/studio-demo-bible.webp",
+                "alt": "Two Bible translations displayed side by side in Studio"
             },
             {
                 "key": "demo_screen_2",
-                "label": "Song lyrics in the lower quarter over a photograph of a woman singing.",
-                "default": "/marketing/studio-captures/songs-library.webp",
-                "alt": "Song lyrics in the lower quarter over a photograph of a woman singing."
+                "label": "Song title in Preview beside the lyrics on the Live monitor",
+                "default": "/marketing/landing/studio-demo-songs.webp",
+                "alt": "Song title in Preview beside the lyrics on the Live monitor"
             },
             {
                 "key": "demo_screen_3",
-                "label": "Sunday Worship Service lower third over a man holding a microphone at New Tribes Assembly.",
-                "default": "/marketing/studio-captures/service-library.webp",
-                "alt": "Sunday Worship Service lower third over a man holding a microphone at New Tribes Assembly."
+                "label": "Studio Preview shows a lower third over a presenter",
+                "default": "/marketing/landing/studio-demo-graphics.webp",
+                "alt": "Studio Preview shows a lower third over a presenter"
             },
             {
                 "key": "demo_screen_4",
-                "label": "Service photographs in the slideshow editor, with the third photograph selected in Preview",
-                "default": "/marketing/studio-captures/slideshow.webp",
-                "alt": "Service photographs in the slideshow editor, with the third photograph selected in Preview"
+                "label": "Photo thumbnails in the media library beside the slideshow preview",
+                "default": "/marketing/landing/studio-demo-media.webp",
+                "alt": "Photo thumbnails in the media library beside the slideshow preview"
             },
             {
                 "key": "demo_screen_5",
-                "label": "Docx to Slide selected in Files, with a 35-slide presentation and its title slide in Preview",
-                "default": "/marketing/studio-captures/docx-group.webp",
-                "alt": "Docx to Slide selected in Files, with a 35-slide presentation and its title slide in Preview"
+                "label": "Word presentation with slide thumbnails and a styled slide in Preview",
+                "default": "/marketing/landing/studio-demo-documents.webp",
+                "alt": "Word presentation with slide thumbnails and a styled slide in Preview"
             },
             {
                 "key": "demo_screen_6",
-                "label": "A saved Meeting transcript in the lower quarter over a black-and-white worship photograph.",
-                "default": "/marketing/studio-captures/captions-library.webp",
-                "alt": "A saved Meeting transcript in the lower quarter over a black-and-white worship photograph."
+                "label": "Transcript group beside a live caption composition in Preview",
+                "default": "/marketing/landing/studio-demo-transcription.webp",
+                "alt": "Transcript group beside a live caption composition in Preview"
             }
         ]
     },

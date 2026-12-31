@@ -3,16 +3,10 @@ import StudioLiveFeatures from "./StudioLiveFeatures.vue";
 import PublicNavigation from "./PublicNavigation.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import StudioPlanBenefits from "./StudioPlanBenefits.vue";
-import {
-    computed,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    ref,
-    watch,
-} from "vue";
+import { computed, onMounted, ref } from "vue";
 import { Head } from "@inertiajs/vue3";
 import {
+    ArrowLeft,
     ArrowRight,
     ArrowUpRight,
     Check,
@@ -64,32 +58,8 @@ const heroColumns = [
     ["hero_image_3", "hero_image_1", "hero_image_2"],
 ];
 const activeDemo = ref(0);
-const displayedDemo = ref(0);
-const demoImageReady = ref([]);
-const demoImageErrors = ref([]);
 const annual = ref(false);
 const demo = ref(null);
-const demoTrack = ref(null);
-const demoStage = ref(null);
-const header = ref(null);
-const scrollDemoEnabled = ref(false);
-const demoHeaderHeight = ref(80);
-const demoStageHeight = ref(728);
-const demoTrackHeight = ref(728);
-let motionPreference;
-let demoScrollFrame = 0;
-let demoIntersection;
-let demoInView = true;
-let demoDisposed = false;
-const demoScrollStyle = computed(() =>
-    scrollDemoEnabled.value
-        ? {
-              "--demo-header-height": `${demoHeaderHeight.value}px`,
-              "--demo-stage-height": `${demoStageHeight.value}px`,
-              "--demo-track-height": `${demoTrackHeight.value}px`,
-          }
-        : undefined,
-);
 // Keep existing CMS slot identities when adding a chapter between Graphics and Media.
 const demoChapters = [[1, "bible"], [2, "song"], [3, "lower_third"], [6, "transcribe"], [4, "video"], [5, "file"]];
 const screens = computed(() => demoChapters.map(([slot, glyph]) => ({
@@ -99,71 +69,14 @@ const screens = computed(() => demoChapters.map(([slot, glyph]) => ({
     image: imageUrl(`demo_screen_${slot}`),
     alt: imageAlt(`demo_screen_${slot}`),
 })));
-// Keep decoded layers mounted. Only the incoming/outgoing opacity changes;
-// neither image URLs nor the panel's geometry change as the user scrolls.
-watch(activeDemo, (index) => {
-    if (demoImageReady.value[index]) displayedDemo.value = index;
-});
-async function prepareDemoImage(index, event) {
-    const image = event.currentTarget;
-    try {
-        await image.decode();
-    } catch {
-        // A loaded image can still be usable when decode() is unavailable/fails.
-    }
-    if (demoDisposed || !image.naturalWidth) return;
-    demoImageReady.value[index] = true;
-    demoImageErrors.value[index] = false;
-    if (activeDemo.value === index) displayedDemo.value = index;
-}
-function updateDemoFromScroll() {
-    if (!scrollDemoEnabled.value || !demoTrack.value) return;
-    const bounds = demoTrack.value.getBoundingClientRect();
-    const step =
-        (demoTrackHeight.value - demoStageHeight.value) / screens.value.length;
-    if (step <= 0) return;
-    const position = (demoHeaderHeight.value - bounds.top) / step;
-    const index = Math.max(
-        0,
-        Math.min(screens.value.length - 1, Math.floor(position)),
-    );
-    // A small boundary tolerance prevents trackpad jitter repeatedly reversing a fade.
-    if (index > activeDemo.value && position < activeDemo.value + 1.035) return;
-    if (index < activeDemo.value && position > activeDemo.value - 0.035) return;
-    if (index !== activeDemo.value) activeDemo.value = index;
-}
-function queueDemoScroll() {
-    if (!scrollDemoEnabled.value || !demoInView || demoScrollFrame) return;
-    demoScrollFrame = requestAnimationFrame(() => {
-        demoScrollFrame = 0;
-        updateDemoFromScroll();
-    });
-}
-function measureDemo() {
-    scrollDemoEnabled.value =
-        !motionPreference?.matches && window.innerHeight >= 600;
-    demoHeaderHeight.value = header.value?.$el?.offsetHeight || 80;
-    demoStageHeight.value = window.innerHeight - demoHeaderHeight.value;
-    const step = Math.max(280, Math.min(520, window.innerHeight * 0.65));
-    demoTrackHeight.value = demoStageHeight.value + step * screens.value.length;
-    nextTick(updateDemoFromScroll);
-}
+const demoStorageKey = "cuepath.home.lastDemo";
 function selectDemo(index) {
     activeDemo.value = (index + screens.value.length) % screens.value.length;
-    if (!scrollDemoEnabled.value || !demoTrack.value || !demoStage.value)
-        return;
-    const bounds = demoTrack.value.getBoundingClientRect();
-    const step =
-        (demoTrackHeight.value - demoStageHeight.value) / screens.value.length;
-    // Move the page to the selected chapter so the next scroll continues from it.
-    window.scrollTo({
-        top:
-            window.scrollY +
-            bounds.top -
-            demoHeaderHeight.value +
-            step * (activeDemo.value + 0.15),
-        behavior: "instant",
-    });
+    try {
+        sessionStorage.setItem(demoStorageKey, String(activeDemo.value));
+    } catch {
+        // Slide navigation also works when storage is unavailable.
+    }
 }
 function changeDemo(index, event) {
     selectDemo(index);
@@ -172,26 +85,14 @@ function changeDemo(index, event) {
         [activeDemo.value].focus({ preventScroll: true });
 }
 onMounted(() => {
-    motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
-    motionPreference.addEventListener("change", measureDemo);
-    window.addEventListener("scroll", queueDemoScroll, { passive: true });
-    window.addEventListener("resize", measureDemo, { passive: true });
-    measureDemo();
-    if (demoTrack.value && "IntersectionObserver" in window) {
-        demoIntersection = new IntersectionObserver(([entry]) => {
-            demoInView = entry.isIntersecting;
-            if (demoInView) queueDemoScroll();
-        });
-        demoIntersection.observe(demoTrack.value);
+    let previous = -1;
+    try {
+        previous = Number(sessionStorage.getItem(demoStorageKey) ?? -1);
+    } catch {
+        // Pick from all slides if the browser blocks storage.
     }
-});
-onBeforeUnmount(() => {
-    demoDisposed = true;
-    demoIntersection?.disconnect();
-    motionPreference?.removeEventListener("change", measureDemo);
-    window.removeEventListener("scroll", queueDemoScroll);
-    window.removeEventListener("resize", measureDemo);
-    if (demoScrollFrame) cancelAnimationFrame(demoScrollFrame);
+    const choices = screens.value.map((_, index) => index).filter(index => index !== previous);
+    selectDemo(choices[Math.floor(Math.random() * choices.length)]);
 });
 function openDemo() {
     demo.value?.scrollIntoView({
@@ -281,7 +182,7 @@ const highlights = computed(() => [
             Private preview · saved draft
         </div>
         <a class="skip-link" href="#main-content">Skip to content</a>
-        <PublicNavigation ref="header" />
+        <PublicNavigation />
         <main id="main-content">
             <section class="hero" aria-labelledby="hero-title">
                 <div class="wide hero-inner">
@@ -359,9 +260,7 @@ const highlights = computed(() => [
             <section
                 id="product-demo"
                 ref="demo"
-                :style="demoScrollStyle"
                 class="demo-section section"
-                :class="{ 'is-scroll-demo': scrollDemoEnabled }"
                 tabindex="-1"
                 aria-labelledby="demo-title"
             >
@@ -371,125 +270,45 @@ const highlights = computed(() => [
                         <p>{{ copy("demo_2") }}</p>
                     </div>
                 </div>
-                <div
-                    ref="demoTrack"
-                    class="demo-scroll-track"
-                >
-                    <div ref="demoStage" class="demo-sticky">
-                        <div class="wide">
-                            <div class="demo-surface">
-                                <div
-                                    id="demo-panel"
-                                    class="demo-panel"
-                                    role="tabpanel"
-                                    :aria-labelledby="
-                                        'demo-tab-' + displayedDemo
-                                    "
-                                    :aria-busy="
-                                        !demoImageReady[activeDemo] &&
-                                        !demoImageErrors[activeDemo]
-                                    "
-                                    tabindex="0"
-                                >
-                                    <img
-                                        v-for="(screen, index) in screens"
-                                        :key="screen.image"
-                                        class="demo-image"
-                                        :class="{
-                                            'is-active':
-                                                displayedDemo === index,
-                                        }"
-                                        :src="screen.image"
-                                        :alt="
-                                            displayedDemo === index
-                                                ? screen.alt
-                                                : ''
-                                        "
-                                        :aria-hidden="displayedDemo !== index"
-                                        :loading="
-                                            index === activeDemo
-                                                ? 'eager'
-                                                : 'lazy'
-                                        "
-                                        :fetchpriority="
-                                            index === activeDemo
-                                                ? 'auto'
-                                                : 'low'
-                                        "
-                                        decoding="async"
-                                        width="1460"
-                                        height="808"
-                                        @load="prepareDemoImage(index, $event)"
-                                        @error="demoImageErrors[index] = true"
-                                    />
-                                    <span
-                                        v-if="
-                                            displayedDemo !== activeDemo &&
-                                            !demoImageErrors[activeDemo]
-                                        "
-                                        class="demo-image-loading"
-                                        role="status"
-                                        >Loading screenshot…</span
-                                    >
-                                </div>
-                            </div>
-                            <div
-                                class="demo-tabs"
-                                role="tablist"
-                                aria-label="Explore the CuePath studio"
-                            >
-                                <button
-                                    v-for="(screen, index) in screens"
-                                    :id="'demo-tab-' + index"
-                                    :key="screen.label"
-                                    role="tab"
-                                    :aria-selected="activeDemo === index"
-                                    aria-controls="demo-panel"
-                                    :tabindex="activeDemo === index ? 0 : -1"
-                                    @click="selectDemo(index)"
-                                    @keydown.right.prevent="
-                                        changeDemo(activeDemo + 1, $event)
-                                    "
-                                    @keydown.left.prevent="
-                                        changeDemo(activeDemo - 1, $event)
-                                    "
-                                    @keydown.home.prevent="
-                                        changeDemo(0, $event)
-                                    "
-                                    @keydown.end.prevent="
-                                        changeDemo(screens.length - 1, $event)
-                                    "
-                                >
-                                    <CuePathGlyph :name="screen.glyph" :variant="activeDemo === index ? 'solid' : 'outline'" :size="16" /> {{ screen.label }}
-                                </button>
-                            </div>
-                            <p class="demo-caption" aria-live="polite">
-                                {{
-                                    demoImageErrors[activeDemo]
-                                        ? "This screenshot could not load. Please choose another tab."
-                                        : screens[displayedDemo].caption
-                                }}
-                            </p>
-                            <div
-                                v-if="scrollDemoEnabled"
-                                class="demo-scroll-guide"
-                            >
-                                <span
-                                    >{{
-                                        String(activeDemo + 1).padStart(2, "0")
-                                    }}
-                                    /
-                                    {{
-                                        String(screens.length).padStart(2, "0")
-                                    }}</span
-                                >
-                                <span>{{ copy("demo_3") }}</span>
-                                <a href="#use-cases"
-                                    >{{ copy("demo_4") }}<ArrowRight :size="14"
-                                /></a>
-                            </div>
+                <div class="wide">
+                    <div class="demo-surface">
+                        <div id="demo-panel" class="demo-panel" role="tabpanel" :aria-labelledby="'demo-tab-' + activeDemo" tabindex="0">
+                            <img :key="screens[activeDemo].image" class="demo-image" :src="screens[activeDemo].image" :alt="screens[activeDemo].alt" width="1920" height="1080" />
                         </div>
+                        <button type="button" class="demo-arrow previous" aria-label="Previous demo" @click="selectDemo(activeDemo - 1)"><ArrowLeft aria-hidden="true" :size="20" /></button>
+                        <button type="button" class="demo-arrow next" aria-label="Next demo" @click="selectDemo(activeDemo + 1)"><ArrowRight aria-hidden="true" :size="20" /></button>
                     </div>
+                <div
+                    class="demo-tabs"
+                    role="tablist"
+                    aria-label="Explore the CuePath studio"
+                >
+                    <button
+                        v-for="(screen, index) in screens"
+                        :id="'demo-tab-' + index"
+                        :key="screen.label"
+                        role="tab"
+                        :aria-selected="activeDemo === index"
+                        aria-controls="demo-panel"
+                        :tabindex="activeDemo === index ? 0 : -1"
+                        @click="selectDemo(index)"
+                        @keydown.right.prevent="
+                            changeDemo(activeDemo + 1, $event)
+                        "
+                        @keydown.left.prevent="
+                            changeDemo(activeDemo - 1, $event)
+                        "
+                        @keydown.home.prevent="
+                            changeDemo(0, $event)
+                        "
+                        @keydown.end.prevent="
+                            changeDemo(screens.length - 1, $event)
+                        "
+                    >
+                        <CuePathGlyph :name="screen.glyph" :variant="activeDemo === index ? 'solid' : 'outline'" :size="16" /> {{ screen.label }}
+                    </button>
+                </div>
+                    <p class="demo-caption" aria-live="polite">{{ screens[activeDemo].caption }}</p>
                 </div>
             </section>
             <section
@@ -1223,9 +1042,7 @@ const highlights = computed(() => [
     :is(
         .section-heading > p,
         .demo-tabs button,
-        .demo-caption,
-        .demo-scroll-guide,
-        .demo-scroll-guide > span:first-child
+        .demo-caption
     ) {
     color: var(--cuepath-ink);
 }
@@ -1245,12 +1062,13 @@ const highlights = computed(() => [
     font-size: var(--cuepath-type-lead);
 }
 .demo-surface {
-    max-width: 1280px;
+    position: relative;
+    max-width: 980px;
     margin: auto;
 }
 .demo-panel {
     position: relative;
-    aspect-ratio: 1460/808;
+    aspect-ratio: 16 / 9;
     isolation: isolate;
     border: 1px solid var(--cuepath-border);
     border-radius: 15px;
@@ -1265,24 +1083,24 @@ const highlights = computed(() => [
     width: 100%;
     height: 100%;
     object-fit: contain;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 320ms ease-in-out;
 }
-.demo-panel .demo-image.is-active {
-    opacity: 1;
-}
-.demo-image-loading {
+.demo-arrow {
     position: absolute;
-    z-index: 1;
-    top: 12px;
-    right: 12px;
-    padding: 6px 10px;
-    border-radius: 6px;
-    background: var(--cuepath-surface-demo);
-    color: var(--cuepath-ink);
-    font-size: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid white;
+    background: var(--cuepath-navy);
+    color: white;
+    cursor: pointer;
 }
+.demo-arrow.previous { left: 6px; }
+.demo-arrow.next { right: 6px; }
+.demo-arrow:focus-visible { outline: 3px solid white; box-shadow: 0 0 0 6px var(--cuepath-navy); }
 .demo-tabs {
     display: flex;
     justify-content: center;
@@ -1781,71 +1599,6 @@ const highlights = computed(() => [
     padding-top: 25px;
     font-size: 10px;
     color: var(--cuepath-ink-muted);
-}
-.demo-section.is-scroll-demo {
-    padding-bottom: 0;
-}
-.demo-scroll-track {
-    position: relative;
-}
-.is-scroll-demo .demo-scroll-track {
-    height: var(--demo-track-height);
-}
-.is-scroll-demo .demo-sticky {
-    position: sticky;
-    top: var(--demo-header-height);
-    height: var(--demo-stage-height);
-    padding: 18px 0;
-    display: flex;
-    align-items: center;
-    background: var(--cuepath-surface-demo);
-}
-.is-scroll-demo .section-heading,
-.is-scroll-demo .demo-surface {
-    width: min(100%, calc((var(--demo-stage-height) - 180px) * 1460 / 808));
-}
-.is-scroll-demo .demo-tabs {
-    margin-top: 16px;
-    gap: 28px;
-}
-.is-scroll-demo .demo-tabs button {
-    padding-bottom: 10px;
-}
-.is-scroll-demo .demo-caption {
-    margin-top: 12px !important;
-}
-.demo-scroll-guide {
-    max-width: 650px;
-    margin: 18px auto 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    color: var(--cuepath-ink-muted);
-    font-size: 11px;
-}
-.demo-scroll-guide > span:first-child {
-    color: var(--cuepath-ink);
-    font-variant-numeric: tabular-nums;
-}
-.demo-scroll-guide a {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 0;
-}
-.demo-scroll-guide a:hover {
-    color: var(--cuepath-navy);
-}
-@media (max-width: 560px) {
-    .is-scroll-demo .demo-tabs {
-        gap: 6px 12px;
-    }
-    .demo-scroll-guide {
-        gap: 12px;
-        font-size: 10px;
-        margin-top: 16px;
-    }
 }
 @media (max-width: 1100px) {
     .wide {
