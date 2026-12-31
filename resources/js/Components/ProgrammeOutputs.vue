@@ -5,7 +5,8 @@ import {
     interruptedRecordings,
     recordProgramme,
 } from "../lib/programme-recording";
-const props = defineProps({ allowed: Boolean, enabled: Boolean });
+import { pickRecordingFolder, recordingFolderPreference } from "../lib/recording-folder";
+const props = defineProps({ allowed: Boolean, enabled: Boolean, editorId: { type: Number, required: true } });
 const recordingAt = ref(0),
     elapsed = ref(0);
 let elapsedTimer;
@@ -16,22 +17,65 @@ const supported = !!window.showDirectoryPicker && !!navigator.locks;
 const destinationFolder = ref("");
 let parentFolder;
 const interrupted = ref([]);
-async function prepare() {
+let savedFolder;
+let folderRevision = 0;
+
+async function useFolder(folder, revision) {
+    const recoverable = await interruptedRecordings(folder);
+    if (!mounted || revision !== folderRevision) return false;
+    interrupted.value = recoverable;
+    parentFolder = folder;
+    destinationFolder.value = folder.name;
+    recording.value = "ready";
+    return true;
+}
+
+async function restoreFolder() {
+    const revision = ++folderRevision;
+    try {
+        const folder = await recordingFolderPreference(props.editorId);
+        if (!folder || !mounted || revision !== folderRevision) return;
+        savedFolder = folder;
+        destinationFolder.value = folder.name;
+        if (await folder.queryPermission({ mode: "readwrite" }) === "granted") {
+            await useFolder(folder, revision);
+        }
+    } catch {
+        // Private browsing, revoked grants and removed directories can still use the picker.
+    }
+}
+
+async function prepare(reconnect = false) {
+    const revision = ++folderRevision;
     recording.value = "choosing";
     notice.value = "";
     try {
-        const parent = await window.showDirectoryPicker({
-            id: "cuepath-recordings",
-            mode: "readwrite",
+        let folder;
+        if (reconnect && savedFolder) {
+            if (await savedFolder.requestPermission({ mode: "readwrite" }) !== "granted") {
+                notice.value = "Folder access was declined. Allow access or choose another folder.";
+                return;
+            }
+            folder = savedFolder;
+        } else {
+            folder = await pickRecordingFolder(props.editorId, parentFolder || savedFolder);
+        }
+        if (!mounted || revision !== folderRevision || !(await useFolder(folder, revision))) return;
+        savedFolder = folder;
+        await recordingFolderPreference(props.editorId, folder).catch(() => {
+            if (mounted) notice.value = "Folder selected for this session. Your browser could not remember it.";
         });
-        if (!mounted || !props.allowed) return;
-        interrupted.value = await interruptedRecordings(parent);
-        parentFolder = parent;
-        destinationFolder.value = parent.name;
     } catch (error) {
         if (error.name !== "AbortError") notice.value = error.message;
+        if (error.name === "NotFoundError") {
+            savedFolder = null;
+            parentFolder = null;
+            destinationFolder.value = "";
+        }
     } finally {
-        recording.value = parentFolder ? "ready" : "idle";
+        if (mounted && revision === folderRevision && recording.value === "choosing") {
+            recording.value = parentFolder ? "ready" : "idle";
+        }
     }
 }
 async function start() {
@@ -93,14 +137,19 @@ async function recover(dir) {
         recording.value = "ready";
     }
 }
-watch(() => props.allowed, allowed => {
-    if (allowed) return;
+watch(() => props.allowed && props.enabled, available => {
+    if (available && supported) {
+        restoreFolder();
+        return;
+    }
+    folderRevision++;
+    savedFolder = null;
     recordingRequest?.abort();
     parentFolder = null;
     destinationFolder.value = "";
     interrupted.value = [];
     recording.value = "idle";
-});
+}, { immediate: true });
 onBeforeUnmount(() => {
     mounted = false;
     clearInterval(elapsedTimer);
@@ -122,12 +171,13 @@ onBeforeUnmount(() => {
                 <span
                     >Save to <strong>{{ destinationFolder }}</strong></span
                 >
-                <button v-if="recording === 'ready'" @click="prepare">
+                <button v-if="recording === 'ready' || recording === 'idle'" @click="prepare(false)">
                     Change folder
                 </button>
             </div>
-            <button v-if="recording === 'idle'" @click="prepare">
-                Choose save folder
+            <p v-if="!destinationFolder && recording === 'idle'">The folder picker starts in Movies or Videos on supported devices.</p>
+            <button v-if="recording === 'idle'" @click="prepare(!!destinationFolder)">
+                {{ destinationFolder ? "Allow folder access" : "Choose save folder" }}
             </button>
             <button v-if="recording === 'ready'" class="primary" @click="start">
                 Start recording

@@ -1685,7 +1685,7 @@ onUnmounted(() => {
                                 :projector="'/projector/' + encodeURIComponent(token)" />
                         </details>
                     </template>
-                    <template #programme><ProgrammeOutputs :enabled="localRecordingEnabled" :allowed="liveInputsAllowed" /></template>
+                    <template #programme><ProgrammeOutputs :key="user.id" :editor-id="user.id" :enabled="localRecordingEnabled" :allowed="liveInputsAllowed" /></template>
                 </ProjectorLauncher>
                 <StudioPopover v-if="canSelectLogo || !freeWorkspace" label="Studio settings" open-on-hash="#studio-settings" button-class="secondary studio-settings-trigger" align-end hover heading>
                     <template #trigger><SlidersHorizontal :size="15" /> Studio settings</template>
