@@ -123,6 +123,26 @@
                 "key": "demo_caption_6",
                 "label": "Transcription caption",
                 "default": "Select a passage from the transcript, review the wording and cue it as a caption over the picture."
+            },
+            {
+                "key": "demo_tab_7",
+                "label": "Live Inputs tab",
+                "default": "Live Inputs"
+            },
+            {
+                "key": "demo_caption_7",
+                "label": "Live Inputs caption",
+                "default": "Preview an incoming camera while the current shot stays live. Choose Send Live when you’re ready to switch."
+            },
+            {
+                "key": "demo_tab_8",
+                "label": "Recording & output tab",
+                "default": "Recording & output"
+            },
+            {
+                "key": "demo_caption_8",
+                "label": "Recording & output caption",
+                "default": "Open Outputs to record the programme locally or start a YouTube stream (beta)."
             }
         ],
         "images": [
@@ -161,6 +181,18 @@
                 "label": "Transcript group beside a live caption composition in Preview",
                 "default": "/marketing/landing/studio-demo-transcription.webp",
                 "alt": "Transcript group beside a live caption composition in Preview"
+            },
+            {
+                "key": "demo_screen_7",
+                "label": "Live Inputs screenshot",
+                "default": "/marketing/landing/studio-demo-camera.webp",
+                "alt": "An incoming camera in Preview beside the current shot in Live"
+            },
+            {
+                "key": "demo_screen_8",
+                "label": "Recording & output screenshot",
+                "default": "/marketing/landing/studio-demo-outputs.webp",
+                "alt": "The Studio Outputs menu open with recording and YouTube streaming controls"
             }
         ]
     },

@@ -61,7 +61,7 @@ const activeDemo = ref(0);
 const annual = ref(false);
 const demo = ref(null);
 // Keep existing CMS slot identities when adding a chapter between Graphics and Media.
-const demoChapters = [[1, "bible"], [2, "song"], [3, "lower_third"], [6, "transcribe"], [4, "video"], [5, "file"]];
+const demoChapters = [[1, "bible"], [2, "song"], [3, "lower_third"], [6, "transcribe"], [4, "video"], [5, "file"], [7, "live_input"], [8, null]];
 const screens = computed(() => demoChapters.map(([slot, glyph]) => ({
     glyph,
     label: copy(`demo_tab_${slot}`),
@@ -305,7 +305,7 @@ const highlights = computed(() => [
                             changeDemo(screens.length - 1, $event)
                         "
                     >
-                        <CuePathGlyph :name="screen.glyph" :variant="activeDemo === index ? 'solid' : 'outline'" :size="16" /> {{ screen.label }}
+                        <CuePathGlyph v-if="screen.glyph" :name="screen.glyph" :variant="activeDemo === index ? 'solid' : 'outline'" :size="16" /><Monitor v-else aria-hidden="true" :size="16" /> {{ screen.label }}
                     </button>
                 </div>
                     <p class="demo-caption" aria-live="polite">{{ screens[activeDemo].caption }}</p>
@@ -1055,8 +1055,8 @@ const highlights = computed(() => [
     margin-bottom: 34px;
 }
 #demo-title {
-    font-size: min(47px, var(--cuepath-type-display));
-    font-weight: var(--cuepath-weight-hero, 700);
+    font-size: min(38px, var(--cuepath-type-display));
+    font-weight: var(--cuepath-weight-heading, 600);
 }
 .demo-section .section-heading > p {
     font-size: var(--cuepath-type-lead);
@@ -1103,6 +1103,7 @@ const highlights = computed(() => [
 .demo-arrow:focus-visible { outline: 3px solid white; box-shadow: 0 0 0 6px var(--cuepath-navy); }
 .demo-tabs {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     gap: 34px;
     margin: 30px auto 0;
