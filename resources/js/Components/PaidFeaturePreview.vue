@@ -1,4 +1,5 @@
 <script setup>
+import StudioLiveFeatures from "./StudioLiveFeatures.vue";
 import { computed } from "vue";
 const props = defineProps({ kind: String, plan: Object, lostCameraAccess: Boolean });
 const sections = {
@@ -24,6 +25,7 @@ const section = computed(() => sections[props.kind]);
             <template v-if="kind === 'live_input'">
                 <p v-if="plan?.studio_live?.beta">Optional add-on · ₦0 · Beta Features</p>
                 <p>Bring remote cameras and capture cards into Studio.</p>
+                <StudioLiveFeatures />
                 <p v-if="plan?.plan === 'free'">Studio is required before you can add Studio Live.</p>
                 <p v-else-if="!plan?.studio_live?.can_manage && plan?.is_owner">Review your Studio plan to check camera eligibility.</p>
                 <p role="status">{{ lostCameraAccess ? "Camera access has ended." : "Camera inputs are unavailable." }} Any saved cameras are kept.</p>

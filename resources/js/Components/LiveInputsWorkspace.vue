@@ -863,8 +863,17 @@ onBeforeUnmount(() => {
                         Use the view / receiver link for a single sender. The
                         sender must be running. Its audio can be monitored
                         before taking it Live.
-                    </p></template
-                >
+                    </p>
+                    <button
+                        v-if="!editing"
+                        type="button"
+                        :disabled="busy"
+                        @click="type = 'phone'"
+                    >Generate a remote camera invite instead</button>
+                </template>
+                <p v-else-if="type === 'phone' && !editing">
+                    Choose Create invite to get a link or QR code for the camera operator.
+                </p>
                 <template v-else-if="type === 'camera'">
                     <CaptureDeviceSelect
                         v-model="draftDevice"
