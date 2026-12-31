@@ -137,6 +137,23 @@ class BibleWorkflowTest extends TestCase
         Event::assertDispatchedTimes(LiveStateChanged::class, 1);
     }
 
+    public function test_worship_colour_is_workspace_scoped_and_applies_to_new_cues_only(): void
+    {
+        $state = $this->owner();
+        $this->fakeSource();
+        $selection = $this->selection();
+        $this->postJson('/studio/bible/live', $selection)->assertOk();
+        $old = $state->fresh();
+        $this->putJson('/studio/worship-background', ['source' => 'song', 'background' => '#123456'])->assertOk();
+        $this->assertSame($old->snapshot, $state->fresh()->snapshot);
+        $this->assertSame($old->revision, $state->fresh()->revision);
+        $this->postJson('/studio/bible/preview', $selection)->assertOk()->assertJsonPath('slides.0.background', '#123456');
+        $this->postJson('/studio/bible/live', $selection)->assertOk()->assertJsonPath('snapshot.background', '#123456')->assertJsonPath('snapshot.foreground', $selection['config']['foreground']);
+        $this->getJson('/output/'.$state->output_token.'/state')->assertOk()->assertJsonPath('snapshot.background', '#123456');
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/studio/bible/preview', $selection)->assertOk()->assertJsonPath('slides.0.background', $selection['config']['background']);
+    }
+
     public function test_free_scripture_reaches_output_and_projector_and_can_be_cleared(): void
     {
         config(['billing.enforce' => true]);

@@ -433,3 +433,11 @@ test("audio discovery lists specific inputs after permission and releases the pr
     assert.ok(h.tracks.every((track) => track.readyState === "ended"));
     assert.equal(h.instances.length, 0);
 });
+
+test("an acquired track starts recognition even if device enumeration is unavailable", async () => {
+    const h = harness();
+    h.env.navigator.mediaDevices.enumerateDevices = async () => { throw Error("Unavailable"); };
+    await h.engine.start("fixture");
+    assert.equal(h.instances[0].track, h.tracks[0]);
+    h.engine.dispose();
+});

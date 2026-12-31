@@ -33,7 +33,21 @@ class StudioController extends Controller
 
     public function library(Request $request): JsonResponse
     {
-        return response()->json([...$this->libraryData($request->user()), 'liveInputsAllowed' => app(WorkspaceAccess::class)->allows($request->user(), 'live_inputs')]);
+        return response()->json([...$this->libraryData($request->user()), 'worshipBackground' => StudioState::worshipAppearance($request->user(), [])['background'] ?? null, 'liveInputsAllowed' => app(WorkspaceAccess::class)->allows($request->user(), 'live_inputs')]);
+    }
+
+    public function setWorshipBackground(Request $request): JsonResponse
+    {
+        $data = $request->validate(['background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'source' => ['required', Rule::in(['song', 'bible'])]]);
+        app(WorkspaceAccess::class)->requireFeature($request->user(), $data['source']);
+        DB::transaction(function () use ($request, $data) {
+            $owner = User::findOrFail($request->user()->workspaceId());
+            $state = StudioState::forUser($owner, lock: true);
+            $state->branding = [...($state->branding ?? StudioState::defaultBranding()), 'worship_background' => $data['background']];
+            $state->save();
+        });
+
+        return response()->json(['background' => $data['background']]);
     }
 
     public function saveReceipt(Request $request, string $receipt): JsonResponse
@@ -188,6 +202,9 @@ class StudioController extends Controller
         $config['logo_url'] = $logo?->url;
         $state = DB::transaction(function () use ($data, $config, $request) {
             $state = StudioState::forUser(lock: true);
+            if ($data['kind'] === 'song') {
+                $config = StudioState::worshipAppearance($request->user(), $config);
+            }
             $state->snapshot = ['kind' => $data['kind'], ...$config];
             app(PreviewComposition::class)->apply($request, $state);
             $state->revision++;

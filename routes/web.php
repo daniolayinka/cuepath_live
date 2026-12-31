@@ -194,6 +194,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
     Route::delete('/studio/team/invitations/{invitation}', [TeamController::class, 'cancel']);
     Route::patch('/studio/team/members/{member}', [TeamController::class, 'member']);
     Route::put('/studio/items/{item}/bookmark', [StudioController::class, 'bookmark']);
+    Route::put('/studio/worship-background', [StudioController::class, 'setWorshipBackground']);
     Route::get('/studio/save-receipts/{receipt}', [StudioController::class, 'saveReceipt'])->whereUuid('receipt');
     Route::get('/studio/library', [StudioController::class, 'library']);
     Route::prefix('studio/ticker')->group(function () {

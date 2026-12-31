@@ -91,7 +91,7 @@ const speech = reactive({
     status: "idle",
     model: "checking",
     language: preferences.language || "en-US",
-    deviceId: preferences.deviceId || "",
+    deviceId: preferences.deviceId || (props.mainInput ? "shared-main" : "default"),
     deviceLabel: "",
     devices: [],
     error: "",
@@ -308,19 +308,15 @@ const engine = createSpeechSession(
     () => paragraphBuffer.touch(),
     {
         acquire: async () => {
-            captureUsesMain.value = !!props.mainInput;
-            if (props.mainInput) return props.mainInput();
-            if (
-                !speech.deviceId ||
-                ["default", "communications"].includes(speech.deviceId)
-            )
-                throw new Error(
-                    "Connect Main in Audio setup or choose a specific transcription input.",
-                );
+            captureUsesMain.value = speech.deviceId === "shared-main";
+            if (captureUsesMain.value) {
+                if (!props.mainInput) throw new Error("Shared Main is disconnected. Connect Main or choose another transcription input.");
+                return props.mainInput();
+            }
             const stream = await navigator.mediaDevices.getUserMedia({
                 video: false,
                 audio: {
-                    deviceId: { exact: speech.deviceId },
+                    ...(speech.deviceId === "default" ? {} : { deviceId: { exact: speech.deviceId } }),
                     echoCancellation: speech.processing !== "mixer",
                     noiseSuppression: speech.processing !== "mixer",
                     autoGainControl: speech.processing !== "mixer",
@@ -345,18 +341,17 @@ watch(
 const discoveringInputs = ref(false);
 const deviceMessage = ref("");
 const usingMain = computed(() =>
-    locked.value ? captureUsesMain.value : !!props.mainInput,
+    locked.value ? captureUsesMain.value : speech.deviceId === "shared-main" && !!props.mainInput,
 );
 async function discoverInputs() {
-    if (locked.value || claiming.value || usingMain.value || discoveringInputs.value) return;
+    if (locked.value || claiming.value || discoveringInputs.value) return;
     discoveringInputs.value = true;
     deviceMessage.value = "";
     try {
         await engine.allowDevices();
-        if (!speech.devices.some((device) => device.deviceId === speech.deviceId)) speech.deviceId = "";
         deviceMessage.value = speech.devices.length
             ? "Choose the microphone or mixer to use for transcription."
-            : "No selectable inputs found. Connect a microphone or USB mixer and refresh.";
+            : "No named inputs found. Use the system default or connect a microphone or USB mixer and refresh.";
     } catch (error) {
         deviceMessage.value = error.name === "NotAllowedError"
             ? "Microphone access was denied. Allow microphone access in your browser’s site settings, then try again."
@@ -602,11 +597,6 @@ function download(pendingOnly = false) {
 }
 async function start() {
     if (creating.value || loading.value || claiming.value || discoveringInputs.value) return;
-    if (!props.mainInput && (!speech.deviceId || ["default", "communications"].includes(speech.deviceId))) {
-        section.value = "settings";
-        deviceMessage.value = "Choose a microphone or mixer before starting transcription.";
-        return;
-    }
     const id = locked.value ? speech.groupId : selectedId.value;
     if (!id) return;
     claiming.value = true;
@@ -668,7 +658,7 @@ watch(
     { immediate: true },
 );
 watch(section, (next, previous) => {
-    if (next === "settings" && !usingMain.value && !discoveringInputs.value) void engine.devices().catch(() => {});
+    if (next === "settings" && !discoveringInputs.value) void engine.devices().catch(() => {});
     sectionScroll[previous] = editorScroll.value?.scrollTop || 0;
     nextTick(() => {
         if (editorScroll.value)
@@ -1014,9 +1004,13 @@ onBeforeUnmount(() => {
                             Audio source: shared Main input (before audience mute).
                             Stopping transcription does not stop Main.
                         </p>
-                        <template v-if="!usingMain">
+                        <div>
                             <label>Audio input<select aria-label="Audio input" v-model="speech.deviceId" :disabled="locked || claiming || discoveringInputs">
-                                <option value="">Choose a microphone or mixer</option>
+                                <option value="default">System default microphone</option>
+                                <option v-if="mainInput || speech.deviceId === 'shared-main'" value="shared-main" :disabled="!mainInput">
+                                    {{ mainInput ? "Shared Main input" : "Shared Main (disconnected)" }}
+                                </option>
+                                <option v-if="!['default','shared-main'].includes(speech.deviceId) && !speech.devices.some(device => device.deviceId === speech.deviceId)" :value="speech.deviceId">Previously selected input · refresh to check availability</option>
                                 <option v-for="(device, index) in speech.devices" :key="device.deviceId" :value="device.deviceId">
                                     {{ device.label || `Audio input ${index + 1}` }}
                                 </option>
@@ -1025,7 +1019,7 @@ onBeforeUnmount(() => {
                                 <RefreshCw :size="14" />{{ discoveringInputs ? "Checking microphones…" : "Allow microphone and refresh inputs" }}
                             </button>
                             <p class="hint" role="status">{{ deviceMessage || "Allow access to list connected microphones and mixers. Transcription starts when you choose Start listening." }}</p>
-                        </template>
+                        </div>
                         <label
                             >Audio processing<select
                                 v-model="speech.processing"

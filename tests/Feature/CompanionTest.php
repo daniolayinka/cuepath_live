@@ -80,15 +80,16 @@ class CompanionTest extends TestCase
         $user = $this->paid();
         $song = GraphicItem::factory()->create(['user_id' => $user->id, 'kind' => 'song', 'title' => 'Test song', 'sections' => [['label' => 'Verse', 'text' => 'First verse'], ['label' => 'Chorus', 'text' => 'Second verse']]]);
         $this->actingAs($user);
+        $this->putJson('/studio/worship-background', ['source' => 'bible', 'background' => '#654321'])->assertOk();
         $state = $this->getJson('/studio/companion/state')->assertOk()->json();
         $response = $this->postJson('/studio/companion/control', ['action' => 'item', 'item_id' => $song->id, 'expected_revision' => $state['live']['revision']])->assertOk();
-        $response->assertJsonPath('live.snapshot.body', 'Test song')->assertJsonPath('cursor.count', 3);
+        $response->assertJsonPath('live.snapshot.background', '#654321')->assertJsonPath('live.snapshot.body', 'Test song')->assertJsonPath('cursor.count', 3);
         $logo = LogoAsset::create(['user_id' => $user->id, 'name' => 'Overlay', 'path' => 'logos/overlay.png']);
         $overlay = ['enabled' => true, 'logo_id' => $logo->id, 'corner' => 'top-right', 'avoid_ticker' => true];
         $revision = $this->putJson('/studio/branding/overlay', $overlay)->assertOk()->json('revision');
         $this->getJson('/studio/companion/state')->assertOk()->assertJsonPath('live.logo_overlay.url', $logo->url)->assertJsonPath('cursor.revision', $revision)->assertJsonPath('cursor.index', 0);
 
-        $this->postJson('/studio/companion/control', ['action' => 'next', 'expected_revision' => $revision])->assertOk()->assertJsonPath('live.snapshot.body', 'First verse');
+        $this->postJson('/studio/companion/control', ['action' => 'next', 'expected_revision' => $revision])->assertOk()->assertJsonPath('live.snapshot.body', 'First verse')->assertJsonPath('live.snapshot.background', '#654321');
         $this->postJson('/studio/companion/control', ['action' => 'next', 'expected_revision' => $revision])->assertConflict();
         $current = StudioState::forUser($user);
         $current->update(['revision' => $current->revision + 1]);

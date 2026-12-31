@@ -172,6 +172,17 @@ watch(theme, (value) => {
 });
 const appearanceStatus = ref("");
 const appearanceQueues = new Map();
+function saveWorshipBackground(background, source) {
+    return run(async () => {
+        libraryGeneration++;
+        try {
+            const result = await api("/studio/worship-background", "PUT", { background, source });
+            branding.value = { ...branding.value, worship_background: result.background };
+        } finally {
+            libraryGeneration++;
+        }
+    }, "Songs and Bible background saved.");
+}
 function updateAppearance(config) {
     draft.value.config = config;
     if (!draft.value.id) return;
@@ -831,6 +842,7 @@ const snapshot = computed(() => {
         selectedSection.value,
         selectedEntry.value,
     );
+    if (s.kind === "song" && branding.value.worship_background) s.background = branding.value.worship_background;
     s.logo_id = branding.value.logo_id;
     s.logo_url =
         logos.value.find((l) => l.id === Number(s.logo_id))?.url || null;
@@ -1290,6 +1302,7 @@ function entryIsLive(index) {
         kind.value === "song" ? index : selectedSection.value,
         kind.value === "song" ? selectedEntry.value : index,
     );
+    if (snapshot.kind === "song" && branding.value.worship_background) snapshot.background = branding.value.worship_background;
     snapshot.logo_id = branding.value.logo_id;
     snapshot.logo_url =
         logos.value.find((logo) => logo.id === Number(snapshot.logo_id))?.url ||
@@ -1536,6 +1549,7 @@ async function refreshLibrary() {
         items.value = data.items.map((item) => identifiedItem(item));
         logos.value = data.logos;
         if (data.branding) branding.value = data.branding;
+        else if (data.worshipBackground) branding.value = { ...branding.value, worship_background: data.worshipBackground };
         if (!bookmarking.value.size)
             songBookmarks.value = new Set(data.songBookmarks || []);
     } catch {
@@ -2029,6 +2043,7 @@ onUnmounted(() => {
                 @open="changeKind('transcribe')"
             />
             <BibleWorkspace
+                @worship-background="saveWorshipBackground($event, 'bible')"
                 @select-logo="selectWorkspaceLogo"
                 v-if="bibleMounted"
                 v-show="kind === 'bible'"
@@ -2318,7 +2333,9 @@ onUnmounted(() => {
                     <DisplayControls
                         @select-logo="selectWorkspaceLogo"
                         :layout-controls="false"
-                        :model-value="draft.config"
+                        :shared-background="kind === 'song'"
+                        @worship-background="saveWorshipBackground($event, 'song')"
+                        :model-value="kind === 'song' && branding.worship_background ? { ...draft.config, background: branding.worship_background } : draft.config"
                         @update:model-value="updateAppearance"
                         :logos="logos"
                         :branding="branding"

@@ -34,14 +34,22 @@ class BibleController extends Controller
         return response()->json($bible->chapter(...$data));
     }
 
+    private function selection(BibleSelectionRequest $request): array
+    {
+        $selection = $request->validated();
+        $selection['config'] = StudioState::worshipAppearance($request->user(), $selection['config']);
+
+        return $selection;
+    }
+
     public function preview(BibleSelectionRequest $request, BibleApi $bible): JsonResponse
     {
-        return response()->json(['slides' => $bible->slides($request->validated())]);
+        return response()->json(['slides' => $bible->slides($this->selection($request))]);
     }
 
     public function publish(BibleSelectionRequest $request, BibleApi $bible): JsonResponse
     {
-        $slides = $bible->slides($request->validated());
+        $slides = $bible->slides($this->selection($request));
         $snapshot = $slides[$request->integer('slide_index')] ?? null;
         if (! $snapshot) {
             throw ValidationException::withMessages(['slide_index' => 'Select an available Bible slide.']);

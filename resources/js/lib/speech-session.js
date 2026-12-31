@@ -363,7 +363,8 @@ export function createSpeechSession(
                 unbindTrack();
                 lease.signal?.removeEventListener("abort", disconnected);
             };
-            await devices();
+            // A live track is sufficient even if the browser cannot list other inputs.
+            await devices().catch(() => {});
             if (!wanted || token !== generation) return;
             try {
                 context = new env.AudioContext();

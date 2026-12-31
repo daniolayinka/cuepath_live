@@ -204,6 +204,7 @@ class CompanionController extends Controller
                 $index = $data['index'] ?? 0;
                 $config = $item->config;
                 if ($item->kind === 'song') {
+                    $config = StudioState::worshipAppearance($target, $config);
                     $slides = [['body' => $item->title, 'reference' => $item->artist ?? '']];
                     foreach ($item->sections ?? [] as $section) {
                         $slides[] = ['body' => $section['text'], 'reference' => ''];

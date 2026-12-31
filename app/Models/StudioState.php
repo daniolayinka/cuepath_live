@@ -54,6 +54,16 @@ class StudioState extends Model
         return $lock ? static::lockForUpdate()->findOrFail($state->id) : $state;
     }
 
+    public static function worshipAppearance(User $user, array $config): array
+    {
+        $background = static::where('user_id', $user->workspaceId())->value('branding')['worship_background'] ?? null;
+        if ($background !== null) {
+            $config['background'] = $background;
+        }
+
+        return $config;
+    }
+
     public function livePayload(): array
     {
         $payload = $this->only('snapshot', 'logo_overlay', 'ticker', 'revision', 'fade_ms', 'reduced_motion');

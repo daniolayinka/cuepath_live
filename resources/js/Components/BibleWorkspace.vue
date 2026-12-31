@@ -17,7 +17,7 @@ const props = defineProps({
     memory: { type: Object, default: () => ({}) },
     liveSnapshot: Object,
 });
-const emit = defineEmits(["select-logo", "preview", "ready", "send"]);
+const emit = defineEmits(["select-logo", "preview", "ready", "send", "worship-background"]);
 props.memory.bookmarks ||= [];
 delete props.memory.recent;
 if (props.memory.libraryView === "recent") props.memory.libraryView = "browse";
@@ -511,6 +511,9 @@ function selectVerse(number, event) {
         anchor.value = number;
     }
 }
+const effectiveConfig = computed(() => props.branding.worship_background
+    ? { ...config.value, background: props.branding.worship_background }
+    : config.value);
 function payload() {
     return {
         translation: translation.value,
@@ -518,7 +521,7 @@ function payload() {
         chapter: chapter.value,
         verses: [...selected.value],
         second_translation: second.value || null,
-        config: { ...config.value, logo_id: props.branding.logo_id },
+        config: { ...effectiveConfig.value, logo_id: props.branding.logo_id },
         slide_index: slideIndex.value,
     };
 }
@@ -530,6 +533,7 @@ watch(
         columnsReady,
         rightPassage,
         second,
+        () => props.branding.worship_background,
         () => props.branding.logo_id,
         () => props.logos,
     ],
@@ -548,7 +552,7 @@ watch(
         slides.value = bibleSlides(
             passage.value,
             selected.value,
-            { ...config.value, logo_id: props.branding.logo_id },
+            { ...effectiveConfig.value, logo_id: props.branding.logo_id },
             editionLabel(loadedLocation.value.translation),
             props.logos,
             second.value
@@ -858,7 +862,10 @@ onUnmounted(() => {
             <DisplayControls
                 @select-logo="emit('select-logo', $event)"
                 :layout-controls="false"
-                v-model="config"
+                shared-background
+                :model-value="effectiveConfig"
+                @update:model-value="config = $event"
+                @worship-background="emit('worship-background', $event)"
                 :branding="branding"
                 :logos="logos"
                 :disabled="busy"

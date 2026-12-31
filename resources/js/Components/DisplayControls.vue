@@ -8,6 +8,7 @@ import ScreenFormats from "./ScreenFormats.vue";
 const props = defineProps({
     modelValue: Object,
     showLogo: Boolean,
+    sharedBackground: Boolean,
     logos: { type: Array, default: () => [] },
     branding: { type: Object, default: () => ({}) },
     defaultAlign: { type: String, default: "center" },
@@ -15,9 +16,13 @@ const props = defineProps({
     formats: { type: Boolean, default: true },
     disabled: Boolean,
 });
-const emit = defineEmits(["update:modelValue", "select-logo"]);
+const emit = defineEmits(["update:modelValue", "select-logo", "worship-background"]);
 const workspaceLogoDisabled = inject("workspaceLogoDisabled", false);
 function update(key, value) {
+    if (props.sharedBackground && key === "background") {
+        emit("worship-background", value);
+        return;
+    }
     emit("update:modelValue", { ...props.modelValue, [key]: value });
 }
 </script>
@@ -45,6 +50,7 @@ function update(key, value) {
                             type="button"
                             class="text-button"
                             @click="
+                                sharedBackground && update('background', branding.background || '#172239');
                                 emit('update:modelValue', {
                                     ...modelValue,
                                     background:
@@ -62,7 +68,7 @@ function update(key, value) {
                     <div class="colour-fields">
                         <label
                             v-for="[field, title] in [
-                                ['background', 'Background'],
+                                ['background', sharedBackground ? 'Songs and Bible background' : 'Background'],
                                 ['foreground', 'Text'],
                                 ['accent', 'Accent'],
                             ]"
