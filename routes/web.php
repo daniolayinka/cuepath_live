@@ -261,6 +261,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
     Route::put('/studio/branding', [StudioController::class, 'branding']);
     Route::match(['post', 'delete'], '/studio/output/record/{session}', ProgrammeRecordingController::class)->whereUuid('session')->middleware('throttle:12,1');
     Route::get('/studio/youtube/connect', [YouTubeConnectionController::class, 'connect'])->middleware('throttle:10,1')->name('youtube.connect');
+    Route::get('/studio/youtube/connected', [YouTubeConnectionController::class, 'connected'])->name('youtube.connected');
     Route::get('/studio/youtube/callback', [YouTubeConnectionController::class, 'callback'])->middleware('throttle:10,1')->name('youtube.callback');
     Route::match(['get', 'post', 'delete'], '/studio/output/stream', ProgrammeStreamController::class)->middleware('throttle:40,1');
     Route::post('/studio/output/regenerate', [StudioController::class, 'regenerate'])->middleware('throttle:10,1');

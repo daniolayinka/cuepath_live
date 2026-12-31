@@ -28,7 +28,7 @@ class YouTubeConnectionController extends Controller
         ]));
     }
 
-    public function callback(Request $request, WorkspaceAccess $access, YouTubeChannel $youtube): Response
+    public function callback(Request $request, WorkspaceAccess $access, YouTubeChannel $youtube): Response|RedirectResponse
     {
         $pending = $request->session()->get('youtube_oauth');
         $state = $request->query('state');
@@ -40,7 +40,7 @@ class YouTubeConnectionController extends Controller
                 $request->session()->forget('youtube_oauth');
             }
 
-            return response()->view('youtube-cancelled')->header('Cache-Control', 'no-store');
+            return response()->view('youtube-connection', ['channel' => null])->header('Cache-Control', 'no-store');
         }
 
         $access->requireFeature($request->user(), 'live_inputs');
@@ -52,6 +52,16 @@ class YouTubeConnectionController extends Controller
         $name = $youtube->identify($tokens['access_token']);
         $request->user()->forceFill(['youtube_connection' => ['name' => $name, 'refresh_token' => $tokens['refresh_token']]])->save();
 
-        return response('YouTube channel connected. Close this tab and return to CuePath Studio.')->header('Cache-Control', 'no-store');
+        return redirect()->route('youtube.connected', [], 303)->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function connected(Request $request): Response|RedirectResponse
+    {
+        $channel = $request->user()->youtube_connection['name'] ?? null;
+        if ($channel === null) {
+            return redirect()->route('studio');
+        }
+
+        return response()->view('youtube-connection', ['channel' => $channel])->header('Cache-Control', 'no-store');
     }
 }

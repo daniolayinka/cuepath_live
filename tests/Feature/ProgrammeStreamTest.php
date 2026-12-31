@@ -39,6 +39,19 @@ class ProgrammeStreamTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_connection_confirmation_is_safe_to_refresh_and_escapes_the_channel_name(): void
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner)->get(route('youtube.connected'))->assertRedirect(route('studio'));
+        $owner->forceFill(['youtube_connection' => ['name' => '<Channel & Co>', 'refresh_token' => 'private-refresh']])->save();
+        foreach ([1, 2] as $visit) {
+            $this->get(route('youtube.connected'))->assertOk()->assertSee('YouTube channel connected')
+                ->assertSee('<Channel & Co>')->assertDontSee('<Channel & Co>', false)->assertDontSee('private-refresh')
+                ->assertSee('/brand/cuepath-color.svg')->assertSee(route('studio'));
+        }
+        Http::assertNothingSent();
+    }
+
     public function test_youtube_errors_and_expired_success_do_not_exchange_tokens(): void
     {
         $owner = User::factory()->create(['paid_until' => now()->addDay(), 'studio_live_until' => now()->addDay()]);
@@ -144,7 +157,7 @@ class ProgrammeStreamTest extends TestCase
         $location = $this->get('/studio/youtube/connect')->assertRedirect()->headers->get('Location');
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
         $this->assertSame('S256', $params['code_challenge_method']);
-        $this->get('/studio/youtube/callback?code=fixture&state='.$params['state'])->assertOk();
+        $this->get('/studio/youtube/callback?code=fixture&state='.$params['state'])->assertStatus(303)->assertRedirect(route('youtube.connected'));
         $this->assertStringNotContainsString('private-refresh', DB::table('users')->where('id', $owner->id)->value('youtube_connection'));
         $this->getJson('/studio/output/stream')->assertJsonPath('channel', 'Test channel')->assertDontSee('private-refresh');
         Http::assertNotSent(fn ($r) => str_contains($r->url(), 'liveBroadcasts'));
