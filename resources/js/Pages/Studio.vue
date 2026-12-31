@@ -96,7 +96,7 @@ const props = defineProps({
     user: Object,
     plan: Object,
 });
-configureSaveTracking(props.user);
+configureSaveTracking(props.user, (id) => api(`/studio/save-receipts/${encodeURIComponent(id)}`));
 const { state: workspace, storageStatus, flush: flushWorkspace } = useWorkspace(props.user);
 const requestedKind = new URLSearchParams(location.search).get("section");
 const tvSetupMounted = ref(false);

@@ -48,8 +48,11 @@ class StudioWorkflowTest extends TestCase
         $this->assertDatabaseCount('studio_save_receipts', 1);
         $this->assertSame($state->revision, $state->fresh()->revision);
         $this->actingAs(User::factory()->create());
+        $receiptUrl = '/studio/save-receipts/'.$headers['X-Studio-Save'];
+        $this->getJson($receiptUrl)->assertOk()->assertExactJson(['confirmed' => false]);
         $second = $this->postJson('/studio/items', $body, $headers)->assertCreated()->json('id');
         $this->assertNotSame($id, $second);
+        $this->getJson($receiptUrl)->assertOk()->assertExactJson(['confirmed' => true]);
     }
 
     public function test_independent_logo_overlay_is_scoped_persisted_and_filtered(): void

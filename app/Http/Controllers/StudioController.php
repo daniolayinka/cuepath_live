@@ -36,6 +36,18 @@ class StudioController extends Controller
         return response()->json([...$this->libraryData($request->user()), 'liveInputsAllowed' => app(WorkspaceAccess::class)->allows($request->user(), 'live_inputs')]);
     }
 
+    public function saveReceipt(Request $request, string $receipt): JsonResponse
+    {
+        $user = $request->user();
+        $confirmed = DB::table('studio_save_receipts')
+            ->where('user_id', $user->id)
+            ->where('workspace_id', $user->workspaceId())
+            ->where('request_id', $receipt)
+            ->exists();
+
+        return response()->json(['confirmed' => $confirmed])->header('Cache-Control', 'private, no-store');
+    }
+
     private function libraryData(User $user): array
     {
         if (! app(WorkspaceAccess::class)->paid($user)) {

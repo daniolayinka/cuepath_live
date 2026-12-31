@@ -73,12 +73,12 @@ function update(key, value) {
                                     type="color"
                                     :value="modelValue[field]"
                                     :aria-label="`${title} colour`"
-                                    @input="update(field, $event.target.value)"
+                                    @change="update(field, $event.target.value)"
                                 /><input
                                     :value="modelValue[field]"
                                     maxlength="7"
                                     :aria-label="`${title} hex colour`"
-                                    @input="update(field, $event.target.value)"
+                                    @change="update(field, $event.target.value)"
                                 /></div
                         ></label>
                     </div>
