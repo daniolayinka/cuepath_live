@@ -342,6 +342,31 @@ watch(
     },
     { flush: "sync" },
 );
+const discoveringInputs = ref(false);
+const deviceMessage = ref("");
+const usingMain = computed(() =>
+    locked.value ? captureUsesMain.value : !!props.mainInput,
+);
+async function discoverInputs() {
+    if (locked.value || claiming.value || usingMain.value || discoveringInputs.value) return;
+    discoveringInputs.value = true;
+    deviceMessage.value = "";
+    try {
+        await engine.allowDevices();
+        if (!speech.devices.some((device) => device.deviceId === speech.deviceId)) speech.deviceId = "";
+        deviceMessage.value = speech.devices.length
+            ? "Choose the microphone or mixer to use for transcription."
+            : "No selectable inputs found. Connect a microphone or USB mixer and refresh.";
+    } catch (error) {
+        deviceMessage.value = error.name === "NotAllowedError"
+            ? "Microphone access was denied. Allow microphone access in your browser’s site settings, then try again."
+            : error.name === "NotFoundError"
+              ? "No microphone found. Connect a microphone or USB mixer and refresh."
+              : "Could not list microphones. Check the device connection and browser microphone permissions, then try again.";
+    } finally {
+        discoveringInputs.value = false;
+    }
+}
 let retryTimer,
     toastTimer,
     sharedTimer,
@@ -576,7 +601,12 @@ function download(pendingOnly = false) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 async function start() {
-    if (creating.value || loading.value || claiming.value) return;
+    if (creating.value || loading.value || claiming.value || discoveringInputs.value) return;
+    if (!props.mainInput && (!speech.deviceId || ["default", "communications"].includes(speech.deviceId))) {
+        section.value = "settings";
+        deviceMessage.value = "Choose a microphone or mixer before starting transcription.";
+        return;
+    }
     const id = locked.value ? speech.groupId : selectedId.value;
     if (!id) return;
     claiming.value = true;
@@ -638,6 +668,7 @@ watch(
     { immediate: true },
 );
 watch(section, (next, previous) => {
+    if (next === "settings" && !usingMain.value && !discoveringInputs.value) void engine.devices().catch(() => {});
     sectionScroll[previous] = editorScroll.value?.scrollTop || 0;
     nextTick(() => {
         if (editorScroll.value)
@@ -968,11 +999,59 @@ onBeforeUnmount(() => {
                         <div class="setup-intro">
                             <span class="setup-number">01</span>
                             <div>
+                                <h3>Choose your audio input</h3>
+                                <p>
+                                    Connect a microphone or mixer before
+                                    capture. The input is locked while a session
+                                    is running or paused.
+                                </p>
+                            </div>
+                        </div>
+                        <p
+                            v-if="usingMain"
+                            class="hint"
+                        >
+                            Audio source: shared Main input (before audience mute).
+                            Stopping transcription does not stop Main.
+                        </p>
+                        <template v-if="!usingMain">
+                            <label>Audio input<select aria-label="Audio input" v-model="speech.deviceId" :disabled="locked || claiming || discoveringInputs">
+                                <option value="">Choose a microphone or mixer</option>
+                                <option v-for="(device, index) in speech.devices" :key="device.deviceId" :value="device.deviceId">
+                                    {{ device.label || `Audio input ${index + 1}` }}
+                                </option>
+                            </select></label>
+                            <button class="text-button" :disabled="locked || claiming || discoveringInputs" @click="discoverInputs">
+                                <RefreshCw :size="14" />{{ discoveringInputs ? "Checking microphones…" : "Allow microphone and refresh inputs" }}
+                            </button>
+                            <p class="hint" role="status">{{ deviceMessage || "Allow access to list connected microphones and mixers. Transcription starts when you choose Start listening." }}</p>
+                        </template>
+                        <label
+                            >Audio processing<select
+                                v-model="speech.processing"
+                                :disabled="locked || usingMain"
+                            >
+                                <option value="microphone">
+                                    Microphone · reduce room noise
+                                </option>
+                                <option value="mixer">
+                                    Direct mixer / USB interface
+                                </option>
+                            </select></label
+                        >
+                        <p class="hint">
+                            For the MacBook or a room microphone, choose
+                            Microphone to reduce room noise. Use Direct mixer
+                            only for a clean feed from your mixer or interface.
+                            Keep the speaker close to the microphone and avoid
+                            playing other audio near it.
+                        </p>
+                        <div class="setup-intro">
+                            <span class="setup-number">02</span>
+                            <div>
                                 <h3>Prepare your browser</h3>
                                 <p>
-                                    Recognition runs on your device. Download
-                                    the language pack once, then allow
-                                    microphone access when you start capture.
+                                    Recognition runs on your device. Choose your language and install its recognition pack once.
                                 </p>
                             </div>
                         </div>
@@ -1066,77 +1145,6 @@ onBeforeUnmount(() => {
                                 </button>
                             </div>
                         </div>
-                        <div class="setup-intro">
-                            <span class="setup-number">02</span>
-                            <div>
-                                <h3>Choose your audio input</h3>
-                                <p>
-                                    Connect a microphone or mixer before
-                                    capture. The input is locked while a session
-                                    is running or paused.
-                                </p>
-                            </div>
-                        </div>
-                        <p
-                            v-if="captureUsesMain || (mainInput && !locked)"
-                            class="hint"
-                        >
-                            Using shared Main input before audience mute.
-                            Stopping transcription does not stop Main.
-                        </p>
-                        <label
-                            >Audio input<select
-                                v-model="speech.deviceId"
-                                :disabled="locked || !!mainInput"
-                            >
-                                <option value="">
-                                    Choose a specific input
-                                </option>
-                                <option
-                                    v-for="device in speech.devices"
-                                    :key="device.deviceId"
-                                    :value="device.deviceId"
-                                >
-                                    {{ device.label || "Audio input" }}
-                                </option>
-                            </select></label
-                        >
-                        <button
-                            class="text-button"
-                            :disabled="locked"
-                            @click="
-                                engine
-                                    .devices()
-                                    .catch((e) => (speech.error = e.message))
-                            "
-                        >
-                            <RefreshCw :size="14" />Refresh audio inputs
-                        </button>
-                        <p class="hint">
-                            Input names may only appear after microphone
-                            permission is granted. Start and stop a short
-                            capture, then select your mixer here.
-                        </p>
-                        <label
-                            >Audio processing<select
-                                v-model="speech.processing"
-                                :disabled="locked"
-                            >
-                                <option value="microphone">
-                                    Microphone · reduce room noise
-                                </option>
-                                <option value="mixer">
-                                    Direct mixer / USB interface
-                                </option>
-                            </select></label
-                        >
-                        <p class="hint">
-                            For the MacBook or a room microphone, choose
-                            Microphone to reduce room noise. Use Direct mixer
-                            only for a clean feed from your mixer or interface.
-                            Keep the speaker close to the microphone and avoid
-                            playing other audio near it.
-                        </p>
                         <label
                             >Names and vocabulary hints<textarea
                                 v-model="speech.hints"

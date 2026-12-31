@@ -411,3 +411,25 @@ test("rejected vocabulary hints restart local recognition without hints", async 
     assert.equal(h.instances[1].processLocally, true);
     h.engine.dispose();
 });
+
+test("audio discovery lists specific inputs after permission and releases the probe even if listing fails", async () => {
+    const h = harness();
+    const media = h.env.navigator.mediaDevices;
+    const originalCapture = media.getUserMedia;
+    media.getUserMedia = async (options) => {
+        assert.deepEqual(options, { audio: true, video: false });
+        return originalCapture();
+    };
+    media.enumerateDevices = async () => [
+        { kind: "audioinput", deviceId: "" },
+        { kind: "audioinput", deviceId: "default" },
+        { kind: "audiooutput", deviceId: "speaker" },
+        { kind: "audioinput", deviceId: "usb" },
+    ];
+    await h.engine.allowDevices();
+    assert.deepEqual(h.state.devices.map((item) => item.deviceId), ["usb"]);
+    media.enumerateDevices = async () => { throw Error("Device disconnected"); };
+    await assert.rejects(h.engine.allowDevices(), /disconnected/);
+    assert.ok(h.tracks.every((track) => track.readyState === "ended"));
+    assert.equal(h.instances.length, 0);
+});

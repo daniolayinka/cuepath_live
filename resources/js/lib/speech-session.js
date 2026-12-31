@@ -124,7 +124,18 @@ export function createSpeechSession(
     async function devices() {
         state.devices = (
             await env.navigator.mediaDevices.enumerateDevices()
-        ).filter((d) => d.kind === "audioinput" && d.deviceId);
+        ).filter((d) => d.kind === "audioinput" && d.deviceId && !["default", "communications"].includes(d.deviceId));
+    }
+    async function allowDevices() {
+        const media = env.navigator.mediaDevices;
+        if (!media?.getUserMedia || !media.enumerateDevices)
+            throw new Error("Open Studio over HTTPS in a browser that supports microphone access.");
+        const permission = await media.getUserMedia({ audio: true, video: false });
+        try {
+            await devices();
+        } finally {
+            permission.getTracks().forEach((track) => track.stop());
+        }
     }
     function cycle(token) {
         if (!wanted || token !== generation || !stream) return;
@@ -419,6 +430,7 @@ export function createSpeechSession(
         check,
         install,
         devices,
+        allowDevices,
         start,
         stop,
         pause,
