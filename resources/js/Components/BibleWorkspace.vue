@@ -1,4 +1,5 @@
 <script setup>
+import BibleAttribution from "./BibleAttribution.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Bookmark, RefreshCw, Send } from "lucide-vue-next";
@@ -1063,10 +1064,10 @@ onUnmounted(() => {
                                 </p>
                             </template>
                         </details>
+                        <p v-if="col.id && col.data?.copyright" class="bible-attribution">
+                            <BibleAttribution :credit="col.data" />
+                        </p>
                     </template>
-                    <p v-if="passage?.copyright" class="bible-attribution">
-                        {{ passage.copyright }}
-                    </p>
                 </template>
             </fieldset>
         </section>

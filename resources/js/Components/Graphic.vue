@@ -1,4 +1,5 @@
 <script setup>
+import BibleAttribution from "./BibleAttribution.vue";
 import { computed, watch } from "vue";
 import { trackBibleView } from "../lib/bibleTracking";
 import { fitsText } from "../lib/graphics";
@@ -120,15 +121,13 @@ const fontSize = computed(() => {
                 v-if="s.kind === 'bible' && s.columns?.length === 2"
                 class="bible-copyright scripture-columns scripture-credits"
             >
-                <span v-for="(column, i) in s.columns" :key="i">{{
-                    column.copyright
-                }}</span>
+                <BibleAttribution v-for="(column, i) in s.columns" :key="i" :credit="column" />
             </footer>
             <div
                 v-else-if="s.kind === 'bible' && s.copyright"
                 class="bible-copyright"
             >
-                {{ s.copyright }}
+                <BibleAttribution :credit="s" />
             </div>
         </div>
     </div>

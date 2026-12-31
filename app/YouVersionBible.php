@@ -71,7 +71,7 @@ class YouVersionBible
         $verses = self::parseVerses($data['content']);
         abort_unless($verses && ! empty($meta['copyright']), 503, 'The verses or attribution could not be loaded.');
 
-        return ['reference' => $data['reference'] ?? str_replace('.', ' ', $chapter), 'edition' => $meta['localized_abbreviation'] ?: $meta['abbreviation'], 'verses' => $verses, 'copyright' => strip_tags($meta['copyright']).' · YouVersion', 'provider' => 'youversion'];
+        return ['reference' => $data['reference'] ?? str_replace('.', ' ', $chapter), 'edition' => $meta['localized_abbreviation'] ?: $meta['abbreviation'], 'verses' => $verses, 'copyright' => strip_tags($meta['copyright']).' · YouVersion', 'biblica_attribution' => ($meta['organization_id'] ?? null) === '05a9aa40-37b6-4e34-b9f1-a443fa4b1fff' || strcasecmp(trim($meta['publisher_name'] ?? ''), 'Biblica') === 0, 'provider' => 'youversion'];
     }
 
     public static function parseVerses(string $html): array

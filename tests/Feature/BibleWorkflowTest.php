@@ -210,7 +210,7 @@ class BibleWorkflowTest extends TestCase
         Http::fake(function ($request) {
             $path = parse_url($request->url(), PHP_URL_PATH);
             if (preg_match('~/bibles/(\d+)$~', $path, $match)) {
-                return Http::response(['id' => (int) $match[1], 'books' => ['JHN'], 'localized_abbreviation' => 'Fixture', 'copyright' => 'Fixture attribution']);
+                return Http::response(['id' => (int) $match[1], 'books' => ['JHN'], 'localized_abbreviation' => 'Fixture', 'copyright' => 'Fixture attribution', 'publisher_name' => ((int) $match[1] === 111 ? 'Biblica' : 'Fixture publisher')]);
             }
 
             return Http::response(['id' => 'JHN.3', 'content' => '<span class="yv-v" v="1"></span>Fixture verse']);
@@ -221,7 +221,7 @@ class BibleWorkflowTest extends TestCase
                 ->assertOk()->assertJsonPath('snapshot.body', '1 Fixture verse');
         }
         $this->postJson('/studio/bible/live', [...$selection, 'translation' => 'YV-111', 'second_translation' => 'YV-1614'])
-            ->assertOk()->assertJsonCount(2, 'snapshot.columns');
+            ->assertOk()->assertJsonCount(2, 'snapshot.columns')->assertJsonPath('snapshot.columns.0.biblica_attribution', true)->assertJsonPath('snapshot.columns.1.biblica_attribution', false);
     }
 
     public function test_missing_right_verse_rejects_the_pair_without_replacing_the_previous_cue(): void

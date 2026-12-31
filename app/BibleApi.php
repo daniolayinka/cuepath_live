@@ -147,7 +147,7 @@ class BibleApi
                 if (($slide['verse_end'] ?? null) !== ($rightSlides[$i]['verse_end'] ?? null)) {
                     throw ValidationException::withMessages(['verses' => 'The right edition groups this verse differently. Choose another verse or use one language.']);
                 }
-                $slide['columns'] = array_map(fn ($col) => array_intersect_key($col, array_flip(['body', 'reference', 'copyright'])), [$slide, $rightSlides[$i]]);
+                $slide['columns'] = array_map(fn ($col) => array_intersect_key($col, array_flip(['body', 'reference', 'copyright', 'biblica_attribution'])), [$slide, $rightSlides[$i]]);
             }
 
             return $leftSlides;
@@ -214,7 +214,7 @@ class BibleApi
             }
             $reference = $chapter['reference'].':'.implode(', ', array_map(fn ($r) => $r[0] === $r[1] ? $r[0] : $r[0].'–'.$r[1], $ranges)).' · '.($chapter['edition'] ?? $selection['translation']);
 
-            return ['kind' => 'bible', ...$config, ...(isset($page[0]['end']) ? ['verse_end' => $page[0]['end']] : []), 'logo_url' => $logoUrl, 'body' => implode("\n", array_map(fn ($v) => $v['number'].(isset($v['end']) ? '–'.$v['end'] : '').' '.$v['text'], $page)), 'reference' => $reference, 'copyright' => $chapter['copyright'], 'provider' => $chapter['provider']];
+            return ['kind' => 'bible', ...$config, ...(isset($page[0]['end']) ? ['verse_end' => $page[0]['end']] : []), 'logo_url' => $logoUrl, 'body' => implode("\n", array_map(fn ($v) => $v['number'].(isset($v['end']) ? '–'.$v['end'] : '').' '.$v['text'], $page)), 'reference' => $reference, 'copyright' => $chapter['copyright'], 'biblica_attribution' => $chapter['biblica_attribution'] ?? false, 'provider' => $chapter['provider']];
         }, $pages);
     }
 }
