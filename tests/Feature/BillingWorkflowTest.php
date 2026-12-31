@@ -246,7 +246,7 @@ class BillingWorkflowTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request['amount'] === 10000 && $request['is_recurring'] === false);
         $payment = DB::table('billing_payments')->where('user_id', $owner->id)->sole();
-        Http::fake(['*/transaction/verify/'.$payment->reference => Http::response($this->verified($owner, $payment->reference))]);
+        Http::fake(['*/transaction/verify/'.$payment->reference => Http::response($this->verified($owner, $payment->reference, ['transaction_status' => 'success']))]);
         $this->get('/billing/return/'.$payment->reference)->assertRedirect('/billing');
         $this->get('/billing')->assertInertia(fn (AssertableInertia $page) => $page->where('testCheckout', null)->etc());
         $this->postJson('/billing/checkout', ['interval' => 'test'])->assertUnprocessable();

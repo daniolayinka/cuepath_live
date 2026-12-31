@@ -177,7 +177,7 @@ class SquadPayments
         }
         $data = $response->json('data');
         abort_unless($response->json('success') === true && is_array($data), 503, 'The payment provider could not confirm this transaction.');
-        if (($data['transaction_status'] ?? null) !== 'Success') {
+        if (! is_string($data['transaction_status'] ?? null) || strcasecmp($data['transaction_status'], 'success') !== 0) {
             return false;
         }
         $this->validatePayment($payment, $data);
