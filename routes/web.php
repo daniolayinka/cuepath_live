@@ -100,7 +100,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureStaffAccess::c
 Route::get('/start/{destination}', [JourneyHandoffController::class, 'start'])->whereIn('destination', ['register', 'login', 'billing'])->middleware('throttle:60,1')->name('journey.start');
 Route::get('/journey/accept/{destination}', [JourneyHandoffController::class, 'accept'])->whereIn('destination', ['register', 'login', 'billing'])->middleware(['signed:relative', 'throttle:60,1'])->name('journey.accept');
 
-Route::redirect('/privacy', '/blog/privacy-policy')->name('public.privacy');
+Route::get('/privacy-policy', [PublicSiteController::class, 'privacy'])->name('public.privacy');
+Route::permanentRedirect('/privacy', '/privacy-policy');
+Route::permanentRedirect('/blog/privacy-policy', '/privacy-policy');
 Route::get('/blog', [PublicBlogController::class, 'index'])->name('public.blog');
 Route::get('/blog/{slug}', [PublicBlogController::class, 'show'])->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')->name('public.blog.show');
 Route::get('/content-media/{asset}', [EditorialMediaController::class, 'show'])->whereUuid('asset')->name('public.media');

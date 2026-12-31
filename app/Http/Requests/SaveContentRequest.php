@@ -21,6 +21,7 @@ class SaveContentRequest extends FormRequest
     {
         $entry = $this->route('entry') ? DB::table('content_entries')->find((int) $this->route('entry')) : null;
         $kind = $entry?->kind ?? $this->input('kind');
+        $isPrivacyPage = $kind === 'page' && $entry?->slug === 'privacy-policy';
         $rules = [
             'kind' => ['required', Rule::in(['page', 'post', 'faq'])],
             'version' => [$entry ? 'required' : 'nullable', 'integer', 'min:1'],
@@ -43,8 +44,8 @@ class SaveContentRequest extends FormRequest
             'canonical_url' => ['nullable', 'url:http,https', 'max:500'], 'indexable' => ['required', 'boolean'], 'follow_links' => ['required', 'boolean'],
             'social_title' => ['nullable', 'string', 'max:200'], 'social_description' => ['nullable', 'string', 'max:1000'],
             'social_image_id' => ['nullable', 'uuid', 'exists:editorial_assets,id'], 'social_image_alt' => ['nullable', 'required_with:social_image_id', 'string', 'max:300'],
-            ...($kind === 'post' ? [
-                'excerpt' => ['required', 'string', 'max:1000'], 'body' => ['required_unless:body_format,blocks', 'nullable', 'string', 'max:100000', 'not_regex:/!\[/'],
+            ...($kind === 'post' || $isPrivacyPage ? [
+                'excerpt' => [$isPrivacyPage ? 'nullable' : 'required', 'string', 'max:1000'], 'body' => ['required_unless:body_format,blocks', 'nullable', 'string', 'max:100000', 'not_regex:/!\[/'],
                 'body_format' => ['nullable', Rule::in(['markdown', 'blocks'])],
                 'body_blocks' => ['required_if:body_format,blocks', 'nullable', 'array', 'min:1', 'max:100'],
                 'body_blocks.*' => ['array:id,type,html,embed_code,title,height,asset_id,alt,caption'],
@@ -57,7 +58,7 @@ class SaveContentRequest extends FormRequest
                 'body_blocks.*.asset_id' => ['nullable', 'uuid', 'exists:editorial_assets,id'],
                 'body_blocks.*.alt' => ['nullable', 'string', 'max:300'],
                 'body_blocks.*.caption' => ['nullable', 'string', 'max:500'],
-                'author' => ['required', 'string', 'max:120'],
+                'author' => [$isPrivacyPage ? 'nullable' : 'required', 'string', 'max:120'],
                 'cover_image_id' => ['nullable', 'uuid', 'exists:editorial_assets,id'], 'cover_image_alt' => ['nullable', 'required_with:cover_image_id', 'string', 'max:300'],
             ] : [
                 ...($entry?->slug === 'home' ? app(LandingContent::class)->rules() : []),

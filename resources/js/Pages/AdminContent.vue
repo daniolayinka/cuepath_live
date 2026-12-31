@@ -44,11 +44,14 @@ const section = computed(
         `content.${{ page: "pages", faq: "faqs", post: "posts" }[props.kind]}`,
 );
 const searchForm = useForm({ search: props.search || "" });
+const isPrivacyPage = computed(
+    () => props.kind === "page" && props.draft?.slug === "privacy-policy",
+);
 const initial = () => ({
     kind: props.kind,
     version: props.entry?.version || null,
     ...props.draft,
-    ...(props.kind === "post"
+    ...(props.kind === "post" || isPrivacyPage.value
         ? { body_format: "blocks", body_blocks: props.draft?.body_blocks || [] }
         : {}),
 });
@@ -439,7 +442,9 @@ const date = (value) =>
                                 rows="3"
                                 required
                             ></textarea>
-                            <h3 class="body-label">Article body</h3>
+                        </template>
+                        <template v-if="kind === 'post' || isPrivacyPage">
+                            <h3 class="body-label">{{ isPrivacyPage ? "Policy text" : "Article body" }}</h3>
                             <ArticleBlockEditor
                                 :key="`${entry?.id || 'new'}-${entry?.version || 0}`"
                                 v-model="form.body_blocks"
@@ -457,7 +462,7 @@ const date = (value) =>
                                 {{ form.errors.body }}
                             </p></template
                         >
-                        <template v-if="kind === 'page' && !isAuthPresentation"
+                        <template v-if="kind === 'page' && !isAuthPresentation && !isPrivacyPage"
                             ><label for="hero-title"
                                 >Page introduction heading</label
                             ><textarea

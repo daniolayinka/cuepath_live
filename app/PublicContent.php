@@ -53,7 +53,7 @@ class PublicContent
             $base = parse_url(config('customer.public_url'));
             if (! is_array($url) || ($url['scheme'] ?? '') !== $base['scheme'] || ($url['host'] ?? '') !== $base['host']
                 || ($url['port'] ?? null) !== ($base['port'] ?? null) || isset($url['user']) || isset($url['pass']) || isset($url['query']) || isset($url['fragment'])
-                || ! preg_match('~^/(?:features|pricing|blog(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?)?/?$~', $url['path'] ?? '/')) {
+                || ! preg_match('~^/(?:features|pricing|privacy-policy|blog(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?)?/?$~', $url['path'] ?? '/')) {
                 throw ValidationException::withMessages(['canonical_url' => 'Use a public CuePath page URL on '.config('customer.public_url').'.']);
             }
         }

@@ -487,7 +487,7 @@ const price = computed(() =>
             </nav>
             <nav aria-label="Help links">
                 <strong>Help</strong
-                ><a href="/privacy">Privacy policy</a
+                ><a href="/privacy-policy">Privacy policy</a
                 ><a href="#faq">Frequently asked questions</a
                 ><a :href="'/start/login'">Sign in</a
                 ><a :href="appUrl + '/forgot-password'">Account recovery</a>
