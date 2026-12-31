@@ -39,3 +39,4 @@ Schedule::call(function () {
         }
     }
 })->name('programme-stream-reconcile')->everyMinute()->withoutOverlapping();
+Schedule::command('billing:renew-due')->everyFiveMinutes()->withoutOverlapping();
