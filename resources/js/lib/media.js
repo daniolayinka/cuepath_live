@@ -60,7 +60,9 @@ export function mediaKey(background) {
     return JSON.stringify([
         background.id,
         background.url,
-        background.metadata?.slides,
+        background.kind === "slideshow"
+            ? background.metadata?.slides?.map(slide => [slide.id, slide.url])
+            : background.metadata?.slides,
     ]);
 }
 

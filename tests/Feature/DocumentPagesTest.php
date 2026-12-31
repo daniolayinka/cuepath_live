@@ -40,7 +40,8 @@ class DocumentPagesTest extends TestCase
         $user = User::factory()->create(['paid_until' => now()->addMonth()]);
         $file = $this->docx(str_repeat('Readable words for our event presentation. ', 100));
         try {
-            $response = $this->actingAs($user)->postJson('/studio/documents', ['document' => $file, 'font_size' => 40])->assertCreated()->assertJsonPath('kind', 'docx')->assertJsonPath('metadata.format', 'landscape');
+            $group = MediaGroup::create(['user_id' => $user->id, 'name' => 'Service notes', 'kind' => 'file']);
+            $response = $this->actingAs($user)->postJson('/studio/documents', ['document' => $file, 'font_size' => 40, 'title' => 'Welcome', 'group_id' => $group->id])->assertCreated()->assertJsonPath('title', 'Welcome')->assertJsonPath('group_id', $group->id)->assertJsonPath('kind', 'docx')->assertJsonPath('metadata.format', 'landscape');
             $id = $response->json('id');
             $originalPages = $response->json('metadata.pages');
             $resized = $this->patchJson('/studio/documents/'.$id.'/size', ['font_size' => 88])->assertOk()->assertJsonPath('metadata.font_size', 88);
@@ -60,7 +61,7 @@ class DocumentPagesTest extends TestCase
     {
         $file = $this->docx(xml: '<!DOCTYPE foo [<!ENTITY external SYSTEM "file:///etc/passwd">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&external;</w:t></w:r></w:p></w:body></w:document>');
         try {
-            $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth()]))->postJson('/studio/documents', ['document' => $file])->assertUnprocessable();
+            $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth()]))->postJson('/studio/documents', ['group_id' => $this->mediaGroupId('file'), 'document' => $file])->assertUnprocessable();
             $this->assertSame(0, MediaAsset::count());
             $this->assertSame([], Storage::disk('r2')->allFiles());
         } finally {
@@ -75,7 +76,7 @@ class DocumentPagesTest extends TestCase
             $this->actingAs(User::factory()->create())->postJson('/studio/documents', ['document' => $file])->assertForbidden();
             $user = User::factory()->create(['paid_until' => now()->addMonth()]);
             config(['billing.storage_bytes' => 1]);
-            $this->actingAs($user)->postJson('/studio/documents', ['document' => $file])->assertUnprocessable();
+            $this->actingAs($user)->postJson('/studio/documents', ['group_id' => $this->mediaGroupId('file'), 'document' => $file])->assertUnprocessable();
             $this->assertSame(0, MediaAsset::count());
             config(['billing.storage_bytes' => 2000000000]);
             $group = MediaGroup::create(['user_id' => User::factory()->create()->id, 'name' => 'Private', 'kind' => 'file']);
@@ -106,7 +107,7 @@ class DocumentPagesTest extends TestCase
         }
         $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth()]));
         $file = new UploadedFile(base_path('tests/Fixtures/media-slides.pdf'), 'pages.pdf', 'application/pdf', null, true);
-        $result = $this->postJson('/studio/documents', ['document' => $file])->assertCreated()->assertJsonPath('kind', 'pdf');
+        $result = $this->postJson('/studio/documents', ['group_id' => $this->mediaGroupId('file'), 'document' => $file])->assertCreated()->assertJsonPath('kind', 'pdf');
         $this->assertGreaterThan(0, $result->json('metadata.pages'));
         Storage::disk('r2')->assertExists(MediaAsset::findOrFail($result->json('id'))->path);
     }
@@ -118,7 +119,7 @@ class DocumentPagesTest extends TestCase
         }
         $this->actingAs(User::factory()->create(['paid_until' => now()->addMonth()]));
         $file = new UploadedFile(base_path('tests/Fixtures/presentation.pptx'), 'presentation.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', null, true);
-        $result = $this->postJson('/studio/documents', ['document' => $file])->assertCreated()->assertJsonPath('kind', 'pdf')->assertJsonPath('metadata.pages', 1)->assertJsonPath('metadata.original_format', 'pptx');
+        $result = $this->postJson('/studio/documents', ['group_id' => $this->mediaGroupId('file'), 'document' => $file])->assertCreated()->assertJsonPath('kind', 'pdf')->assertJsonPath('metadata.pages', 1)->assertJsonPath('metadata.original_format', 'pptx');
         $asset = MediaAsset::findOrFail($result->json('id'));
         $this->assertStringStartsWith('%PDF-', Storage::disk('r2')->get($asset->path));
     }

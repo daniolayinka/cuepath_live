@@ -624,6 +624,14 @@
     display: none;
 }
 .studio-app.studio-app .rail-avatar {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    border-radius: inherit;
+    overflow: hidden;
     font-size: 14px;
     font-weight: 500;
 }
@@ -632,9 +640,6 @@
     bottom: 0;
     left: calc(100% + 12px);
     right: auto;
-}
-.studio-app.studio-app .rail-theme-toggle:hover {
-    background: var(--ui-selected);
 }
 @media (max-height: 640px) and (min-width: 621px) {
     .studio-app.studio-app .rail-sections {
@@ -1032,39 +1037,6 @@
     background: #f4f6fa;
     border-color: #e4e8f0;
 }
-.studio-app.studio-app .rail-theme-menu {
-    position: relative;
-}
-.studio-app.studio-app .rail-theme-menu > summary {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 7px;
-    color: var(--ui-icon);
-    cursor: pointer;
-    list-style: none;
-}
-.rail-theme-menu > summary::-webkit-details-marker {
-    display: none;
-}
-.studio-app.studio-app .rail-theme-menu > summary:hover {
-    background: var(--ui-selected);
-}
-.studio-app.studio-app .theme-menu-popover {
-    position: absolute;
-    left: calc(100% + 10px);
-    bottom: 0;
-    z-index: 60;
-    width: 210px;
-    max-width: calc(100vw - 70px);
-    color: var(--ui-ink);
-    background: var(--ui-surface);
-    border: 1px solid var(--ui-border);
-    border-radius: 10px;
-    box-shadow: 0 8px 30px #07132926;
-}
 .studio-app.studio-app .theme-choice:hover {
     background: var(--ui-inset);
 }
@@ -1072,15 +1044,6 @@
     background: var(--ui-selected);
     color: var(--ui-ink);
     box-shadow: inset 2px 0 var(--ui-focus);
-}
-@media (max-width: 620px) {
-    .studio-app.studio-app .theme-menu-popover {
-        position: fixed;
-        left: auto;
-        right: 12px;
-        bottom: 64px;
-        max-width: calc(100vw - 24px);
-    }
 }
 .studio-app.studio-app.aurora-mode .studio-status {
     color: #465878;
@@ -1155,4 +1118,21 @@
         min-height: var(--cuepath-button-touch-size, 44px);
         min-width: var(--cuepath-button-touch-size, 44px);
     }
+}
+
+.studio-app .studio-output-group {
+    min-width: 0;
+    border-bottom: 1px solid var(--ui-divider);
+}
+.studio-app .studio-output-group > summary {
+    padding: 10px 4px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.studio-app .studio-output-group > summary:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: -2px;
+}
+.studio-app .studio-output-group[open] {
+    padding-bottom: 10px;
 }

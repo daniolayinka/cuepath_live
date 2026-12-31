@@ -1,6 +1,9 @@
 <script setup>
+import { useOutputLinkCopy } from "../lib/output-link-copy";
 import CuePathGlyph from "../Components/CuePathGlyph.vue";
+import ProgrammeStream from "../Components/ProgrammeStream.vue";
 import ProgrammeOutputs from "../Components/ProgrammeOutputs.vue";
+import CompanionTv from "../Components/CompanionTv.vue";
 import ProjectorLauncher from "../Components/ProjectorLauncher.vue";
 import BrandLogo from "../Components/BrandLogo.vue";
 import StudioPopover from "../Components/StudioPopover.vue";
@@ -22,7 +25,6 @@ import {
     Trash2,
     Save,
     SlidersHorizontal,
-    Palette,
     Link2,
     Upload,
     Monitor,
@@ -86,6 +88,9 @@ const props = defineProps({
     live: Object,
     outputToken: String,
     outputUrl: String,
+    tvUrl: String,
+    tvPairUrl: String,
+    castReceiverId: String,
     localRecordingEnabled: Boolean,
     settings: Object,
     user: Object,
@@ -94,6 +99,7 @@ const props = defineProps({
 configureSaveTracking(props.user);
 const { state: workspace, storageStatus, flush: flushWorkspace } = useWorkspace(props.user);
 const requestedKind = new URLSearchParams(location.search).get("section");
+const tvSetupMounted = ref(false);
 const freeWorkspace = computed(() => props.plan?.plan === "free");
 const lostCameraAccess = ref(false);
 const liveInputsAllowed = ref(props.plan?.features?.live_inputs === true);
@@ -156,13 +162,6 @@ const theme = ref(
 function selectTheme(value) {
     if (!["light", "dark", "aurora"].includes(value)) return;
     theme.value = value;
-    closeThemeMenu();
-}
-const themeMenu = ref(null);
-function closeThemeMenu() {
-    if (!themeMenu.value?.open) return;
-    themeMenu.value.open = false;
-    themeMenu.value.querySelector("summary")?.focus();
 }
 watch(theme, (value) => {
     try {
@@ -298,11 +297,7 @@ function closeProfile(event) {
     studioRoot.value?.querySelectorAll(".navigation-group").forEach((menu) => {
         if (!menu.contains(event.target)) menu.open = false;
     });
-    for (const menu of [
-        profileMenu.value,
-        railProfileMenu.value,
-        themeMenu.value,
-    ]) {
+    for (const menu of [profileMenu.value, railProfileMenu.value]) {
         if (menu && !menu.contains(event.target)) menu.open = false;
     }
 }
@@ -1463,34 +1458,16 @@ async function savePreferences() {
     );
 }
 const programmeUrl = computed(() => new URL(outputUrl.value, location.origin).href);
-const manualCopy = ref(false);
-const manualLink = ref(null);
+const { manualCopy, manualLink, copyOutputLink } = useOutputLinkCopy();
 function dismissOutputs() {
     confirmRotation.value = false;
     manualCopy.value = false;
-}
-async function selectManualLink() {
-    manualCopy.value = true;
-    await nextTick();
-    manualLink.value?.focus();
-    manualLink.value?.select();
 }
 async function copyLink() {
     notice.value = "";
     noticeArea.value = "output";
     error.value = "";
-    try {
-        if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(programmeUrl.value);
-        } else {
-            await selectManualLink();
-            if (!document.execCommand("copy")) throw new Error();
-        }
-        manualCopy.value = false;
-        notice.value = "Live output link copied.";
-    } catch {
-        await selectManualLink();
-    }
+    if (await copyOutputLink(programmeUrl.value)) notice.value = "Live output link copied.";
 }
 async function regenerate() {
     await run(async () => {
@@ -1684,6 +1661,7 @@ onUnmounted(() => {
                 </button>
             </nav>
             <div class="top-actions">
+                <ProgrammeStream v-if="liveInputsAllowed" />
                 <ProjectorLauncher @dismiss="dismissOutputs" :token="token" :user="user">
                     <p>Use this private link as a browser source in OBS or another production tool.</p>
                     <div class="panel-actions"><button class="primary" @click="copyLink"><Copy :size="15" />{{ linkReplaced ? 'Copy new link' : 'Copy output link' }}</button></div>
@@ -1699,9 +1677,17 @@ onUnmounted(() => {
                         <div class="panel-actions"><button class="secondary" :disabled="busy" @click="confirmRotation = false">Cancel</button><button class="secondary danger" :disabled="busy" @click="regenerate">Regenerate link</button></div>
                     </div>
                     <p v-if="noticeArea === 'output' && (notice || error)" role="status">{{ error || notice }}</p>
+                    <template #tv>
+                        <details class="studio-tv-output studio-output-group" name="studio-output" @toggle="tvSetupMounted ||= $event.target.open">
+                            <summary>Present on TV</summary>
+                            <p>Your TV needs an internet connection to show the Live programme.</p>
+                            <CompanionTv v-if="tvSetupMounted" inline :url="tvUrl" :pair-url="tvPairUrl" :receiver-id="castReceiverId"
+                                :projector="'/projector/' + encodeURIComponent(token)" />
+                        </details>
+                    </template>
                     <template #programme><ProgrammeOutputs :enabled="localRecordingEnabled" :allowed="liveInputsAllowed" /></template>
                 </ProjectorLauncher>
-                <StudioPopover v-if="canSelectLogo || !freeWorkspace" label="Studio settings" button-class="secondary studio-settings-trigger" align-end hover heading>
+                <StudioPopover v-if="canSelectLogo || !freeWorkspace" label="Studio settings" open-on-hash="#studio-settings" button-class="secondary studio-settings-trigger" align-end hover heading>
                     <template #trigger><SlidersHorizontal :size="15" /> Studio settings</template>
                     <div class="settings-tabs" role="group" aria-label="Settings sections">
                         <button v-if="canSelectLogo" :aria-pressed="preferenceSection === 'logo'" @click="preferenceSection = 'logo'">Logo overlay</button>
@@ -1893,24 +1879,6 @@ onUnmounted(() => {
             </div>
             <div class="rail-utilities">
                 <details
-                    ref="themeMenu"
-                    class="rail-theme-menu"
-                    @keydown.esc.stop.prevent="closeThemeMenu"
-                >
-                    <summary
-                        aria-label="Choose colour theme"
-                        :title="`Colour theme: ${theme}`"
-                    >
-                        <Palette :size="20" />
-                    </summary>
-                    <div class="theme-menu-popover">
-                        <ThemePicker
-                            :model-value="theme"
-                            @update:model-value="selectTheme"
-                        />
-                    </div>
-                </details>
-                <details
                     ref="railProfileMenu"
                     class="rail-profile-menu"
                     @toggle="profileToggled($event, 'rail')"
@@ -2001,7 +1969,6 @@ onUnmounted(() => {
                 :programme-buffer="programmeBuffer"
                 :live="live"
                 @preview="liveInputPreview"
-                @audio-setup="audioSetupOpen = true"
                 @ready="mediaReady.live_input = $event"
                 @live="mediaChanged"
             />
@@ -3176,6 +3143,8 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
+.studio-tv-output p { font-size: 13px; margin: 0; }
+.studio-tv-output :deep(.tv-controls button) { padding: 6px 10px; border: 1px solid var(--ui-border); border-radius: 5px; background: var(--ui-panel); color: var(--ui-ink); }
 .workspace-avatar-image {
     width: 100%;
     height: 100%;
@@ -3186,5 +3155,10 @@ onUnmounted(() => {
     border-radius: inherit;
     padding: 3px;
     background: white;
+}
+.rail-avatar .workspace-avatar-image {
+    display: block;
+    object-fit: cover;
+    padding: 0;
 }
 </style>

@@ -23,14 +23,14 @@ class LivePictureController extends Controller
 
     public function begin(Request $request, StudioInputOwnership $owner, StudioPictureTransport $transport)
     {
-        $d = $this->input($request);
+        $d = $this->input($request) + $request->validate(['audio_enabled' => 'sometimes|boolean']);
         $credentials = DB::transaction(function () use ($request, $owner, $transport, $d) {
             $s = $owner->locked($d['client_id'], $d['generation']);
             $input = LiveInput::where('user_id', $request->user()->workspaceId())->findOrFail($d['input_id']);
             abort_unless(in_array($d['input_id'], $s->prepared_inputs ?? [], true), 409, 'Connect and preview this source before sending it Live.');
             $transport->create($s, $d['input_id']);
 
-            return $transport->credentials($s, $d['input_id'], true, $input->type === 'vdo');
+            return $transport->credentials($s, $d['input_id'], true, $input->type === 'vdo' || ($d['audio_enabled'] ?? false));
         });
 
         return response()->json($credentials)->header('Cache-Control', 'no-store, private');
@@ -48,8 +48,8 @@ class LivePictureController extends Controller
             if (($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) !== $input->id) {
                 $previous = [clone $s, $state->background['id']];
             }
-            $audioAvailable = $input->type === 'vdo' && ($d['audio_enabled'] ?? false);
-            $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'audio_available' => $audioAvailable, 'source_audio_muted' => $input->type === 'vdo' && ($d['source_audio_muted'] ?? false), 'muted' => ! $audioAvailable, 'volume' => 1, 'status' => 'live'];
+            $audioAvailable = $d['audio_enabled'] ?? false;
+            $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'audio_available' => $audioAvailable, 'source_audio_muted' => $d['source_audio_muted'] ?? true, 'muted' => ! $audioAvailable, 'volume' => 1, 'status' => 'live'];
             $state->prepared_media = null;
             $state->revision++;
             $state->save();
@@ -118,7 +118,7 @@ class LivePictureController extends Controller
             $state = StudioState::forUser(lock: true);
             abort_unless(($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) === $d['input_id'] && ($state->background['playback_id'] ?? null) === $d['playback_id'], 409, 'Live picture changed. Refresh its controls.');
             if (array_key_exists('source_audio_muted', $d)) {
-                abort_unless(LiveInput::where('user_id', $state->user_id)->whereKey($d['input_id'])->where('type', 'vdo')->exists(), 422, 'Only phone sources have feed audio.');
+                abort_unless(LiveInput::where('user_id', $state->user_id)->whereKey($d['input_id'])->exists(), 422, 'Live input unavailable.');
             }
             $state->background = [...$state->background, ...array_intersect_key($d, array_flip(['fit', 'hidden', 'source_audio_muted']))];
             $state->revision++;

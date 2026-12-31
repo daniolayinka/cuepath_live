@@ -13,6 +13,7 @@ const props = defineProps({
     defaultPaidPlan: Object,
     content: Object,
     seo: Object,
+    studioTrialOffer: Object,
     faqs: { type: Array, default: () => [] },
     preview: Boolean,
 });
@@ -431,11 +432,10 @@ const price = computed(() =>
                                 unfolds.
                             </p>
                             <StudioPlanBenefits :plan="defaultPaidPlan" />
-                            <a :href="'/start/billing'" class="public-button"
-                                >Choose paid access <ArrowRight :size="17" /></a
+                            <a :href="studioTrialOffer ? '/start/register' : '/start/billing'" class="public-button"
+                                >{{ studioTrialOffer?.label ?? "Choose Studio" }} <ArrowRight :size="17" /></a
                             ><small class="renewal-note"
-                                >Renew manually. No automatic card
-                                debits.</small
+                                >{{ studioTrialOffer?.note ?? "Renew manually. No automatic card debits." }}</small
                             >
                         </article>
                     </div>

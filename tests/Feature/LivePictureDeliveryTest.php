@@ -219,20 +219,24 @@ class LivePictureDeliveryTest extends TestCase
         $this->assertSame('interrupted', $this->state->fresh()->background['status']);
     }
 
-    public function test_camera_take_ignores_feed_audio_and_preserves_main_routing(): void
+    public function test_camera_audio_is_optional_muted_by_default_and_independent_of_main(): void
     {
         $id = $this->source();
-        $this->state->update(['audio' => ['main_sent' => false, 'main_muted' => true]]);
-        $this->postJson('/studio/live-inputs/live', [...$this->lease, 'input_id' => $id, 'audio_enabled' => true])->assertOk()->assertJsonPath('background.muted', true)->assertJsonPath('background.audio_available', false)->assertJsonPath('audio.ducking', false)->assertJsonPath('audio.main_sent', false)->assertJsonPath('audio.main_muted', true);
+        $this->state->update(['audio' => ['main_sent' => true, 'main_gain' => .8]]);
+        $publish = $this->postJson('/studio/live-inputs/publish', [...$this->lease, 'input_id' => $id, 'audio_enabled' => true])->assertOk();
+        $claims = json_decode(base64_decode(strtr(explode('.', $publish->json('token'))[1], '-_', '+/')), true);
+        $this->assertSame(['camera', 'microphone'], $claims['video']['canPublishSources']);
+        $live = $this->postJson('/studio/live-inputs/live', [...$this->lease, 'input_id' => $id, 'audio_enabled' => true])->assertOk()->assertJsonPath('background.source_audio_muted', true)->assertJsonPath('background.audio_available', true);
+        $this->patchJson('/studio/live-inputs/live', ['input_id' => $id, 'playback_id' => $live->json('background.playback_id'), 'source_audio_muted' => false])->assertOk()->assertJsonPath('background.muted', false)->assertJsonPath('audio.ducking', false)->assertJsonPath('audio.main_sent', true)->assertJsonPath('audio.main_gain', .8);
     }
 
     public function test_phone_mute_follows_the_take_and_can_change_on_air_without_changing_main(): void
     {
         $id = $this->postJson('/studio/live-inputs/sources', ['name' => 'Phone', 'type' => 'vdo', 'receiver_url' => 'https://vdo.ninja/?view=testphone'])->assertCreated()->json('id');
         $this->postJson('/studio/live-inputs/prepare', [...$this->lease, 'input_id' => $id])->assertOk();
-        $live = $this->postJson('/studio/live-inputs/live', [...$this->lease, 'input_id' => $id, 'audio_enabled' => true, 'source_audio_muted' => true])->assertOk()->assertJsonPath('background.source_audio_muted', true)->assertJsonPath('audio.ducking', false);
+        $live = $this->postJson('/studio/live-inputs/live', [...$this->lease, 'input_id' => $id, 'audio_enabled' => true])->assertOk()->assertJsonPath('background.source_audio_muted', true)->assertJsonPath('audio.ducking', false);
         $take = ['input_id' => $id, 'playback_id' => $live->json('background.playback_id')];
-        $this->patchJson('/studio/live-inputs/live', [...$take, 'source_audio_muted' => false])->assertOk()->assertJsonPath('audio.ducking', true)->assertJsonPath('audio.main_sent', false);
+        $this->patchJson('/studio/live-inputs/live', [...$take, 'source_audio_muted' => false])->assertOk()->assertJsonPath('audio.ducking', false)->assertJsonPath('audio.main_sent', false);
         $this->patchJson('/studio/live-inputs/live', [...$take, 'playback_id' => (string) Str::uuid(), 'source_audio_muted' => true])->assertConflict();
         $this->assertFalse($this->state->fresh()->background['source_audio_muted']);
     }

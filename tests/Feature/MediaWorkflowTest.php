@@ -8,6 +8,7 @@ use App\Models\MediaGroup;
 use App\Models\StudioState;
 use App\Models\User;
 use App\R2MediaStorage;
+use Illuminate\Database\QueryException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
@@ -78,7 +79,7 @@ class MediaWorkflowTest extends TestCase
         $foreign = $this->postJson('/studio/media/assets', [...$this->link('image'), 'title' => 'Other workspace image'])->assertCreated()->json('id');
         $this->actingAs(User::factory()->create(['account_owner_id' => $owner->id]));
         $this->getJson('/studio/media')->assertOk()->assertJsonCount(1, 'assets')->assertJsonPath('assets.0.id', $own)->assertJsonMissing(['id' => $foreign]);
-        $data = ['title' => 'Team slides', 'images' => [$own], 'interval' => 5, 'automatic' => false, 'loop' => true, 'transition' => 'cut'];
+        $data = ['group_id' => $this->mediaGroupId('slideshow'), 'title' => 'Team slides', 'images' => [$own], 'interval' => 5, 'automatic' => false, 'loop' => true, 'transition' => 'cut'];
         $this->postJson('/studio/media/slideshows', $data)->assertCreated();
         $this->postJson('/studio/media/slideshows', [...$data, 'images' => [$foreign]])->assertUnprocessable();
     }
@@ -124,7 +125,7 @@ class MediaWorkflowTest extends TestCase
 
     private function link(string $kind = 'video'): array
     {
-        return ['title' => 'Service video', 'kind' => $kind, 'url' => 'https://media.example.test/welcome.mp4'];
+        return ['group_id' => $this->mediaGroupId($kind === 'slides' ? 'file' : $kind), 'title' => 'Service video', 'kind' => $kind, 'url' => 'https://media.example.test/welcome.mp4'];
     }
 
     public function test_video_and_file_groups_are_separate_and_group_deletion_removes_its_assets(): void
@@ -146,6 +147,19 @@ class MediaWorkflowTest extends TestCase
         $this->assertDatabaseMissing('media_groups', ['id' => $group]);
     }
 
+    public function test_assets_require_a_group_on_creation_and_cannot_be_detached(): void
+    {
+        $this->owner();
+        $link = $this->link();
+        $asset = $this->postJson('/studio/media/assets', $link)->assertCreated()->json('id');
+        unset($link['group_id']);
+        $this->postJson('/studio/media/assets', $link)->assertJsonValidationErrors('group_id');
+        $this->patchJson("/studio/media/assets/$asset/group", ['group_id' => null])->assertJsonValidationErrors('group_id');
+
+        $this->expectException(QueryException::class);
+        MediaAsset::whereKey($asset)->update(['group_id' => null]);
+    }
+
     public function test_groups_cannot_be_changed_or_used_by_another_owner(): void
     {
         $this->owner();
@@ -164,7 +178,7 @@ class MediaWorkflowTest extends TestCase
         $this->owner();
         config(['filesystems.disks.r2.key' => null]);
         $this->getJson('/studio/media')->assertOk()->assertJsonPath('cloud_ready', false);
-        $this->postJson('/studio/media/uploads', ['title' => 'Video', 'size' => 100, 'content_type' => 'video/mp4'])->assertStatus(503);
+        $this->postJson('/studio/media/uploads', ['group_id' => $this->mediaGroupId('video'), 'title' => 'Video', 'size' => 100, 'content_type' => 'video/mp4'])->assertStatus(503);
         $this->assertDatabaseCount('media_assets', 0);
     }
 
@@ -221,10 +235,10 @@ class MediaWorkflowTest extends TestCase
             $mock->shouldReceive('playback')->andReturn('https://bucket.example.test/signed-get');
         });
         config(['media.library_limit_bytes' => 150]);
-        $upload = $this->postJson('/studio/media/uploads', ['title' => 'Slides.pdf', 'content_type' => 'application/pdf', 'size' => 100])->assertCreated()->assertJsonPath('headers.Content-Type', 'application/pdf');
+        $upload = $this->postJson('/studio/media/uploads', ['group_id' => $this->mediaGroupId('file'), 'title' => 'Slides.pdf', 'content_type' => 'application/pdf', 'size' => 100])->assertCreated()->assertJsonPath('headers.Content-Type', 'application/pdf');
         $id = $upload->json('asset.id');
         $upload->assertJsonMissingPath('asset.path');
-        $this->postJson('/studio/media/uploads', ['title' => 'Other.pdf', 'content_type' => 'application/pdf', 'size' => 100])->assertUnprocessable();
+        $this->postJson('/studio/media/uploads', ['group_id' => $this->mediaGroupId('file'), 'title' => 'Other.pdf', 'content_type' => 'application/pdf', 'size' => 100])->assertUnprocessable();
         $this->postJson('/studio/media/live', ['asset_id' => $id])->assertUnprocessable();
         $this->postJson("/studio/media/assets/$id/complete", ['pages' => 3])->assertUnprocessable();
         $this->postJson("/studio/media/assets/$id/complete", ['pages' => 3])->assertOk()->assertJsonPath('status', 'ready');
@@ -259,7 +273,7 @@ class MediaWorkflowTest extends TestCase
         $this->postJson('/studio/media/assets', [...$this->link(), 'group_id' => $image])->assertUnprocessable();
         $this->postJson('/studio/media/assets', [...$this->link(), 'group_id' => $slides])->assertUnprocessable();
         $this->patchJson("/studio/media/assets/$photo/group", ['group_id' => $video])->assertUnprocessable();
-        $data = ['title' => 'Announcements', 'images' => [$photo], 'interval' => 5, 'automatic' => true, 'loop' => true, 'transition' => 'cut'];
+        $data = ['group_id' => $this->mediaGroupId('slideshow'), 'title' => 'Announcements', 'images' => [$photo], 'interval' => 5, 'automatic' => true, 'loop' => true, 'transition' => 'cut'];
         $this->postJson('/studio/media/slideshows', [...$data, 'group_id' => $image])->assertUnprocessable();
         $this->postJson('/studio/media/slideshows', [...$data, 'group_id' => $video])->assertUnprocessable();
         $this->postJson('/studio/media/slideshows', [...$data, 'group_id' => $slides])->assertCreated();
@@ -303,8 +317,8 @@ class MediaWorkflowTest extends TestCase
         $this->mock(R2MediaStorage::class, function ($mock): void {
             $mock->shouldReceive('playback')->andReturn('https://bucket.example.test/image');
         });
-        $asset = MediaAsset::create(['user_id' => auth()->id(), 'title' => 'Prepared image', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready']);
-        $other = MediaAsset::create(['user_id' => auth()->id(), 'title' => 'Other image', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready']);
+        $asset = MediaAsset::create(['group_id' => $this->mediaGroupId('image'), 'user_id' => auth()->id(), 'title' => 'Prepared image', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready']);
+        $other = MediaAsset::create(['group_id' => $this->mediaGroupId('image'), 'user_id' => auth()->id(), 'title' => 'Other image', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready']);
         $prepared = $this->postJson('/studio/media/prepare', ['asset_id' => $asset->id])->assertOk()->assertJsonPath('background', null)->assertJsonPath('snapshot.body', 'Keep me')->assertJsonPath('prepared_media.id', $asset->id)->json('prepared_media.url');
         $this->get($prepared)->assertRedirect('https://bucket.example.test/image');
         $revision = $state->fresh()->revision;
@@ -320,9 +334,9 @@ class MediaWorkflowTest extends TestCase
         $state = $this->owner();
         $ids = [];
         foreach (['One', 'Two', 'Three'] as $title) {
-            $ids[] = $this->postJson('/studio/media/assets', ['title' => $title, 'kind' => 'image', 'url' => 'https://media.example.test/'.$title.'.png'])->json('id');
+            $ids[] = $this->postJson('/studio/media/assets', ['group_id' => $this->mediaGroupId('image'), 'title' => $title, 'kind' => 'image', 'url' => 'https://media.example.test/'.$title.'.png'])->json('id');
         }
-        $data = ['title' => 'Announcements', 'images' => $ids, 'interval' => 5, 'automatic' => true, 'loop' => false, 'transition' => 'zoom-dissolve'];
+        $data = ['group_id' => $this->mediaGroupId('slideshow'), 'title' => 'Announcements', 'images' => $ids, 'interval' => 5, 'automatic' => true, 'loop' => false, 'transition' => 'zoom-dissolve'];
         $id = $this->postJson('/studio/media/slideshows', $data)->assertCreated()->assertJsonPath('metadata.image_ids', $ids)->json('id');
         $bg = $this->postJson('/studio/media/live', ['asset_id' => $id, 'playing' => true])->assertOk()->assertJsonCount(3, 'background.metadata.slides')->json('background');
         $this->assertSame('zoom-dissolve', $bg['metadata']['transition']);
@@ -342,7 +356,7 @@ class MediaWorkflowTest extends TestCase
         $this->owner();
         $image = $this->postJson('/studio/media/assets', [...$this->link('image')])->json('id');
         $video = $this->postJson('/studio/media/assets', $this->link())->json('id');
-        $data = ['title' => 'Slides', 'images' => [$image], 'interval' => 5, 'automatic' => false, 'loop' => true, 'transition' => 'cut'];
+        $data = ['group_id' => $this->mediaGroupId('slideshow'), 'title' => 'Slides', 'images' => [$image], 'interval' => 5, 'automatic' => false, 'loop' => true, 'transition' => 'cut'];
         $this->postJson('/studio/media/slideshows', [...$data, 'images' => [$image, $image]])->assertUnprocessable();
         $this->postJson('/studio/media/slideshows', [...$data, 'images' => [$video]])->assertUnprocessable();
         $this->postJson('/studio/media/slideshows', [...$data, 'images' => []])->assertUnprocessable();
@@ -479,7 +493,7 @@ class MediaWorkflowTest extends TestCase
         $state = $this->owner();
         $group = MediaGroup::create(['user_id' => auth()->id(), 'name' => 'Images', 'kind' => 'image']);
         $image = MediaAsset::create(['user_id' => auth()->id(), 'group_id' => $group->id, 'title' => 'Photo', 'kind' => 'image', 'source' => 'url', 'status' => 'ready']);
-        $slideshow = MediaAsset::create(['user_id' => auth()->id(), 'title' => 'Saved slideshow', 'kind' => 'slideshow', 'source' => 'slideshow', 'status' => 'ready', 'metadata' => ['image_ids' => [$image->id]]]);
+        $slideshow = MediaAsset::create(['group_id' => $this->mediaGroupId('slideshow'), 'user_id' => auth()->id(), 'title' => 'Saved slideshow', 'kind' => 'slideshow', 'source' => 'slideshow', 'status' => 'ready', 'metadata' => ['image_ids' => [$image->id]]]);
         $this->deleteJson('/studio/media/groups/'.$group->id, ['delete_items' => true, 'expected_count' => 1])->assertConflict();
         $slideshow->delete();
         $state->update(['prepared_media' => ['id' => 'prepared-copy', 'metadata' => ['slides' => [['id' => $image->id]]]]]);

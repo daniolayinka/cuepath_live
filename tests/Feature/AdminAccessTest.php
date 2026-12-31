@@ -200,7 +200,7 @@ class AdminAccessTest extends TestCase
         $staff = $this->staff();
         $owner = User::factory()->create(['name' => 'Find this workspace']);
         User::factory()->count(22)->create();
-        MediaAsset::create(['user_id' => $owner->id, 'title' => 'Secret media title', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready', 'size' => 1024, 'path' => 'private-secret-path']);
+        MediaAsset::create(['group_id' => $this->mediaGroupId('image', $owner->id), 'user_id' => $owner->id, 'title' => 'Secret media title', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready', 'size' => 1024, 'path' => 'private-secret-path']);
         $this->verified($staff)->get('/admin/accounts')->assertInertia(fn (Page $page) => $page->has('records.data', 20)->where('records.total', 24));
         $this->get('/admin/accounts?search='.urlencode($owner->email))->assertInertia(fn (Page $page) => $page
             ->where('records.total', 1)->where('records.data.0.id', $owner->id)->where('records.data.0.storage_bytes', 1024)

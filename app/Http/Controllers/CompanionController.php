@@ -6,11 +6,14 @@ use App\Events\LiveStateChanged;
 use App\Models\GraphicItem;
 use App\Models\LogoAsset;
 use App\Models\MediaAsset;
+use App\Models\MediaGroup;
 use App\Models\StudioState;
+use App\Models\TickerGroup;
 use App\Models\User;
 use App\WorkspaceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -23,7 +26,7 @@ class CompanionController extends Controller
     {
         app(WorkspaceAccess::class)->requireFeature($request->user(), 'companion');
 
-        return Inertia::render('Companion');
+        return Inertia::render('Companion', ['tvUrl' => route('companion.tv'), 'castReceiverId' => config('services.cast.receiver_id')]);
     }
 
     private function target(Request $request): User
@@ -50,15 +53,62 @@ class CompanionController extends Controller
         $payload = [
             'target_name' => $target->name, 'paired' => (bool) $request->session()->get('companion_pairing'),
             'live' => $state->livePayload(), 'cursor' => $state->companion_cursor,
+            'projector_user' => ['id' => $target->id, 'workspace_id' => $target->workspaceId()],
+            'projector_token' => $state->output_token,
             'output_url' => route('output', $state->output_token), 'projector_url' => route('projector', $state->output_token),
             'pairings' => DB::table('companion_pairings')->where('target_user_id', $request->user()->id)->whereNull('revoked_at')->where('connected_until', '>', now())->get(['id', 'connected_until']),
         ];
         if ($request->boolean('include_library', true)) {
+            $access = app(WorkspaceAccess::class);
+            $payload['can_use_ticker'] = $access->allows($target, 'ticker') && $access->allows($request->user(), 'ticker');
+            $payload['ticker_groups'] = $payload['can_use_ticker'] ? TickerGroup::where('user_id', $target->workspaceId())->orderBy('name')->get() : [];
             $payload['items'] = GraphicItem::where('user_id', $target->workspaceId())->whereIn('kind', ['song', 'excerpt', 'lower_third'])->latest()->get();
+            $payload['groups'] = MediaGroup::where('user_id', $target->workspaceId())->orderBy('name')->get(['id', 'name', 'kind']);
             $payload['assets'] = MediaAsset::where('user_id', $target->workspaceId())->where('status', 'ready')->latest()->get();
         }
 
         return response()->json($payload)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function display(): \Illuminate\Http\Response
+    {
+        $secret = Str::random(48);
+        do {
+            $code = strtoupper(Str::random(8));
+        } while (! Cache::add('tv-code:'.$code, $secret, now()->addMinutes(5)));
+
+        return response()->view('companion-tv', compact('code', 'secret'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function pairDisplay(Request $request): JsonResponse
+    {
+        return $this->claimDisplay($request, $this->target($request));
+    }
+
+    public function pairStudioDisplay(Request $request): JsonResponse
+    {
+        return $this->claimDisplay($request, $request->user());
+    }
+
+    private function claimDisplay(Request $request, User $target): JsonResponse
+    {
+        $code = strtoupper($request->validate(['code' => ['required', 'alpha_num:ascii', 'size:8']])['code']);
+        $secret = Cache::get('tv-code:'.$code);
+        abort_unless($secret, 422, 'This TV code has expired or was already used.');
+        $token = StudioState::forUser($target)->output_token;
+        abort_unless(Cache::add('tv-display:'.$secret, $token, now()->addMinutes(5)), 422, 'This TV code was already used.');
+        Cache::forget('tv-code:'.$code);
+
+        return response()->json(['paired' => true]);
+    }
+
+    public function displayStatus(Request $request): JsonResponse
+    {
+        $secret = $request->header('X-CuePath-Display', '');
+        abort_unless(is_string($secret) && preg_match('/^[a-zA-Z0-9]{48}$/D', $secret), 422);
+        $token = Cache::get('tv-display:'.$secret);
+
+        return response()->json(['projector' => $token ? route('projector', ['token' => $token, 'display' => 1]) : null])->header('Cache-Control', 'private, no-store');
     }
 
     public function code(Request $request): JsonResponse
@@ -109,12 +159,14 @@ class CompanionController extends Controller
     {
         $target = $this->target($request);
         $data = $request->validate([
-            'action' => ['required', Rule::in(['item', 'media', 'next', 'previous', 'announcement', 'clear'])],
+            'action' => ['required', Rule::in(['item', 'media', 'next', 'previous', 'ticker', 'stop_ticker', 'clear'])],
             'expected_revision' => ['required', 'integer', 'min:0'],
             'item_id' => ['required_if:action,item', 'integer'],
             'asset_id' => ['required_if:action,media', 'uuid'],
             'index' => ['sometimes', 'integer', 'between:0,2000'],
-            'text' => ['required_if:action,announcement', 'string', 'max:1200'],
+            'group_id' => ['required_if:action,ticker', 'uuid'],
+            'group_revision' => ['required_if:action,ticker', 'integer', 'min:1'],
+            'text_width' => ['required_if:action,ticker', 'numeric', 'between:1,5000000'],
             'target_user_id' => ['prohibited'],
         ]);
         $state = DB::transaction(function () use ($target, $data): StudioState {
@@ -131,10 +183,21 @@ class CompanionController extends Controller
                 $state->ticker = null;
                 $state->prepared_media = null;
                 $state->companion_cursor = null;
-            } elseif ($data['action'] === 'announcement') {
-                abort_unless(trim($data['text']) !== '', 422, 'Enter an announcement.');
-                $state->snapshot = ['kind' => 'excerpt', 'body' => $data['text'], 'reference' => '', 'template' => 'plain', 'layout' => 'quarter', 'background' => '#0f2b6a', 'foreground' => '#FFFFFF', 'accent' => '#9db202', 'font_size' => 58, 'bold' => true, 'italic' => false, 'text_align' => 'left', 'transparent' => true, 'logo_url' => null];
-                $state->companion_cursor = null;
+            } elseif (in_array($data['action'], ['ticker', 'stop_ticker'], true)) {
+                $access = app(WorkspaceAccess::class);
+                $access->requireFeature($target, 'ticker');
+                $access->requireFeature(request()->user(), 'ticker');
+                if ($data['action'] === 'ticker') {
+                    $group = TickerGroup::where('user_id', $target->workspaceId())->lockForUpdate()->findOrFail($data['group_id']);
+                    abort_unless($group->revision === $data['group_revision'], 409, 'This ticker group changed. Review it before sending.');
+                    abort_if(empty($group->messages), 422, 'Add a message before sending this ticker.');
+                    $state->ticker = $group->playbackSnapshot($data['text_width']);
+                } else {
+                    $state->ticker = null;
+                }
+                if ($cursor && $cursor['revision'] === $state->revision) {
+                    $state->companion_cursor = [...$cursor, 'revision' => $state->revision + 1];
+                }
             } elseif ($data['action'] === 'item') {
                 $item = GraphicItem::where('user_id', $target->workspaceId())->findOrFail($data['item_id']);
                 app(WorkspaceAccess::class)->requireFeature($target, $item->kind);

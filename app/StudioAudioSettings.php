@@ -27,7 +27,7 @@ class StudioAudioSettings
             $status = ($background['status'] ?? '') === 'live' ? 'playing' : 'unavailable';
         }
         $restored = $clip && ($saved['restore_for'] ?? null) === ($background['playback_id'] ?? null);
-        $ducking = $available && empty($background['source_audio_muted']) && $status === 'playing' && ! $muted && $volume > 0 && ! $restored;
+        $ducking = ($background['kind'] ?? null) === 'video' && $available && empty($background['source_audio_muted']) && $status === 'playing' && ! $muted && $volume > 0 && ! $restored;
         $session = ! empty($saved['main_generation'])
             ? StudioAudioSession::where('studio_state_id', $state->id)->where('generation', $saved['main_generation'])->first()
             : null;

@@ -11,7 +11,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'youtube_connection'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
@@ -47,6 +47,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'paid_until' => 'datetime',
             'account_owner_id' => 'integer',
             'password' => 'hashed',
+            'youtube_connection' => 'encrypted:array',
             'staff_access_version' => 'integer',
             'session_version' => 'integer',
             'management_version' => 'integer',

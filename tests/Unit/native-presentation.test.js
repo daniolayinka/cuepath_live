@@ -39,6 +39,7 @@ before(async () => {
                     import Editor from ${JSON.stringify(new URL("../../resources/js/Components/WordSlidesEditor.vue", import.meta.url).pathname)};
                     import MediaLayer from ${JSON.stringify(new URL("../../resources/js/Components/MediaLayer.vue", import.meta.url).pathname)};
                     import Workspace from ${JSON.stringify(new URL("../../resources/js/Components/MediaWorkspace.vue", import.meta.url).pathname)};
+                    import Launcher from ${JSON.stringify(new URL("../../resources/js/Components/ProjectorLauncher.vue", import.meta.url).pathname)};
                     import Projector from ${JSON.stringify(new URL("../../resources/js/Pages/Projector.vue", import.meta.url).pathname)};
                     import AudioPanel from ${JSON.stringify(new URL("../../resources/js/Components/StudioAudioPanel.vue", import.meta.url).pathname)};
                     import GraphicStage from ${JSON.stringify(new URL("../../resources/js/Components/GraphicStage.vue", import.meta.url).pathname)};
@@ -46,7 +47,7 @@ before(async () => {
                     const AudioHarness={setup(){const live=ref(window.state.audioInitial);const audible=ref('');const open=ref(true);const controller=useStudioAudio(live,v=>live.value=v,audible);window.audioController=controller;window.audioLive=live;window.audioListen=audible;return ()=>h(AudioPanel,{audio:live.value.audio,controller,listen:audible.value,transportAvailable:window.state.audioTransportReady!==false,previewAvailable:true,open:open.value,onOpen:v=>open.value=v,onListen:v=>audible.value=v});}};
                     window.state=reactive({metadata:{slides:[]},page:1});
                     window.events=[];
-                    createApp({render:()=>window.state.projector ? h(Projector,window.state.projector) : window.state.audioHarness ? h(AudioHarness) : window.state.stage ? h(GraphicStage,window.state.stage) : window.state.output ? h(MediaLayer,{background:window.state.background}) : window.state.workspace ? h(Workspace,{key:window.state.workspaceKey||'workspace',kind:'file',active:true,live:window.state.live,memory:window.state.workspaceMemory||{groupId:'test-group',groupDraft:false,groupName:'Briefings',savedGroupName:'Briefings',addingItem:false},onPreview:preview=>window.preview=preview,onReady:ready=>window.canSend=ready}) : window.state.editor ? h(Editor,{class:'editor-scroll',asset:window.state.asset,groupId:'test-group',onSaved:asset=>window.saved=asset,onPreview:preview=>window.preview=preview}) : h(Presentation,{metadata:window.state.metadata,page:1,onOverflow:event=>window.events.push(event)})}).mount('#app');`;
+                    createApp({render:()=>window.state.launcher ? h(Launcher,{token:"dialog-test",user:{workspace_id:1,id:1}}) : window.state.projector ? h(Projector,window.state.projector) : window.state.audioHarness ? h(AudioHarness) : window.state.stage ? h(GraphicStage,window.state.stage) : window.state.output ? h(MediaLayer,{background:window.state.background}) : window.state.workspace ? h(Workspace,{key:window.state.workspaceKey||'workspace',kind:'file',active:true,live:window.state.live,memory:window.state.workspaceMemory||{groupId:'test-group',groupDraft:false,groupName:'Briefings',savedGroupName:'Briefings',addingItem:false},onPreview:preview=>window.preview=preview,onReady:ready=>window.canSend=ready}) : window.state.editor ? h(Editor,{class:'editor-scroll',asset:window.state.asset,groupId:'test-group',onSaved:asset=>window.saved=asset,onPreview:preview=>window.preview=preview}) : h(Presentation,{metadata:window.state.metadata,page:1,onOverflow:event=>window.events.push(event)})}).mount('#app');`;
                 },
             },
         ],
@@ -73,7 +74,7 @@ before(async () => {
     page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     page.setDefaultTimeout(5000);
     page.on("pageerror", (error) => console.error(error.message));
-    await page.route("http://127.0.0.1:8129/**", (route) => {
+    await page.context().route("http://127.0.0.1:8129/**", (route) => {
         const resource = outputs.find(
             (output) =>
                 "/" + output.fileName ===
@@ -1355,6 +1356,50 @@ test("silent output keeps video muted and never requests Main audio delivery", a
     assert.equal(await page.locator(".main-audio-receiver").count(), 0);
     assert.equal(receivers, 0);
     await page.evaluate(() => (window.state.projector = null));
+});
+
+test("projector fullscreen confirmation focuses the action and supports Escape, Enter and click", async () => {
+    await page.evaluate(() => window.state.launcher = true);
+    const outputs = page.getByRole("button", { name: "Outputs", exact: true });
+    await outputs.click();
+    await page.locator("summary").filter({ hasText: /^Projector ·/ }).click();
+    const opened = page.waitForEvent("popup");
+    await page.getByRole("button", { name: "Open projector" }).click();
+    const projector = await opened;
+    try {
+        await projector.waitForFunction(() => window.state);
+        await projector.evaluate(() => {
+            window.state.projector = { token: "dialog-test", settings: {}, initial: { revision: 1 } };
+        });
+        const dialog = page.getByRole("dialog");
+        for (const action of ["Escape", "Enter", "click"]) {
+            if (!await page.locator(".studio-popover:popover-open").count()) await outputs.click();
+            await page.getByRole("button", { name: "Enter fullscreen", exact: true }).click();
+            await dialog.waitFor();
+            assert.equal(await projector.getByRole("dialog").count(), 0);
+            const button = dialog.getByRole("button", { name: "Enter fullscreen" });
+            assert.ok(await button.evaluate(el => el === document.activeElement));
+            if (action === "click") await button.click();
+            else await page.keyboard.press(action);
+            if (action !== "Escape") {
+                // Chrome can require user activation in the projector itself.
+                await page.waitForFunction(() => !document.querySelector(".fullscreen-dialog[open]") ||
+                    document.querySelector(".fullscreen-dialog [role=alert]"));
+                if (await dialog.getByRole("alert").count()) {
+                    assert.match(await dialog.innerText(), /browser requires confirmation/);
+                    await dialog.getByRole("button", { name: "Focus projector" }).click();
+                    assert.ok(await projector.locator(".projector-controls button").evaluate(el => el === document.activeElement));
+                } else {
+                    assert.ok(await projector.evaluate(() => !!document.fullscreenElement));
+                    await projector.evaluate(() => document.exitFullscreen());
+                    await projector.locator(".projector-controls").waitFor();
+                }
+            } else await dialog.waitFor({ state: "hidden" });
+        }
+    } finally {
+        await projector.close();
+        await page.evaluate(() => window.state.launcher = false);
+    }
 });
 
 test("YouTube projector starts muted and stays silent through readiness and playback callbacks", async () => {

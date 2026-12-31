@@ -2,6 +2,8 @@
 
 return [
 
+    'cast' => ['receiver_id' => env('GOOGLE_CAST_RECEIVER_ID')],
+
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),

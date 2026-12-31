@@ -117,12 +117,12 @@ class PlanAccessTest extends TestCase
         config(['filesystems.disks.r2.key' => 'key', 'filesystems.disks.r2.secret' => 'secret', 'filesystems.disks.r2.bucket' => 'bucket', 'filesystems.disks.r2.endpoint' => 'https://r2.example.test', 'media.library_limit_bytes' => 2000000000]);
         Storage::disk('r2')->buildTemporaryUploadUrlsUsing(fn () => ['url' => 'https://upload.example.test', 'headers' => []]);
         $other = $this->paid();
-        MediaAsset::create(['id' => (string) Str::uuid(), 'user_id' => $other->id, 'title' => 'Other workspace', 'kind' => 'video', 'source' => 'r2', 'status' => 'uploading', 'size' => 2000000000]);
+        MediaAsset::create(['group_id' => $this->mediaGroupId('video', $other->id), 'id' => (string) Str::uuid(), 'user_id' => $other->id, 'title' => 'Other workspace', 'kind' => 'video', 'source' => 'r2', 'status' => 'uploading', 'size' => 2000000000]);
         $owner = $this->paid();
         StudioState::forUser($owner);
-        $this->actingAs($owner)->postJson('/studio/media/uploads', ['title' => 'My video', 'size' => 100, 'content_type' => 'video/mp4'])->assertCreated();
-        MediaAsset::create(['id' => (string) Str::uuid(), 'user_id' => $owner->id, 'title' => 'Reserved', 'kind' => 'video', 'source' => 'r2', 'status' => 'uploading', 'size' => 1999999900]);
-        $this->postJson('/studio/media/uploads', ['title' => 'Over limit', 'size' => 1, 'content_type' => 'video/mp4'])->assertUnprocessable();
+        $this->actingAs($owner)->postJson('/studio/media/uploads', ['group_id' => $this->mediaGroupId('video'), 'title' => 'My video', 'size' => 100, 'content_type' => 'video/mp4'])->assertCreated();
+        MediaAsset::create(['group_id' => $this->mediaGroupId('video', $owner->id), 'id' => (string) Str::uuid(), 'user_id' => $owner->id, 'title' => 'Reserved', 'kind' => 'video', 'source' => 'r2', 'status' => 'uploading', 'size' => 1999999900]);
+        $this->postJson('/studio/media/uploads', ['group_id' => $this->mediaGroupId('video'), 'title' => 'Over limit', 'size' => 1, 'content_type' => 'video/mp4'])->assertUnprocessable();
         $this->assertSame(2000000000, app(WorkspaceAccess::class)->usedStorage($owner));
     }
 
@@ -143,7 +143,7 @@ class PlanAccessTest extends TestCase
     public function test_free_cannot_obtain_uploaded_files_through_an_existing_output_link(): void
     {
         $owner = $this->paid();
-        $asset = MediaAsset::create(['id' => (string) Str::uuid(), 'user_id' => $owner->id, 'title' => 'Private image', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready', 'size' => 100]);
+        $asset = MediaAsset::create(['group_id' => $this->mediaGroupId('image', $owner->id), 'id' => (string) Str::uuid(), 'user_id' => $owner->id, 'title' => 'Private image', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready', 'size' => 100]);
         $state = StudioState::forUser($owner);
         $state->update(['background' => ['id' => $asset->id, 'source' => 'r2']]);
         $owner->paid_until = now()->subSecond();

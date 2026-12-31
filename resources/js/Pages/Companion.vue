@@ -1,4 +1,11 @@
 <script setup>
+import ContentLibraryEditor from "../Components/ContentLibraryEditor.vue";
+import { measureTicker } from "../lib/ticker";
+import CompanionSlideStrip from "../Components/CompanionSlideStrip.vue";
+import ProjectorLauncher from "../Components/ProjectorLauncher.vue";
+import CompanionStudioSettings from "../Components/CompanionStudioSettings.vue";
+import CompanionCopyLink from "../Components/CompanionCopyLink.vue";
+import CompanionTv from "../Components/CompanionTv.vue";
 import CuePathGlyph from "../Components/CuePathGlyph.vue";
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { Head } from "@inertiajs/vue3";
@@ -7,36 +14,63 @@ import {
     ArrowRight,
     Send,
     Upload,
-    Link2,
-    Unlink,
     RefreshCw,
 } from "lucide-vue-next";
 import BrandLogo from "../Components/BrandLogo.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
 import { api } from "../lib/api";
 import { optimiseImage } from "../lib/image-upload";
+defineProps({ tvUrl: String, castReceiverId: String });
 const data = ref(null),
     error = ref(""),
     syncError = ref(""),
     message = ref(""),
     busy = ref(false),
     tab = ref("control");
+const studioSettings = ref(null);
+const projectorLauncher = ref(null);
+const phone = ref(false);
+onMounted(() => {
+    phone.value = navigator.userAgentData?.mobile ??
+        /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent);
+});
 const category = ref("song"),
     query = ref(""),
     selection = ref(null),
-    selectionIndex = ref(0),
-    announcement = ref("");
-const pairingCode = ref(""),
-    code = ref(""),
-    codeExpires = ref(0),
-    now = ref(Date.now()),
+    selectionIndex = ref(0);
+const tickerEditor = ref(null);
+const tickerMemory = ref({});
+const tickerSession = ref({ saving: false });
+const tickerGroups = computed(() => data.value?.ticker_groups || []);
+const matchingTickers = computed(() => {
+    const search = query.value.trim().toLowerCase();
+    return tickerGroups.value.filter(group =>
+        group.name.toLowerCase().includes(search) ||
+        group.messages.some(message => message.body.toLowerCase().includes(search)),
+    );
+});
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+function tickerSaved(group) {
+    data.value.ticker_groups = [group, ...tickerGroups.value.filter(item => item.id !== group.id)];
+    tickerMemory.value = {};
+    message.value = "Ticker group saved.";
+}
+function tickerRemoved(id) {
+    data.value.ticker_groups = tickerGroups.value.filter(group => group.id !== id);
+}
+function sendTicker(group) {
+    if (group?.messages.length) return command("ticker", {
+        group_id: group.id, group_revision: group.revision, text_width: measureTicker(group),
+    });
+}
+const now = ref(Date.now()),
     lastSync = ref(0),
     online = ref(navigator.onLine),
     selectionCard = ref(null),
     uploadInput = ref(null),
     progress = ref(0);
 let timer,
-    syncing = false,
+    pendingSync = null,
     stopped = false,
     uploadRequest,
     librarySyncedAt = 0,
@@ -51,19 +85,53 @@ const cursor = computed(() =>
         ? data.value.cursor
         : null,
 );
-const items = computed(() =>
-    (category.value === "media"
-        ? data.value?.assets || []
-        : (data.value?.items || []).filter(
-              (item) => item.kind === category.value,
-          )
-    ).filter((item) =>
-        item.title.toLowerCase().includes(query.value.toLowerCase()),
-    ),
-);
+const assetCategories = {
+    media: { kinds: ["image", "video", "slideshow"], accept: ".jpg,.jpeg,.png,.webp,.mp4,.webm", action: "Upload media",
+        help: "Choose a JPG, PNG or WebP image, or an MP4 or WebM video." },
+    documents: { kinds: ["pdf", "slides", "docx", "presentation"], accept: ".pdf,.pptx,.docx", action: "Upload document",
+        help: "Choose a PDF, PPTX or DOCX up to 20 MB. DOCX uploads become landscape text pages without images or Word formatting." },
+};
+const assetCategory = computed(() => assetCategories[category.value]);
+const sections = computed(() => {
+    const search = query.value.trim().toLowerCase();
+    const matches = title => title.toLowerCase().includes(search);
+    if (!assetCategory.value) {
+        const items = (data.value?.items || []).filter(item => item.kind === category.value && matches(item.title));
+        return items.length ? [{ id: category.value, items }] : [];
+    }
+    const groups = new Map((data.value?.groups || [])
+        .filter(group => category.value === "documents" ? group.kind === "file" : ["image", "video", "slideshow"].includes(group.kind))
+        .map(group => [group.id, { ...group, items: [] }]));
+    for (const asset of data.value?.assets || []) {
+        if (!assetCategory.value.kinds.includes(asset.kind)) continue;
+        const group = groups.get(asset.group_id);
+        if (group && (matches(group.name) || matches(asset.title))) group.items.push(asset);
+    }
+    return [...groups.values()].filter(group => group.items.length || matches(group.name));
+});
+const uploadDialog = ref(null);
+const pendingFile = ref(null);
+const uploadName = ref("");
+const destination = ref("");
+const newGroupName = ref("");
+const uploadKind = computed(() => category.value === "documents" ? "file" :
+    pendingFile.value?.type.startsWith("image/") ? "image" : "video");
+const destinations = computed(() => (data.value?.groups || []).filter(group =>
+    group.kind === uploadKind.value || (uploadKind.value === "image" && group.kind === "slideshow")));
+function prepareUpload(event) {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    pendingFile.value = file;
+    uploadName.value = file.name.slice(0, 160);
+    destination.value = "";
+    newGroupName.value = "";
+    error.value = "";
+    uploadDialog.value.showModal();
+}
 const libraryGlyphs = {
     song: "song", excerpt: "excerpt", lower_third: "lower_third",
-    video: "video", pdf: "file", docx: "file", slides: "file",
+    video: "video", pdf: "file", docx: "file", slides: "file", presentation: "file",
 };
 const selectionPreview = computed(() => {
     const asset = selection.value;
@@ -138,9 +206,28 @@ const selectionSlides = computed(() => {
                 : `Page ${i + 1}`,
     );
 });
-async function sync(refreshLibrary = false) {
-    if (syncing || stopped || document.hidden || busy.value) return;
-    syncing = true;
+function sync(refreshLibrary = false) {
+    if (stopped || document.hidden || busy.value) return;
+    pendingSync ??= fetchState(refreshLibrary).finally(() => { pendingSync = null; });
+    return pendingSync;
+}
+const refreshing = ref(false);
+async function refreshLiveScreen() {
+    if (refreshing.value || busy.value) return;
+    refreshing.value = true;
+    const version = mutationVersion;
+    message.value = "";
+    error.value = "";
+    try {
+        if (pendingSync) await pendingSync;
+        if (version !== mutationVersion) return;
+        const refreshed = await sync(true);
+        if (refreshed && version === mutationVersion) message.value = "Live screen refreshed.";
+    } finally {
+        refreshing.value = false;
+    }
+}
+async function fetchState(refreshLibrary) {
     const version = mutationVersion;
     try {
         const includeLibrary =
@@ -160,17 +247,16 @@ async function sync(refreshLibrary = false) {
             data.value = { ...data.value, ...result };
             if (includeLibrary) librarySyncedAt = Date.now();
             lastSync.value = Date.now();
+            return true;
         }
     } catch (e) {
         if (!stopped && version === mutationVersion)
             syncError.value = [401, 403, 409].includes(e.status)
                 ? e.message
                 : "Connection interrupted. Controls pause until the screen reconnects.";
-    } finally {
-        syncing = false;
     }
 }
-async function run(action) {
+async function run(action, { refreshLibrary = true } = {}) {
     if (busy.value) return;
     busy.value = true;
     mutationVersion++;
@@ -182,11 +268,12 @@ async function run(action) {
         error.value = e.message;
     } finally {
         busy.value = false;
-        await sync(true);
+        await sync(refreshLibrary);
     }
 }
 async function command(action, extra = {}) {
     if (locked.value) return;
+    const navigating = action === "next" || action === "previous";
     await run(async () => {
         const result = await api("/studio/companion/control", "POST", {
             action,
@@ -195,9 +282,8 @@ async function command(action, extra = {}) {
         });
         data.value = { ...data.value, ...result };
         lastSync.value = Date.now();
-        message.value =
-            action === "clear" ? "Output cleared." : "Live screen updated.";
-    });
+        if (!navigating) message.value = action === "clear" ? "Output cleared." : "Live screen updated.";
+    }, { refreshLibrary: !navigating });
 }
 async function choose(item) {
     selection.value = item;
@@ -208,33 +294,10 @@ async function choose(item) {
 function sendSelected() {
     const item = selection.value;
     if (!item) return;
-    const media = [
-        "video",
-        "image",
-        "pdf",
-        "docx",
-        "slides",
-        "slideshow",
-    ].includes(item.kind);
+    const media = !!assetCategory.value;
     return command(media ? "media" : "item", {
         [media ? "asset_id" : "item_id"]: item.id,
         index: selectionIndex.value,
-    });
-}
-async function issueCode() {
-    await run(async () => {
-        const result = await api("/studio/companion/code", "POST");
-        code.value = result.code;
-        codeExpires.value = Date.now() + result.expires_in * 1000;
-    });
-}
-async function pair() {
-    await run(async () => {
-        await api("/studio/companion/pair", "POST", {
-            code: pairingCode.value.replace(/\s/g, "").toUpperCase(),
-        });
-        pairingCode.value = "";
-        message.value = "Connected to the operator’s output.";
     });
 }
 async function disconnect() {
@@ -246,36 +309,40 @@ async function disconnect() {
 async function revoke(id) {
     await run(() => api(`/studio/companion/pair/${id}`, "DELETE"));
 }
-async function upload(event) {
-    let file = event.target.files?.[0];
-    event.target.value = "";
+async function upload() {
+    let file = pendingFile.value;
     if (!file) return;
     await run(async () => {
-        if (/\.(pdf|pptx|docx)$/i.test(file.name)) {
+        if (category.value === "documents") {
+            if (!/\.(pdf|pptx|docx)$/i.test(file.name)) throw Error("Choose a PDF, PPTX or DOCX document.");
             if (file.size > 20 * 1024 * 1024)
                 throw Error("Choose a document under 20 MB.");
+        } else if (!["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"].includes(file.type)) {
+            throw Error("Choose a JPG, PNG or WebP image, or an MP4 or WebM video.");
+        }
+        const title = uploadName.value.trim();
+        if (!title || !destination.value) throw Error("Enter a name and choose a group.");
+        if (destination.value === "new") {
+            const group = await api("/studio/media/groups", "POST", { name: newGroupName.value.trim(), kind: uploadKind.value });
+            destination.value = group.id;
+            data.value.groups = [...(data.value.groups || []), group];
+        }
+        const groupId = destination.value;
+        if (category.value === "documents") {
             const body = new FormData();
             body.append("document", file);
+            body.append("title", title);
+            body.append("group_id", groupId);
             const asset = await api("/studio/documents", "POST", body);
             selection.value = asset;
             selectionIndex.value = 0;
-            category.value = "media";
+            category.value = "documents";
             tab.value = "library";
         } else {
             file = await optimiseImage(file);
             const mime = file.type;
-            if (
-                ![
-                    "image/jpeg",
-                    "image/png",
-                    "image/webp",
-                    "video/mp4",
-                    "video/webm",
-                ].includes(mime)
-            )
-                throw Error("Choose an image, MP4, WebM, PDF, PPTX or DOCX.");
             const signed = await api("/studio/media/uploads", "POST", {
-                title: file.name.slice(0, 160),
+                title, group_id: groupId,
                 content_type: mime,
                 size: file.size,
             });
@@ -338,6 +405,9 @@ async function upload(event) {
                 progress.value = 0;
             }
         }
+        uploadDialog.value.close();
+        pendingFile.value = null;
+        query.value = "";
         message.value = "Upload ready. Review it, then send to Live.";
     });
 }
@@ -369,9 +439,16 @@ onBeforeUnmount(() => {
             <a href="/" class="companion-brand"
                 ><BrandLogo /><strong
                     >CuePath <small>Companion</small></strong
-                ></a
-            ><a href="/">Studio ↗</a>
+                ></a>
+            <div class="companion-header-actions">
+                <a href="/">Open Studio</a>
+            </div>
         </header>
+        <div class="companion-dialogs">
+            <ProjectorLauncher v-if="data?.projector_user" :key="data.projector_user.id" ref="projectorLauncher"
+                modal :user="data.projector_user" :token="data.projector_token" />
+            <CompanionStudioSettings ref="studioSettings" :live="data?.live" @saved="sync" />
+        </div>
         <div class="companion-status">
             <span :class="{ offline: stale }"
                 >●
@@ -381,9 +458,16 @@ onBeforeUnmount(() => {
                 {{ data?.target_name || "…" }}</span
             >
         </div>
+        <div v-if="data?.paired" class="companion-pair">
+            <button :disabled="busy" @click="disconnect">Disconnect and use my output</button>
+        </div>
+        <div v-for="pairing in data?.pairings" :key="pairing.id" class="companion-pair">
+            <span>Operator connected until {{ new Date(pairing.connected_until).toLocaleTimeString() }}</span>
+            <button :disabled="busy" @click="revoke(pairing.id)">Revoke access</button>
+        </div>
         <nav class="companion-tabs" aria-label="Companion tools">
             <button
-                v-for="name in ['control', 'library', 'announce', 'connect']"
+                v-for="name in ['control', 'library', 'connect']"
                 :key="name"
                 :aria-current="tab === name ? 'page' : undefined"
                 :class="{ active: tab === name }"
@@ -393,8 +477,7 @@ onBeforeUnmount(() => {
                     {
                         control: "Control",
                         library: "Library",
-                        announce: "Announce",
-                        connect: "Connect",
+                        connect: "Settings",
                     }[name]
                 }}
             </button>
@@ -402,33 +485,44 @@ onBeforeUnmount(() => {
         <p v-if="error || syncError" class="companion-error" role="alert">
             {{ error || syncError }}
         </p>
-        <p v-if="message" class="companion-message" role="status">
+        <p v-if="message && tab !== 'control'" class="companion-message" role="status">
             {{ message }}
         </p>
-        <section v-if="tab === 'control'" class="companion-content">
+        <section v-if="tab === 'control'" class="companion-content companion-control">
             <div class="companion-title">
                 <h1>Live screen</h1>
-                <button class="companion-text" :disabled="busy" @click="sync">
-                    <RefreshCw :size="16" />Refresh
+                <span v-if="message" class="cue-feedback" role="status">{{ message }}</span>
+                <button class="companion-text" :disabled="busy || refreshing" @click="refreshLiveScreen">
+                    <RefreshCw :size="16" />{{ refreshing ? "Refreshing…" : "Refresh" }}
                 </button>
             </div>
             <GraphicStage
                 :snapshot="data?.live?.snapshot"
                 :background="data?.live?.background"
                 :ticker="data?.live?.ticker"
+                :logo-overlay="data?.live?.logo_overlay"
                 :revision="data?.live?.revision"
                 :fade="0"
-                reduced
+                :reduced="reducedMotion.matches"
                 fit
                 checker
             />
-            <p class="page-count">
+            <div class="companion-cue-status">
+            <p class="page-count" role="status" aria-atomic="true">
                 {{
                     cursor
                         ? `Page ${cursor.index + 1} of ${cursor.count}`
                         : "Select content from Library to start slide control."
                 }}
             </p>
+            <button
+                class="companion-clear"
+                :disabled="locked"
+                @click="command('clear')"
+            >
+                Clear live screen
+            </button>
+            </div>
             <div class="companion-controls">
                 <button
                     :disabled="locked || !cursor || cursor.index === 0"
@@ -445,69 +539,56 @@ onBeforeUnmount(() => {
                     Next<ArrowRight />
                 </button>
             </div>
-            <button
-                class="companion-clear"
-                :disabled="locked"
-                @click="command('clear')"
-            >
-                Clear live screen
-            </button>
-            <p class="companion-help">
-                Controls update this output only. If another operator changes
-                it, review the new screen before sending another cue.
-            </p>
-            <div class="companion-links">
-                <a
-                    v-if="data"
-                    :href="data.projector_url"
-                    target="_blank"
-                    rel="noopener"
-                    >Open projector ↗</a
-                ><a
-                    v-if="data"
-                    :href="data.output_url"
-                    target="_blank"
-                    rel="noopener"
-                    title="Open the live output for a browser source such as OBS"
-                    >Live output link ↗</a
-                >
-            </div>
+            <CompanionSlideStrip v-if="cursor" :cursor="cursor" :live="data.live" :items="data.items" />
         </section>
         <section v-if="tab === 'library'" class="companion-content">
             <div class="companion-title">
                 <h1>Your library</h1>
-                <button
+                <button v-if="category === 'ticker' && data?.can_use_ticker && !tickerMemory.draft"
+                    class="companion-upload" @click="tickerEditor.open()">Create group</button>
+                <button v-if="assetCategory"
                     :disabled="busy"
                     class="companion-upload"
                     @click="uploadInput.click()"
                 >
-                    <Upload :size="17" />Upload
+                    <Upload :size="17" />{{ assetCategory.action }}
                 </button>
             </div>
             <input
                 type="file"
                 ref="uploadInput"
                 hidden
-                accept=".pdf,.pptx,.docx,.jpg,.jpeg,.png,.webp,.mp4,.webm"
-                @change="upload"
+                v-if="assetCategory"
+                :accept="assetCategory.accept"
+                @change="prepareUpload"
             />
-            <p v-if="busy" role="status">
-                {{
-                    progress
-                        ? `Uploading ${progress}%`
-                        : "Preparing… Please keep this page open."
-                }}
-            </p>
-            <p class="companion-help">
-                Documents: PDF, PPTX and DOCX up to 20 MB. DOCX becomes
-                landscape text pages; images and Word formatting are omitted.
-            </p>
+            <dialog ref="uploadDialog" class="upload-dialog" aria-labelledby="upload-title" @cancel="busy && $event.preventDefault()" @close="pendingFile = null">
+                <form v-if="pendingFile" @submit.prevent="upload">
+                    <h2 id="upload-title">{{ assetCategory.action }}</h2>
+                    <fieldset :disabled="busy">
+                        <label>Library name<input autofocus required maxlength="160" v-model="uploadName"></label>
+                        <label>Group<select required v-model="destination">
+                            <option value="" disabled>Choose a group</option>
+                            <option v-for="group in destinations" :key="group.id" :value="group.id">{{ group.name }}</option>
+                            <option value="new">Create a group…</option>
+                        </select></label>
+                        <label v-if="destination === 'new'">New group name<input required maxlength="160" v-model="newGroupName"></label>
+                        <button type="submit" class="companion-upload" :disabled="!uploadName.trim() || !destination || (destination === 'new' && !newGroupName.trim())">Upload</button>
+                        <button type="button" class="companion-upload" @click="uploadDialog.close()">Cancel</button>
+                    </fieldset>
+                    <p v-if="busy" role="status">{{ progress ? `Uploading ${progress}%` : "Preparing upload…" }}</p>
+                    <p v-if="error" role="alert">{{ error }}</p>
+                </form>
+            </dialog>
+            <p v-if="assetCategory" class="companion-help">{{ assetCategory.help }}</p>
             <label
                 >Content<select v-model="category" @change="selection = null">
                     <option value="song">Songs</option>
                     <option value="excerpt">Excerpts</option>
                     <option value="lower_third">Lower thirds</option>
-                    <option value="media">Media & documents</option>
+                    <option v-if="data?.can_use_ticker" value="ticker">Tickers</option>
+                    <option value="media">Media</option>
+                    <option value="documents">Documents</option>
                 </select></label
             ><label
                 >Search<input
@@ -515,9 +596,36 @@ onBeforeUnmount(() => {
                     v-model="query"
                     placeholder="Search your library"
             /></label>
-            <div class="companion-library">
+            <button v-if="data?.can_use_ticker && data.live?.ticker" class="companion-upload"
+                :disabled="locked" @click="command('stop_ticker')">Stop ticker · {{ data.live.ticker.name }}</button>
+            <template v-if="category === 'ticker'">
+                <div v-show="!tickerMemory.draft" class="companion-library ticker-library">
+                    <details v-for="group in matchingTickers" :key="group.id + Boolean(query.trim())"
+                        :open="query.trim() ? true : undefined">
+                        <summary class="library-group-name">{{ group.name }} ({{ group.messages.length }})</summary>
+                        <div class="library-group-items">
+                            <ol v-if="group.messages.length" aria-label="Ticker messages">
+                                <li v-for="entry in group.messages" :key="entry.id">{{ entry.body }}</li>
+                            </ol>
+                            <div class="connect-actions">
+                                <button class="companion-upload" @click="tickerEditor.open(group)">Edit group</button>
+                                <button class="companion-primary" :disabled="locked || !group.messages.length"
+                                    @click="sendTicker(group)"><Send :size="18" />Send ticker to Live</button>
+                            </div>
+                        </div>
+                    </details>
+                    <p v-if="!matchingTickers.length">{{ query.trim() ? 'No matching ticker groups.' : 'No saved ticker groups.' }}</p>
+                </div>
+                <ContentLibraryEditor v-show="tickerMemory.draft" ref="tickerEditor" kind="ticker"
+                    :memory="tickerMemory" :session="tickerSession" :commit="tickerSaved" :remove="tickerRemoved" />
+            </template>
+            <div v-else class="companion-library">
+                <component v-for="section in sections" :key="section.id + Boolean(query.trim())"
+                    :is="section.name ? 'details' : 'div'" :open="section.name && query.trim() ? true : undefined">
+                <summary v-if="section.name" class="library-group-name">{{ section.name }} ({{ section.items.length }})</summary>
+                <div class="library-group-items">
                 <button
-                    v-for="item in items"
+                    v-for="item in section.items"
                     :key="item.id"
                     :class="{ chosen: selection?.id === item.id }"
                     :aria-current="selection?.id === item.id ? 'true' : undefined"
@@ -535,9 +643,10 @@ onBeforeUnmount(() => {
                               : item.kind.replace("_", " ")
                     }}</small>
                 </button>
-                <p v-if="!items.length">
-                    No matching content yet. Upload a file or add content in the
-                    studio.
+                </div>
+                </component>
+                <p v-if="!sections.length">
+                    No matching {{ assetCategory ? category : "items" }}.
                 </p>
             </div>
             <article
@@ -594,95 +703,37 @@ onBeforeUnmount(() => {
                 </p>
             </article>
         </section>
-        <section v-if="tab === 'announce'" class="companion-content">
-            <h1>Quick announcement</h1>
-            <p class="companion-help">
-                Adds a text overlay to the selected output. Review your message
-                before sending.
-            </p>
-            <label
-                >Announcement<textarea
-                    v-model="announcement"
-                    maxlength="1200"
-                    rows="7"
-                    placeholder="Type your announcement…"
-                /></label
-            ><small>{{ announcement.length }} / 1200</small
-            ><button
-                class="companion-primary"
-                :disabled="locked || !announcement.trim()"
-                @click="command('announcement', { text: announcement })"
-            >
-                <Send :size="18" />Send announcement to Live
-            </button>
-        </section>
-        <section v-if="tab === 'connect'" class="companion-content">
-            <h1>Connect your phone</h1>
-            <p class="companion-help">
-                Sign in on your phone with the same account to control your
-                output. To control another team member’s output, enter the code
-                shown on their device. Both accounts must belong to this
-                workspace.
-            </p>
-            <template v-if="data?.paired"
-                ><p>
-                    Connected to {{ data.target_name }} for up to eight hours.
-                </p>
-                <button
-                    class="companion-clear"
-                    :disabled="busy"
-                    @click="disconnect"
-                >
-                    <Unlink :size="18" />Disconnect · use my output
-                </button></template
-            >
-            <form v-else @submit.prevent="pair">
-                <label
-                    >Pairing code<input
-                        v-model="pairingCode"
-                        autocapitalize="characters"
-                        autocomplete="off"
-                        maxlength="8"
-                        placeholder="8-character code" /></label
-                ><button
-                    class="companion-primary"
-                    :disabled="busy || pairingCode.length !== 8"
-                >
-                    <Link2 :size="18" />Connect to operator
-                </button>
-            </form>
-            <hr />
-            <h2>Let a phone control your output</h2>
-            <button
-                class="companion-upload"
-                :disabled="busy"
-                @click="issueCode"
-            >
-                Generate pairing code
-            </button>
-            <p v-if="code && now < codeExpires" class="pairing-code">
-                {{ code
-                }}<small
-                    >Expires in
-                    {{ Math.ceil((codeExpires - now) / 1000) }} seconds · one
-                    use</small
-                >
-            </p>
-            <p v-else-if="code">Code expired. Generate a new one.</p>
-            <div
-                v-for="pairing in data?.pairings || []"
-                :key="pairing.id"
-                class="companion-pair"
-            >
-                <span
-                    >Connected phone · expires
-                    {{
-                        new Date(pairing.connected_until).toLocaleTimeString()
-                    }}</span
-                ><button :disabled="busy" @click="revoke(pairing.id)">
-                    Revoke
-                </button>
+        <section v-if="tab === 'connect'" class="companion-content companion-connect">
+            <h1>Connect your output</h1>
+            <p class="companion-help">Your projector, OBS and TV can show the same Live programme while you control slides here.</p>
+            <div v-if="data" class="connect-destinations">
+                <section>
+                    <h2>Projector</h2>
+                    <p>{{ phone ? "Open the projector link on the laptop connected to your projector. Use this phone to control slides." : "Choose the connected display and open the projector in fullscreen. To present from another computer, copy the projector link." }}</p>
+                    <div class="connect-actions">
+                        <CompanionCopyLink v-if="phone" :url="data.projector_url" label="Copy projector link" />
+                        <button class="companion-upload" @click="projectorLauncher?.show()">{{ phone ? "Project from this device" : "Open projector" }}</button>
+                        <CompanionCopyLink v-if="!phone" :url="data.projector_url" label="Copy projector link" />
+                    </div>
+                </section>
+                <section>
+                    <h2>OBS</h2>
+                    <p>Paste your private output link into an OBS Browser Source.</p>
+                    <CompanionCopyLink :url="data.output_url" label="Copy OBS output link" />
+                </section>
+                <section>
+                    <h2>TV</h2>
+                    <p>Your TV needs an internet connection to show the Live programme.</p>
+                    <CompanionTv :url="tvUrl" :projector="data.projector_url" :receiver-id="castReceiverId" />
+                </section>
+                <section>
+                    <h2>Studio settings</h2>
+                    <p>Manage your workspace logo and programme appearance.</p>
+                    <button :disabled="data.paired" @click="studioSettings.show()">Open Studio settings</button>
+                    <small v-if="data.paired">Disconnect from the other operator to edit your settings.</small>
+                </section>
             </div>
+
         </section>
     </main>
 </template>
@@ -753,7 +804,7 @@ onBeforeUnmount(() => {
 }
 .companion-tabs {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     max-width: 720px;
     margin: auto;
     border-bottom: 1px solid #2b4273;
@@ -838,13 +889,12 @@ onBeforeUnmount(() => {
     gap: 14px;
 }
 .companion-controls button {
-    min-height: 100px;
+    min-height: 48px;
     background: #1c3261;
     border: 1px solid #8791c7;
     color: white;
     font-weight: 700;
-    font-size: 20px;
-    flex-direction: column;
+    font-size: 16px;
 }
 .companion-controls .next {
     background: #9db202;
@@ -930,7 +980,7 @@ onBeforeUnmount(() => {
     max-height: 38dvh;
     overflow: auto;
 }
-.companion-library button {
+.companion-library .library-group-items > button {
     background: #0f2147;
     border: 1px solid #2b4273;
     padding: 15px;
@@ -980,24 +1030,6 @@ onBeforeUnmount(() => {
     font-weight: 700 !important;
     margin-top: 18px;
 }
-.pairing-code {
-    font: bold 32px monospace;
-    letter-spacing: 0.12em;
-    color: #c3d141;
-    text-align: center;
-    border: 1px dashed #8791c7;
-    padding: 24px;
-    border-radius: 8px;
-}
-.pairing-code small {
-    font:
-        11px Arial,
-        sans-serif;
-    letter-spacing: normal;
-    display: block;
-    color: #aab9e3;
-    margin-top: 15px;
-}
 .companion-pair {
     display: flex;
     gap: 12px;
@@ -1021,9 +1053,7 @@ onBeforeUnmount(() => {
     .companion-content {
         padding-top: 30px;
     }
-    .companion-controls button {
-        min-height: 120px;
-    }
+
 }
 .companion-page
     :is(.primary, .secondary, .companion-clear, .companion-pair button) {
@@ -1036,5 +1066,52 @@ onBeforeUnmount(() => {
 }
 .companion-controls button {
     border-radius: var(--cuepath-button-radius, 5px);
+}
+
+.companion-header-actions {display:flex;align-items:center;gap:14px;font-size:14px;}
+.companion-dialogs :deep(.projector-actions) {
+    --ui-border:#53688e; --ui-surface:#102247; --ui-panel:#0a1732; --ui-soft:#263755; --ui-ink:#e5e9ff;
+}
+.companion-dialogs :deep(button) {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 12px;color:#e5e9ff;background:#1c3261;border:1px solid #53688e;border-radius:5px;cursor:pointer;}
+.companion-dialogs :deep(button.primary) {color:#101c34;background:#adc113;}
+.companion-dialogs :deep(button:disabled) {opacity:.5;}
+.companion-dialogs :deep(button:focus-visible) {outline:3px solid #b5c83b;outline-offset:2px;}
+.companion-dialogs :deep(.tv-controls input) {padding:8px;background:#0a1732;color:white;border:1px solid #53688e;border-radius:4px;}
+.companion-dialogs :deep(.fullscreen-dialog) {background:#102247;color:#e5e9ff;}
+.companion-header {padding-block:8px;}
+.companion-control {padding-block:8px;}
+.companion-control .companion-title {margin-bottom:4px;}
+.companion-control > .graphic-stage {width:min(100%, 63dvh);margin-inline:auto;}
+.companion-control .page-count {margin:0;padding:4px;}
+.companion-cue-status {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block:4px;}
+.companion-cue-status .companion-clear {width:auto;margin:0;background:transparent;border-color:transparent;}
+.companion-page:has(.companion-control) .companion-message {padding-block:5px;margin-block:4px;}
+
+.companion-page:has(.companion-control) {padding-bottom:8px;}
+.connect-destinations {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:12px;}
+.connect-destinations section {min-width:0;}
+.connect-destinations > section {padding:14px;border:1px solid #405680;border-radius:8px;background:#102247;}
+.connect-destinations h2 {margin:0 0 6px;}
+.connect-destinations p {font-size:14px;line-height:1.45;margin-bottom:10px;}
+.connect-actions {display:flex;align-items:start;flex-wrap:wrap;gap:8px;}
+.connect-destinations a {text-decoration:underline;}
+.connect-destinations :deep(button) {border:1px solid #53688e;border-radius:5px;background:#1c3261;color:white;min-height:44px;padding:6px 12px;}
+.connect-actions > :first-child:is(button), .connect-actions > :first-child :deep(button) {background:#adc113;color:#101c34;}
+.connect-destinations :deep(input) {color:white;background:#0a1732;padding:6px;border:1px solid #53688e;}
+.companion-dialogs {height:0;}
+.cue-feedback {flex:1;min-width:0;color:#b5c3e6;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.upload-dialog {margin:auto;width:min(26rem,92vw);max-height:90dvh;overflow:auto;padding:18px;color:#e5e9ff;background:#102247;border:1px solid #53688e;border-radius:8px;}
+.upload-dialog::backdrop {background:#0009;}
+.upload-dialog fieldset {display:grid;gap:10px;border:0;padding:0;}
+.ticker-library .connect-actions { flex-wrap: wrap; }
+.ticker-library ol { list-style: decimal; padding-inline-start: 24px; overflow-wrap: anywhere; }
+.library-group-name { cursor: pointer; padding: 12px 4px; font-weight: 700; }
+.library-group-name:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.library-group-items { display: grid; gap: 9px; }
+.companion-library details { border-block-end: 1px solid #405680; }
+.companion-library details[open] > .library-group-items:not(:empty) {
+    border-inline-start: 2px solid #5673a4;
+    margin: 0 0 12px 8px;
+    padding-inline-start: 12px;
 }
 </style>

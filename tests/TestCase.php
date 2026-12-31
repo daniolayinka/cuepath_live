@@ -2,12 +2,20 @@
 
 namespace Tests;
 
+use App\Models\MediaGroup;
 use Database\Seeders\PublicContentSeeder;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function mediaGroupId(string $kind, ?int $owner = null): string
+    {
+        $workspace = $owner ?? auth()->user()->workspaceId();
+
+        return MediaGroup::firstOrCreate(['user_id' => $workspace, 'kind' => $kind], ['name' => ucfirst($kind)])->id;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

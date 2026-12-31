@@ -9,7 +9,6 @@ use App\PreviewComposition;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class TickerController extends Controller
@@ -112,7 +111,7 @@ class TickerController extends Controller
         abort_unless(count($group->messages) > 0, 422, 'Add a message before sending this ticker live.');
         $state = DB::transaction(function () use ($group, $data, $request): StudioState {
             $state = StudioState::forUser(lock: true);
-            $state->ticker = ['group_id' => $group->id, 'name' => $group->name, 'messages' => $group->messages, 'config' => $group->config, 'text_width' => $data['text_width'], 'offset' => 0, 'anchor_at' => (int) round(microtime(true) * 1000), 'playing' => true, 'playback_id' => (string) Str::uuid()];
+            $state->ticker = $group->playbackSnapshot($data['text_width']);
             app(PreviewComposition::class)->apply($request, $state);
             $state->revision++;
             $state->save();

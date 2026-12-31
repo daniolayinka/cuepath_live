@@ -286,7 +286,7 @@ async function saveSlideshow() {
             {
                 ...draft,
                 title: groupName.value.trim(),
-                group_id: groupId.value || null,
+                group_id: groupId.value,
             },
         );
         assets.value = [
@@ -446,32 +446,13 @@ const typeLabel = (type) =>
     ({ video: "Video", image: "Image", slideshow: "Slideshow", file: "File" })[
         type
     ] || "Media";
-const groupKey = computed(
-    () => groupId.value || `ungrouped:${groupKind.value}`,
-);
+const groupKey = groupId;
 function matchesKind(asset, type) {
     return type === "file"
         ? ["pdf", "slides", "docx", "presentation"].includes(asset.kind)
         : asset.kind === type;
 }
-const groupChoices = computed(() => [
-    ...[
-        ...new Set(
-            sectionAssets.value
-                .filter((a) => !a.group_id)
-                .map((a) =>
-                    ["pdf", "slides", "docx", "presentation"].includes(a.kind)
-                        ? "file"
-                        : a.kind,
-                ),
-        ),
-    ].map((type) => ({
-        id: `ungrouped:${type}`,
-        name: `Ungrouped ${type === "file" ? "files" : type === "slideshow" ? "slideshows" : type === "image" ? "images" : "videos"}`,
-        kind: type,
-    })),
-    ...sectionGroups.value,
-]);
+const groupChoices = sectionGroups;
 const moveChoices = computed(() =>
     groupChoices.value.filter((g) => matchesKind(selected.value || {}, g.kind)),
 );
@@ -481,7 +462,7 @@ const filteredGroups = computed(() =>
             g.name.toLowerCase().includes(query.value.toLowerCase()) ||
             sectionAssets.value.some(
                 (a) =>
-                    (a.group_id || `ungrouped:${g.kind}`) === g.id &&
+                    a.group_id === g.id &&
                     matchesKind(a, g.kind) &&
                     a.title.toLowerCase().includes(query.value.toLowerCase()),
             ),
@@ -498,9 +479,8 @@ const rows = computed(() =>
 );
 function groupCount(key) {
     const group = groupChoices.value.find((g) => g.id === key);
-    const id = key.startsWith("ungrouped:") ? "" : key;
     return sectionAssets.value.filter(
-        (a) => (a.group_id || "") === id && matchesKind(a, group?.kind),
+        (a) => a.group_id === key && matchesKind(a, group?.kind),
     ).length;
 }
 function newGroup(type = props.kind === "file" ? "file" : groupKind.value) {
@@ -526,14 +506,10 @@ function chooseGroup(key) {
     renaming.value = false;
     slideshowDraft.value = null;
     groupDraft.value = false;
-    groupId.value = key.startsWith("ungrouped:") ? "" : key;
-    draftKind.value = key.startsWith("ungrouped:")
-        ? key.split(":")[1]
-        : activeGroup.value?.kind || "video";
+    groupId.value = key;
+    draftKind.value = activeGroup.value?.kind || "video";
     linkKind.value = draftKind.value === "file" ? "pdf" : draftKind.value;
-    groupName.value =
-        activeGroup.value?.name ||
-        `Ungrouped ${typeLabel(groupKind.value).toLowerCase()}s`;
+    groupName.value = activeGroup.value?.name || "";
     savedGroupName.value = groupName.value;
     renaming.value = false;
     selectedId.value = rows.value[0]?.id || "";
@@ -578,7 +554,10 @@ function cancelGroupEdit() {
     error.value = "";
 }
 async function ensureGroup() {
-    if (!groupDraft.value) return;
+    if (!groupDraft.value) {
+        if (!activeGroup.value) throw Error("Choose a group before adding an item.");
+        return;
+    }
     if (!groupName.value.trim())
         throw Error("Enter a group name before adding an item.");
     mutationVersion++;
@@ -661,18 +640,16 @@ async function removeGroup() {
 async function moveToGroup(event) {
     mutationVersion++;
     const asset = selected.value;
-    const id = event.target.value.startsWith("ungrouped:")
-        ? ""
-        : event.target.value;
+    const id = event.target.value;
     try {
         await api(`/studio/media/assets/${asset.id}/group`, "PATCH", {
-            group_id: id || null,
+            group_id: id,
         });
-        asset.group_id = id || null;
+        asset.group_id = id;
         groupId.value = id;
     } catch (e) {
         error.value = e.message;
-        event.target.value = asset.group_id || `ungrouped:${groupKind.value}`;
+        event.target.value = asset.group_id;
     }
 }
 const selected = computed(() =>
@@ -929,7 +906,16 @@ async function load(silent = false) {
         assets.value = reconcile(assets.value, data.assets);
         groups.value = reconcile(groups.value, data.groups || []);
         if (groupDraft.value) return;
-        if (groupId.value && !activeGroup.value) {
+        if (!groupId.value) {
+            const restored = sectionAssets.value.find((asset) => asset.id === selectedId.value);
+            if (!restored) {
+                newGroup();
+                return;
+            }
+            groupId.value = restored.group_id;
+            groupName.value = savedGroupName.value = activeGroup.value?.name || "";
+        }
+        if (!activeGroup.value) {
             groupDraft.value = true;
             selectedId.value = "";
             error.value =
@@ -940,7 +926,7 @@ async function load(silent = false) {
             !renaming.value &&
             (!groupName.value || groupName.value === savedGroupName.value)
         ) {
-            groupName.value = activeGroup.value?.name || "Ungrouped";
+            groupName.value = activeGroup.value?.name || "";
             savedGroupName.value = groupName.value;
             renaming.value = false;
         }
@@ -962,7 +948,7 @@ async function addLink() {
     try {
         await ensureGroup();
         const asset = await api("/studio/media/assets", "POST", {
-            group_id: groupId.value || null,
+            group_id: groupId.value,
             title: title.value.trim(),
             kind: groupKind.value === "file" ? linkKind.value : groupKind.value,
             url: link.value.trim(),
@@ -1076,7 +1062,7 @@ async function upload(localFile) {
         if (props.kind === "file" && /\.(docx|pptx)$/i.test(file.name)) {
             const body = new FormData();
             body.append("document", file);
-            if (groupId.value) body.append("group_id", groupId.value);
+            body.append("group_id", groupId.value);
             const asset = await api("/studio/documents", "POST", body);
             assets.value.unshift(asset);
             selectedId.value = asset.id;
@@ -1093,7 +1079,7 @@ async function upload(localFile) {
                   "POST",
               )
             : await api("/studio/media/uploads", "POST", {
-                  group_id: groupId.value || null,
+                  group_id: groupId.value,
                   title: (uploadTitle.value || file.name).slice(0, 160),
                   content_type: type,
                   size: file.size,
@@ -1559,9 +1545,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             groupDraft
                                 ? "Create a group"
                                 : activeGroup?.name ||
-                                  (groupChoices.length
-                                      ? "Ungrouped"
-                                      : kind === "file"
+                                  (kind === "file"
                                         ? "Files"
                                         : "Media")
                         }}

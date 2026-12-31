@@ -35,8 +35,10 @@ class ProgrammeStreamTest extends TestCase
         ]);
         $route = '/studio/output/stream';
         $input = ['destination' => 'youtube', 'profile' => '720p30', 'stream_key' => 'fixture-key'];
+        $this->postJson($route, [...$input, 'destination' => 'facebook'])->assertUnprocessable()->assertJsonValidationErrors('destination');
+        Http::assertNothingSent();
         $this->postJson($route, $input)->assertOk()->assertJsonPath('status', 'connecting')->assertJsonMissingPath('key');
-        $this->postJson($route, [...$input, 'destination' => 'facebook'])->assertConflict();
+        $this->postJson($route, $input)->assertConflict();
         $this->getJson($route)->assertOk()->assertJsonPath('status', 'sending');
         $this->deleteJson($route)->assertOk()->assertJsonPath('status', 'stopping');
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/StartWebEgress')
@@ -59,13 +61,13 @@ class ProgrammeStreamTest extends TestCase
             '*/ListEgress' => $jobs,
         ]);
         $route = '/studio/output/stream';
-        $this->postJson($route, ['destination' => 'facebook', 'profile' => '1080p30', 'stream_key' => 'private'])
-            ->assertOk()->assertJsonPath('destination', 'facebook');
+        $this->postJson($route, ['destination' => 'youtube', 'profile' => '1080p30', 'stream_key' => 'private'])
+            ->assertOk()->assertJsonPath('destination', 'youtube');
         $this->getJson($route)->assertOk()->assertJsonPath('status', 'reconnecting');
         $this->deleteJson($route)->assertOk()->assertJsonPath('status', 'ended');
         $this->assertFalse((bool) StudioState::forUser()->fresh()->programme_stream_active);
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/StartWebEgress')
-            && $r['stream_outputs'][0]['urls'] === ['rtmps://live-api-s.facebook.com:443/rtmp/private']
+            && $r['stream_outputs'][0]['urls'] === ['rtmps://a.rtmps.youtube.com/live2/private']
             && $r['preset'] === 'H264_1080P_30');
     }
 
@@ -96,6 +98,36 @@ class ProgrammeStreamTest extends TestCase
         $this->assertCount(1, Http::recorded(fn ($request) => str_ends_with($request->url(), 'StartWebEgress')));
     }
 
+    public function test_connecting_google_and_starting_a_private_broadcast_without_a_key(): void
+    {
+        config(['services.google.client_id' => 'client', 'services.google.client_secret' => 'secret']);
+        $owner = User::factory()->create(['paid_until' => now()->addWeek(), 'studio_live_until' => now()->addWeek()]);
+        $this->actingAs($owner);
+        Http::fake([
+            'oauth2.googleapis.com/token' => Http::response(['access_token' => 'access', 'refresh_token' => 'private-refresh']),
+            'www.googleapis.com/youtube/v3/channels*' => Http::response(['items' => [['snippet' => ['title' => 'Test channel']]]]),
+            'www.googleapis.com/youtube/v3/liveBroadcasts/bind*' => Http::response(['id' => 'broadcast']),
+            'www.googleapis.com/youtube/v3/liveBroadcasts*' => Http::response(['id' => 'broadcast']),
+            'www.googleapis.com/youtube/v3/liveStreams*' => Http::response(['id' => 'stream', 'cdn' => ['ingestionInfo' => ['streamName' => 'provider-key']]]),
+            '*/StartWebEgress' => Http::response(['egress_id' => 'job']),
+        ]);
+        $this->get('/studio/youtube/callback?state=wrong&code=test')->assertForbidden();
+        Http::assertNothingSent();
+        $location = $this->get('/studio/youtube/connect')->assertRedirect()->headers->get('Location');
+        parse_str(parse_url($location, PHP_URL_QUERY), $params);
+        $this->assertSame('S256', $params['code_challenge_method']);
+        $this->get('/studio/youtube/callback?code=fixture&state='.$params['state'])->assertOk();
+        $this->assertStringNotContainsString('private-refresh', DB::table('users')->where('id', $owner->id)->value('youtube_connection'));
+        $this->getJson('/studio/output/stream')->assertJsonPath('channel', 'Test channel')->assertDontSee('private-refresh');
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'liveBroadcasts'));
+        $input = ['destination' => 'youtube', 'profile' => '720p30', 'title' => 'Private test'];
+        $this->postJson('/studio/output/stream', $input)->assertOk()->assertJsonPath('status', 'connecting')->assertDontSee('provider-key');
+        $this->postJson('/studio/output/stream', $input)->assertConflict();
+        $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), 'liveBroadcasts?') && $r['status']['privacyStatus'] === 'private' && $r['contentDetails']['enableAutoStart']));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'liveBroadcasts/bind') && str_contains($r->url(), 'streamId=stream'));
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/StartWebEgress') && str_ends_with($r['stream_outputs'][0]['urls'][0], '/provider-key'));
+    }
+
     public function test_local_recording_checks_access_and_capacity_without_starting_a_renderer(): void
     {
         $user = User::factory()->create(['paid_until' => now()->addWeek()]);
@@ -117,7 +149,7 @@ class ProgrammeStreamTest extends TestCase
         Http::fake();
         $owner = User::factory()->create(['paid_until' => now()->addWeek()]);
         $this->actingAs($owner);
-        $input = ['destination' => 'facebook', 'profile' => '1080p30', 'stream_key' => 'fixture'];
+        $input = ['destination' => 'youtube', 'profile' => '1080p30', 'stream_key' => 'fixture'];
         $this->postJson('/studio/output/stream', $input)->assertForbidden();
         $owner->forceFill(['studio_live_until' => now()->addWeek()])->save();
         config(['programme-stream.enabled' => false]);

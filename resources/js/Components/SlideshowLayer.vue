@@ -21,9 +21,8 @@ function preload(slide) {
             slide.url,
             new Promise((resolve, reject) => {
                 const image = new Image();
-                image.onload = () => resolve(slide);
+                image.onload = () => resolve(image.decode ? image.decode() : undefined);
                 image.onerror = () => {
-                    cache.delete(slide.url);
                     reject(
                         Error(
                             "A slideshow image could not load. The current slide remains visible.",
@@ -31,6 +30,9 @@ function preload(slide) {
                     );
                 };
                 image.src = slide.url;
+            }).catch(error => {
+                cache.delete(slide.url);
+                throw error;
             }),
         );
     return cache.get(slide.url);
@@ -135,11 +137,10 @@ img {
     transition: opacity 300ms ease;
 }
 .fade .slide-enter-from,
-.fade .slide-leave-to,
-.zoom-dissolve .slide-enter-from,
-.zoom-dissolve .slide-leave-to {
+.zoom-dissolve .slide-enter-from {
     opacity: 0;
 }
+.fade .slide-enter-active, .zoom-dissolve .slide-enter-active {z-index:1;}
 .zoom-dissolve .slide-enter-active,
 .zoom-dissolve .slide-leave-active {
     transition:

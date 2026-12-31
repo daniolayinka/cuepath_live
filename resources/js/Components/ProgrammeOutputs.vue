@@ -1,86 +1,18 @@
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount, watch } from "vue";
-import { api } from "../lib/api";
+import { ref, onBeforeUnmount, watch } from "vue";
 import {
     recoverRecording,
     interruptedRecordings,
     recordProgramme,
 } from "../lib/programme-recording";
 const props = defineProps({ allowed: Boolean, enabled: Boolean });
-const destination = ref("youtube"),
-    profile = ref("720p30"),
-    key = ref("");
-const state = ref(null),
-    error = ref(""),
-    busy = ref(false);
 const recordingAt = ref(0),
     elapsed = ref(0);
 let elapsedTimer;
 const recording = ref("idle"),
     notice = ref("");
-const panelSection = ref(null);
-let popover;
-const activeStream = computed(
-    () =>
-        state.value &&
-        !["idle", "ended", "failed"].includes(state.value.status),
-);
-const statusLabel = computed(() => {
-    if (error.value) return error.value;
-    if (!state.value) return "Checking streaming service…";
-    if (activeStream.value || state.value.status === "failed")
-        return state.value.destination + " · " + state.value.status;
-    return state.value.configured
-        ? "Ready"
-        : "Streaming service is not configured.";
-});
-let recordingRequest,
-    stopRecording,
-    timer,
-    checking = false,
-    mounted = true;
+let recordingRequest, stopRecording, mounted = true;
 const supported = !!window.showDirectoryPicker && !!navigator.locks;
-async function status() {
-    if (
-        !mounted ||
-        !props.allowed ||
-        busy.value ||
-        checking ||
-        !popover?.matches(":popover-open")
-    )
-        return;
-    checking = true;
-    try {
-        state.value = await api("/studio/output/stream");
-        error.value = "";
-    } catch {
-        error.value = "Streaming status unavailable.";
-    } finally {
-        checking = false;
-    }
-}
-async function control(start) {
-    busy.value = true;
-    error.value = "";
-    try {
-        state.value = await api(
-            "/studio/output/stream",
-            start ? "POST" : "DELETE",
-            start
-                ? {
-                      destination: destination.value,
-                      profile: profile.value,
-                      stream_key: key.value,
-                  }
-                : undefined,
-        );
-        key.value = "";
-    } catch (e) {
-        error.value = e.message;
-    } finally {
-        busy.value = false;
-    }
-}
 const destinationFolder = ref("");
 let parentFolder;
 const interrupted = ref([]);
@@ -161,44 +93,24 @@ async function recover(dir) {
         recording.value = "ready";
     }
 }
-function attachPanel() {
-    popover?.removeEventListener("toggle", status);
-    popover = panelSection.value?.closest("[popover]");
-    popover?.addEventListener("toggle", status);
-    status();
-}
-onMounted(attachPanel);
-watch(panelSection, attachPanel);
-watch(
-    () => props.allowed,
-    (allowed) => {
-        clearInterval(timer);
-        if (allowed) {
-            status();
-            timer = setInterval(status, 10000);
-        } else {
-            recordingRequest?.abort();
-            parentFolder = null;
-            destinationFolder.value = "";
-            interrupted.value = [];
-            recording.value = "idle";
-            key.value = "";
-            state.value = null;
-        }
-    },
-    { immediate: true },
-);
+watch(() => props.allowed, allowed => {
+    if (allowed) return;
+    recordingRequest?.abort();
+    parentFolder = null;
+    destinationFolder.value = "";
+    interrupted.value = [];
+    recording.value = "idle";
+});
 onBeforeUnmount(() => {
     mounted = false;
-    popover?.removeEventListener("toggle", status);
     clearInterval(elapsedTimer);
-    clearInterval(timer);
     recordingRequest?.abort();
 });
 </script>
 <template>
-    <section ref="panelSection" v-if="allowed" class="output-section">
-        <h3>Record programme</h3>
+    <details v-if="allowed" class="studio-output-group" name="studio-output">
+        <summary>Record programme<span v-if="recording === 'recording'"> · Recording</span></summary>
+        <section class="output-section">
         <p v-if="!enabled">
             Programme recording is unavailable on this installation.
         </p>
@@ -254,45 +166,7 @@ onBeforeUnmount(() => {
             </template>
         </template>
     </section>
-    <section v-if="allowed" class="output-section">
-        <h3>Stream programme</h3>
-        <p role="status">{{ statusLabel }}</p>
-        <template
-            v-if="
-                state?.configured &&
-                ['idle', 'ended', 'failed'].includes(state.status)
-            "
-        >
-            <label
-                >Destination<select v-model="destination" @change="key = ''">
-                    <option value="youtube">YouTube</option>
-                    <option value="facebook">Facebook</option>
-                </select></label
-            >
-            <label
-                >Quality<select v-model="profile">
-                    <option>720p30</option>
-                    <option>1080p30</option>
-                </select></label
-            >
-            <label
-                >Stream key<input
-                    type="password"
-                    v-model="key"
-                    autocomplete="off"
-            /></label>
-            <button
-                class="primary"
-                :disabled="busy || !!error || !key.trim()"
-                @click="control(true)"
-            >
-                Start stream
-            </button>
-        </template>
-        <button v-if="activeStream" :disabled="busy" @click="control(false)">
-            Stop stream
-        </button>
-    </section>
+    </details>
 </template>
 <style scoped>
 .record-folder {
@@ -305,8 +179,7 @@ onBeforeUnmount(() => {
 .output-section {
     display: grid;
     gap: 9px;
-    border-top: 1px solid var(--ui-border);
-    padding-top: 12px;
+
 }
 .output-section h3,
 .output-section p {

@@ -175,6 +175,6 @@ class StudioAudioControlsTest extends TestCase
         $this->state->update(['background' => $background, 'audio' => ['main_sent' => false]]);
         $this->patchJson('/studio/audio', ['clip_muted' => true, 'clip_gain' => .6])->assertOk()->assertJsonPath('audio.clip_available', true)->assertJsonPath('audio.clip_muted', true)->assertJsonPath('audio.main_sent', false)->assertJsonPath('audio.ducking', false);
         $this->assertEquals([...$background, 'muted' => true, 'volume' => .6], $this->state->fresh()->background);
-        $this->patchJson('/studio/audio', ['clip_muted' => false])->assertOk()->assertJsonPath('audio.clip_status', 'playing')->assertJsonPath('audio.ducking', true);
+        $this->patchJson('/studio/audio', ['clip_muted' => false])->assertOk()->assertJsonPath('audio.clip_status', 'playing')->assertJsonPath('audio.ducking', false);
     }
 }

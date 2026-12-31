@@ -1,15 +1,18 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
-import { Cast, Radio } from "lucide-vue-next";
+import { Cast } from "lucide-vue-next";
 import StudioPopover from "./StudioPopover.vue";
 
 const emit = defineEmits(["dismiss"]);
-const props = defineProps({ token: String, user: Object });
+const props = defineProps({ token: String, user: Object, modal: Boolean });
 const key = `cuepath.projector.${props.user.workspace_id}.${props.user.id}`;
 const preferred = ref("");
 try {
     preferred.value = localStorage.getItem(key) || "";
 } catch {}
+const outputs = ref(null);
+defineExpose({ show: () => props.modal ? outputs.value?.showModal() : outputs.value?.show() });
+const fullscreenDialog = ref(null);
 const fullscreenHint = ref("");
 const displays = ref([]),
     status = ref("Closed"),
@@ -75,6 +78,13 @@ const canEnterFullscreen = computed(
             "Windowed on " + (target.value?.label || "selected display") &&
             preferred.value === request?.destination?.signature),
 );
+watch(canEnterFullscreen, available => {
+    if (!available) fullscreenDialog.value?.close();
+});
+function confirmFullscreen() {
+    fullscreenHint.value = "";
+    fullscreenDialog.value.showModal();
+}
 async function fullscreenProjector() {
     fullscreenHint.value = "";
     if (!child || child.closed || !canEnterFullscreen.value) return;
@@ -85,21 +95,16 @@ async function fullscreenProjector() {
             ...(target.value ? { screen: target.value } : {}),
             navigationUI: "hide",
         });
+        fullscreenDialog.value?.close();
     } catch {
-        try {
-            const button = child?.document.querySelector(
-                ".projector-controls button",
-            );
-            if (!button || child.closed) throw Error();
-            child.focus();
-            button.focus({ preventScroll: true });
-            fullscreenHint.value =
-                "Press Enter on your keyboard to put the focused projector window in fullscreen.";
-        } catch {
-            fullscreenHint.value =
-                "Bring the projector window to the front and press its fullscreen button.";
-        }
+        fullscreenHint.value = "The browser requires confirmation in the projector window. Choose Focus projector, then press Enter.";
     }
+}
+function focusProjectorControl() {
+    if (!child || child.closed) return;
+    fullscreenDialog.value?.close();
+    child.focus();
+    child.document.querySelector(".projector-controls button")?.focus({ preventScroll: true });
 }
 function launch() {
     fullscreenHint.value = "";
@@ -151,12 +156,27 @@ function launch() {
     child.focus();
     sendDestination();
 }
+function closeProjector() {
+    child?.close();
+    if (child && !child.closed) {
+        message.value = "The browser kept the projector open. Close its window manually.";
+        return;
+    }
+    child = null;
+    request = null;
+    fullscreenHint.value = "";
+    message.value = "";
+    status.value = "Closed";
+    try {
+        sessionStorage.removeItem(key + ".opened");
+    } catch {}
+}
 function receive(e) {
     if (e.origin !== location.origin || !e.source) return;
     if (!child && e.data?.type === "cuepath-projector-status") {
         try {
             if (
-                e.source.opener !== window ||
+                e.source.closed || e.source.opener !== window ||
                 e.source.location.pathname !== "/projector/" + props.token
             )
                 return;
@@ -231,12 +251,12 @@ const supported =
 </script>
 <template>
     <div class="projector-actions">
-        <StudioPopover
-            label="Outputs"
-            button-class="secondary outputs-trigger"
-            align-end
+        <component :is="modal ? 'dialog' : StudioPopover"
+            ref="outputs"
+            v-bind="modal ? { class: 'fullscreen-dialog', 'aria-label': 'Projector setup' } : {
+                label: 'Outputs', buttonClass: 'secondary outputs-trigger', alignEnd: true, hover: true, heading: true
+            }"
             @dismiss="emit('dismiss')"
-            hover heading
         >
             <template #trigger
                 ><Cast :size="16" /> Outputs
@@ -247,7 +267,11 @@ const supported =
                 >
                 ▾</template
             >
-            <section class="output-section"><h3><Cast :size="19" />Projector <small>{{ status }}</small></h3>
+            <div v-if="modal" class="projector-dialog-heading"><h2>Projector setup</h2><button type="button" @click="outputs.close()">Close</button></div>
+            <component :is="modal ? 'div' : 'details'" :class="{ 'studio-output-group': !modal }" :name="modal ? undefined : 'studio-output'">
+            <summary v-if="!modal">Projector · {{ status }}</summary>
+            <section class="output-section"><h3 v-if="modal"><Cast :size="19" />Projector <small>{{ status }}</small></h3>
+            <slot name="projector-intro" />
             <p v-if="message" class="output-warning" role="status">{{ message }}</p>
             <label
                 >Display<select
@@ -272,7 +296,7 @@ const supported =
                 <button
                     v-if="canEnterFullscreen"
                     class="primary"
-                    @click="fullscreenProjector"
+                    @click="confirmFullscreen"
                 >
                     Enter fullscreen{{
                         target ? " on " + (target.label || "selected display") : ""
@@ -291,17 +315,33 @@ const supported =
                     Detect displays
                 </button>
                 <button v-if="preferred && !target" class="secondary" @click="choose(''); launch()">Place manually</button>
+                <button v-if="child && !child.closed" class="secondary" @click="closeProjector">
+                    Close projector
+                </button>
             </div>
-            <p v-if="fullscreenHint" role="status">{{ fullscreenHint }}</p>
             <p v-if="!supported">
                 Move the projector window to the intended display manually.
             </p>
             </section>
-            <section class="output-section broadcast"><h3><Radio :size="19" />Broadcast software</h3>
+            </component>
+            <slot name="tv" />
+            <details v-if="!modal" class="studio-output-group" name="studio-output"><summary>Broadcast software (OBS)</summary>
+            <section class="output-section">
             <slot />
-            </section>
+            </section></details>
         <slot name="programme" />
-        </StudioPopover>
+        </component>
+        <dialog ref="fullscreenDialog" class="fullscreen-dialog" aria-labelledby="projector-dialog-title">
+            <h2 id="projector-dialog-title">Enter fullscreen{{ target?.label ? " on " + target.label : "" }}?</h2>
+            <p>Press Enter or click Enter fullscreen to present.</p>
+            <p v-if="fullscreenHint" role="alert">{{ fullscreenHint }}</p>
+            <div class="dialog-actions">
+                <button class="primary" autofocus @click="fullscreenHint ? focusProjectorControl() : fullscreenProjector()">
+                    {{ fullscreenHint ? "Focus projector" : "Enter fullscreen" }}
+                </button>
+                <button class="secondary" @click="fullscreenDialog.close()">Stay windowed</button>
+            </div>
+        </dialog>
     </div>
 </template>
 <style scoped>
@@ -320,7 +360,26 @@ const supported =
 .output-section h3 {display:flex;gap:8px;align-items:center;margin:0;font-size:15px;}
 .output-section small {font-weight:500;border:1px solid var(--ui-border);padding:3px 6px;border-radius:4px;}
 .output-section label {display:grid;gap:4px;}
-.broadcast {border-top:1px solid var(--ui-border);padding-top:14px;}
+
 .output-warning {border-inline-start:3px solid #cb941f;padding:8px;background:var(--ui-soft);}
 .output-section p {margin:0;font-size:13px;}
+.fullscreen-dialog {
+    margin: auto;
+    width: min(24rem, 90vw);
+    padding: 1.25rem;
+    border: 1px solid var(--ui-border, #aab2c7);
+    border-radius: 10px;
+}
+.fullscreen-dialog::backdrop { background: #0009; }
+.fullscreen-dialog h2 { margin: 0; font-size: 1.2rem; }
+.dialog-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.fullscreen-dialog[aria-label="Projector setup"] {
+    box-sizing:border-box; width:min(28rem, calc(100vw - 32px)); max-height:90dvh;
+    overflow:auto; padding:clamp(16px, 3vw, 24px); color-scheme:dark;
+}
+.projector-dialog-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--ui-border);}
+.fullscreen-dialog .output-section {gap:16px;}
+.fullscreen-dialog .output-section label {gap:6px;}
+.fullscreen-dialog .output-section select {box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-panel);color:var(--ui-ink);}
+.fullscreen-dialog .output-section select:focus-visible {outline:2px solid #b5c83b;outline-offset:2px;}
 </style>

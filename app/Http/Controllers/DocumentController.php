@@ -25,8 +25,9 @@ class DocumentController extends Controller
         app(WorkspaceAccess::class)->requireFeature($request->user(), 'file');
         abort_unless($storage->configured(), 503, 'Document storage is not connected yet.');
         $data = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:160'],
             'document' => ['required', 'file', 'max:'.config('documents.max_upload_kb'), 'extensions:pdf,pptx,docx'],
-            'group_id' => ['nullable', 'uuid', Rule::exists('media_groups', 'id')->where('user_id', $request->user()->workspaceId())->where('kind', 'file')],
+            'group_id' => ['required', 'uuid', Rule::exists('media_groups', 'id')->where('user_id', $request->user()->workspaceId())->where('kind', 'file')],
             'font_size' => ['sometimes', 'integer', 'between:32,88'],
         ]);
         $file = $request->file('document');
@@ -95,7 +96,7 @@ class DocumentController extends Controller
                 User::whereKey($request->user()->workspaceId())->lockForUpdate()->firstOrFail();
                 $access = app(WorkspaceAccess::class);
                 abort_if($access->usedStorage($request->user()) + $size > $access->storageLimit($request->user()), 422, 'Your workspace storage allowance has been reached.');
-                $asset = MediaAsset::create(['user_id' => $request->user()->workspaceId(), 'group_id' => $data['group_id'] ?? null, 'title' => Str::limit($file->getClientOriginalName(), 160, ''), 'kind' => $kind, 'source' => 'r2', 'status' => 'uploading', 'size' => $size, 'content_type' => $mime, 'metadata' => $metadata]);
+                $asset = MediaAsset::create(['user_id' => $request->user()->workspaceId(), 'group_id' => $data['group_id'], 'title' => $data['title'] ?? Str::limit($file->getClientOriginalName(), 160, ''), 'kind' => $kind, 'source' => 'r2', 'status' => 'uploading', 'size' => $size, 'content_type' => $mime, 'metadata' => $metadata]);
                 $asset->update(['path' => 'workspaces/'.$request->user()->workspaceId().'/documents/'.$asset->id.($kind === 'pdf' ? '.pdf' : '.docx')]);
 
                 return $asset;

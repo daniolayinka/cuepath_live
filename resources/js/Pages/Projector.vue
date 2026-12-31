@@ -11,6 +11,7 @@ const { state, revoked, clockOffset } = useLiveFeed(
     props.settings,
     props.initial,
 );
+const tvDisplay = new URLSearchParams(location.search).get("display") === "1";
 const screen = ref(null),
     fullscreen = ref(false),
     error = ref("");
@@ -32,11 +33,10 @@ async function place(event) {
     if (
         !window.opener ||
         event.source !== window.opener ||
-        event.origin !== location.origin ||
-        event.data?.type !== "cuepath-projector-place" ||
-        launchId === event.data.id
+        event.origin !== location.origin
     )
         return;
+    if (event.data?.type !== "cuepath-projector-place" || launchId === event.data.id) return;
     launchId = event.data.id;
     destination.value = event.data.destination;
     const d = destination.value;
@@ -167,7 +167,7 @@ onUnmounted(() => {
                 output
             />
         </div>
-        <div v-if="!fullscreen" class="projector-controls">
+        <div v-if="!fullscreen && !tvDisplay" class="projector-controls">
             <p v-if="revoked">This output link has expired.</p>
             <template v-else
                 ><span

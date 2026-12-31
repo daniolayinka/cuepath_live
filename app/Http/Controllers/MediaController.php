@@ -106,7 +106,7 @@ class MediaController extends Controller
     public function move(Request $request, MediaAsset $mediaAsset): JsonResponse
     {
         $this->authorizeAsset($request, $mediaAsset);
-        $data = $request->validate(['group_id' => ['present', 'nullable', 'uuid']]);
+        $data = $request->validate(['group_id' => ['required', 'uuid']]);
 
         return DB::transaction(function () use ($request, $mediaAsset, $data): JsonResponse {
             User::whereKey($mediaAsset->user_id)->lockForUpdate()->firstOrFail();
@@ -127,11 +127,8 @@ class MediaController extends Controller
         return response()->json($mediaAsset);
     }
 
-    private function validateGroup(Request $request, ?string $id, string $assetKind): void
+    private function validateGroup(Request $request, string $id, string $assetKind): void
     {
-        if ($id === null) {
-            return;
-        }
         $kinds = match ($assetKind) {
             'pdf', 'slides', 'docx', 'presentation' => ['file'],
             'image' => ['image', 'slideshow'],
@@ -142,7 +139,7 @@ class MediaController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate(['group_id' => ['nullable', 'uuid'], 'title' => ['required', 'string', 'max:160'], 'kind' => ['required', Rule::in(['video', 'image', 'pdf', 'slides'])], 'url' => ['required', 'url:https', 'max:2048']]);
+        $data = $request->validate(['group_id' => ['required', 'uuid'], 'title' => ['required', 'string', 'max:160'], 'kind' => ['required', Rule::in(['video', 'image', 'pdf', 'slides'])], 'url' => ['required', 'url:https', 'max:2048']]);
         $host = strtolower(parse_url($data['url'], PHP_URL_HOST) ?? '');
         $path = parse_url($data['url'], PHP_URL_PATH) ?? '';
         $source = 'url';
@@ -163,7 +160,7 @@ class MediaController extends Controller
             $source = 'slides';
             $data['url'] = 'https://docs.google.com/presentation/d/e/'.$matches[1].'/embed?start=false&loop=false&delayms=60000&rm=minimal';
         }
-        $this->validateGroup($request, $data['group_id'] ?? null, $data['kind']);
+        $this->validateGroup($request, $data['group_id'], $data['kind']);
         $asset = MediaAsset::create([...$data, 'source' => $source, 'status' => 'ready', 'metadata' => $metadata, 'user_id' => $request->user()->workspaceId()]);
 
         return response()->json($asset, 201);
@@ -177,7 +174,7 @@ class MediaController extends Controller
         }
         $data = $request->validate([
             'title' => ['required', 'string', 'max:160'],
-            'group_id' => ['nullable', 'uuid'],
+            'group_id' => ['required', 'uuid'],
             'images' => ['required', 'array', 'min:1', 'max:100'],
             'images.*' => ['required', 'uuid', 'distinct'],
             'interval' => ['required', 'numeric', 'between:2,300'],
@@ -185,7 +182,7 @@ class MediaController extends Controller
             'loop' => ['required', 'boolean'],
             'transition' => ['required', Rule::in(['cut', 'fade', 'zoom-dissolve', 'push'])],
         ]);
-        $this->validateGroup($request, $data['group_id'] ?? null, 'slideshow');
+        $this->validateGroup($request, $data['group_id'], 'slideshow');
 
         return DB::transaction(function () use ($request, $data, $mediaAsset): JsonResponse {
             User::whereKey($request->user()->workspaceId())->lockForUpdate()->firstOrFail();
@@ -195,7 +192,7 @@ class MediaController extends Controller
             $images = MediaAsset::where('user_id', $request->user()->workspaceId())->where('kind', 'image')->where('status', 'ready')->whereIn('id', $data['images'])->get()->keyBy('id');
             abort_unless($images->count() === count($data['images']), 422, 'Choose available images from your workspace.');
             $values = [
-                'title' => $data['title'], 'group_id' => $data['group_id'] ?? null,
+                'title' => $data['title'], 'group_id' => $data['group_id'],
                 'kind' => 'slideshow', 'source' => 'slideshow', 'status' => 'ready',
                 'user_id' => $request->user()->workspaceId(),
                 'metadata' => ['image_ids' => $data['images'], 'interval' => $data['interval'], 'automatic' => $data['automatic'], 'loop' => $data['loop'], 'transition' => $data['transition']],
@@ -239,9 +236,9 @@ class MediaController extends Controller
     public function prepareUpload(Request $request, R2MediaStorage $storage): JsonResponse
     {
         abort_unless($storage->configured(), 503, 'Connect Cloudflare R2 in the server environment before uploading.');
-        $data = $request->validate(['group_id' => ['nullable', 'uuid'], 'title' => ['required', 'string', 'max:160'], 'content_type' => ['required', Rule::in(config('media.allowed_mimes'))], 'size' => ['required', 'integer', 'min:1', 'max:'.config('media.max_upload_bytes')]]);
+        $data = $request->validate(['group_id' => ['required', 'uuid'], 'title' => ['required', 'string', 'max:160'], 'content_type' => ['required', Rule::in(config('media.allowed_mimes'))], 'size' => ['required', 'integer', 'min:1', 'max:'.config('media.max_upload_bytes')]]);
         $kind = str_starts_with($data['content_type'], 'video/') ? 'video' : (str_starts_with($data['content_type'], 'image/') ? 'image' : 'pdf');
-        $this->validateGroup($request, $data['group_id'] ?? null, $kind);
+        $this->validateGroup($request, $data['group_id'], $kind);
         $asset = DB::transaction(function () use ($data, $kind, $request): MediaAsset {
             User::lockForUpdate()->findOrFail($request->user()->workspaceId());
             $access = app(WorkspaceAccess::class);

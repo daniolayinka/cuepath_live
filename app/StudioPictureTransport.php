@@ -19,13 +19,13 @@ class StudioPictureTransport
         return 'cuepath-picture-'.$session->id.'-'.$session->generation.'-'.$input;
     }
 
-    public function credentials(StudioInputSession $session, string $input, bool $publish, bool $phoneAudio = false): array
+    public function credentials(StudioInputSession $session, string $input, bool $publish, bool $sourceAudio = false): array
     {
         abort_unless($this->configured(), 503, 'Live picture delivery is not configured.');
         $identity = 'picture-'.$input;
         $grant = ['roomJoin' => true, 'room' => $this->room($session, $input), 'canPublish' => $publish, 'canSubscribe' => ! $publish, 'canPublishData' => false, 'canUpdateOwnMetadata' => false];
         if ($publish) {
-            $grant['canPublishSources'] = $phoneAudio ? ['camera', 'microphone'] : ['camera'];
+            $grant['canPublishSources'] = $sourceAudio ? ['camera', 'microphone'] : ['camera'];
         }
 
         return ['url' => config('studio-audio.url'), 'token' => $this->token($grant, $publish ? $identity : 'picture-output-'.Str::uuid()), 'identity' => $identity];

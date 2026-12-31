@@ -1,6 +1,6 @@
 <script setup>
 import { X } from "lucide-vue-next";
-import { onBeforeUnmount, ref, useId } from "vue";
+import { onBeforeUnmount, onMounted, ref, useId } from "vue";
 
 const props = defineProps({
     label: { type: String, required: true },
@@ -8,12 +8,22 @@ const props = defineProps({
     alignEnd: Boolean,
     hover: Boolean,
     heading: Boolean,
+    openOnHash: String,
 });
-const emit = defineEmits(["dismiss"]);
+const emit = defineEmits(["dismiss", "opened"]);
 const id = useId();
 const trigger = ref(null);
 const panel = ref(null);
 const open = ref(false);
+
+function show() {
+    panel.value.showPopover();
+    panel.value.querySelector("select, button:not(.icon-button)")?.focus({ preventScroll: true });
+}
+defineExpose({ show });
+onMounted(() => {
+    if (props.openOnHash && location.hash === props.openOnHash) show();
+});
 
 let dismissTimer;
 let hoverOpened = false;
@@ -69,6 +79,7 @@ function toggled(event) {
         emit("dismiss");
     }
     if (open.value) {
+        emit("opened");
         position();
         window.addEventListener("resize", position);
         window.addEventListener("scroll", position, true);

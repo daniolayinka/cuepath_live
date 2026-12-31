@@ -3,6 +3,7 @@
 namespace App;
 
 use App\Models\StudioState;
+use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -10,32 +11,37 @@ use Illuminate\Support\Str;
 
 class ProgrammeEgress
 {
-    private const TARGETS = [
-        'youtube' => 'rtmps://a.rtmps.youtube.com/live2/',
-        'facebook' => 'rtmps://live-api-s.facebook.com:443/rtmp/',
-    ];
+    private const YOUTUBE_INGEST = 'rtmps://a.rtmps.youtube.com/live2/';
 
     public function configured(): bool
     {
-        return config('programme-stream.enabled') && str_starts_with((string) config('programme-stream.origin'), 'https://')
+        $origin = parse_url((string) config('programme-stream.origin'));
+
+        return config('programme-stream.enabled') && is_array($origin)
+            && ($origin['scheme'] ?? null) === 'https' && filled($origin['host'] ?? null)
+            && in_array($origin['path'] ?? '', ['', '/'], true)
+            && ! array_intersect(['user', 'pass', 'query', 'fragment'], array_keys($origin))
             && filled(config('studio-audio.url')) && filled(config('studio-audio.key')) && filled(config('studio-audio.secret'));
     }
 
     public function control(StudioState $state, string $action, array $input = []): array
     {
+        if ($action === 'start') {
+            abort_unless(($input['destination'] ?? null) === 'youtube', 422, 'Choose YouTube to start a stream.');
+        }
         if (! $this->configured() && ! $state->programme_stream) {
-            abort_if($action === 'start', 503, 'Streaming service is not configured.');
+            abort_if($action === 'start', 503, 'YouTube streaming is unavailable on this installation.');
 
             return ['status' => 'idle', 'configured' => false];
         }
 
-        return Cache::lock('programme-stream-'.$state->id, 45)->block(3, function () use ($state, $action, $input) {
+        return Cache::lock('programme-stream-'.$state->id, 120)->block(3, function () use ($state, $action, $input) {
             $state->refresh();
             $session = $state->programme_stream;
             if ($action === 'start') {
-                abort_unless($this->configured(), 503, 'Streaming service is not configured.');
+                abort_unless($this->configured(), 503, 'YouTube streaming is unavailable on this installation.');
                 abort_if($session && ! in_array($session['status'], ['ended', 'failed'], true), 409, 'An existing stream must finish first.');
-                $session = ['destination' => $input['destination'], 'profile' => $input['profile'], 'key' => $input['stream_key'],
+                $session = ['destination' => $input['destination'], 'profile' => $input['profile'], 'key' => $input['stream_key'] ?? app(YouTubeChannel::class)->prepare(User::findOrFail($state->user_id), $input['title']),
                     'generation' => (string) Str::uuid(), 'status' => 'connecting', 'started' => time(), 'attempts' => 0,
                     'output' => hash('sha256', $state->output_token)];
                 $this->launch($state, $session);
@@ -62,7 +68,7 @@ class ProgrammeEgress
         $state->update(['programme_stream' => $s, 'programme_stream_active' => true]);
         $info = $this->rpc('StartWebEgress', ['url' => $s['url'],
             'preset' => $s['profile'] === '1080p30' ? 'H264_1080P_30' : 'H264_720P_30',
-            'stream_outputs' => [['protocol' => 'RTMP', 'urls' => [self::TARGETS[$s['destination']].$s['key']]]]]);
+            'stream_outputs' => [['protocol' => 'RTMP', 'urls' => [self::YOUTUBE_INGEST.$s['key']]]]]);
         if ($info['rejected'] ?? false) {
             $s['status'] = 'failed';
             unset($s['key'], $s['url']);
@@ -110,7 +116,7 @@ class ProgrammeEgress
             if (! in_array($status, ['EGRESS_ENDING', 2], true)) {
                 $this->rpc('StopEgress', ['egress_id' => $s['id']]);
             }
-        } elseif ($finished && $s['attempts'] < 3 && $this->configured()) {
+        } elseif ($finished && $s['destination'] === 'youtube' && $s['attempts'] < 3 && $this->configured()) {
             $s['status'] = 'reconnecting';
             $this->launch($state, $s);
         } elseif ($finished) {

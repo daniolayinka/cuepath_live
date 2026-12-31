@@ -1,4 +1,13 @@
-// Camera capture is picture-only. Studio owns the Main audio connection.
+// Only pair audio that the browser identifies as belonging to the selected camera.
+export function pairedCameraAudio(devices, videoId) {
+    const camera = devices.find(device => device.kind === "videoinput" && device.deviceId === videoId);
+    if (!camera?.groupId) return "";
+    const matches = devices.filter(device => device.kind === "audioinput" &&
+        device.groupId === camera.groupId && device.deviceId &&
+        !["default", "communications"].includes(device.deviceId));
+    return matches.length === 1 ? matches[0].deviceId : "";
+}
+
 export function createLiveInputCapture({
     limit,
     env = window,
@@ -28,18 +37,19 @@ export function createLiveInputCapture({
         entry.stream = null;
         entry.ended = null;
     }
-    async function prepareDevice(id, deviceId) {
+    async function prepareDevice(id, deviceId, audioDeviceId = "") {
         if (disposed) throw new Error("Live-input capture session has ended.");
         if (
             !id ||
             !deviceId ||
-            ["default", "communications"].includes(deviceId)
+            ["default", "communications"].includes(deviceId) ||
+            ["default", "communications"].includes(audioDeviceId)
         )
             throw new Error(
                 "Choose a named source and a specific camera or capture card.",
             );
         let entry = entries.get(id);
-        if (entry?.status === "ready" && entry.deviceId === deviceId)
+        if (entry?.status === "ready" && entry.deviceId === deviceId && entry.audioDeviceId === audioDeviceId)
             return descriptor(entry);
         if (
             entry?.status === "ready" &&
@@ -57,6 +67,7 @@ export function createLiveInputCapture({
         entry = {
             id,
             deviceId,
+            audioDeviceId,
             generation: env.crypto.randomUUID(),
             status: "connecting",
             stream: null,
@@ -65,15 +76,21 @@ export function createLiveInputCapture({
         notify();
         let stream;
         try {
-            stream = await env.navigator.mediaDevices.getUserMedia({
+            const constraints = {
                 video: {
                     deviceId: { exact: deviceId },
                     width: { ideal: 1280 },
                     height: { ideal: 720 },
                     frameRate: { ideal: 30 },
                 },
-                audio: false,
-            });
+                audio: audioDeviceId ? { deviceId: { exact: audioDeviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
+            };
+            try {
+                stream = await env.navigator.mediaDevices.getUserMedia(constraints);
+            } catch (error) {
+                if (!audioDeviceId || disposed || entries.get(id) !== entry) throw error;
+                stream = await env.navigator.mediaDevices.getUserMedia({ ...constraints, audio: false });
+            }
             if (disposed || entries.get(id) !== entry) {
                 stream.getTracks().forEach((track) => track.stop());
                 return null;
@@ -82,10 +99,10 @@ export function createLiveInputCapture({
             if (
                 !video ||
                 video.readyState !== "live" ||
-                stream.getAudioTracks().length
+                (!audioDeviceId && stream.getAudioTracks().length > 0)
             )
                 throw new Error(
-                    "The selected device did not supply an isolated live picture.",
+                    "The selected device did not supply the selected picture and audio tracks.",
                 );
             entry.stream = stream;
             entry.ended = () => {

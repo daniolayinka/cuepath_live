@@ -65,7 +65,9 @@ try {
  await page.getByRole('button',{name:'Unmute Main',exact:true}).click();await until(async()=>await rms()>normal*.6,'Main unmute did not restore');
  // A disposable intercepted HTTPS Media URL tests native production-player video/audio events.
  console.log('Checking production clip policy');
- const media=await request('/studio/media/assets','POST',{title:'Generated clip proof',kind:'video',url:'https://audio-proof.invalid/clip.webm'});
+ const group=await request('/studio/media/groups','POST',{name:'Clip proof',kind:'video'});
+ assert.equal(group.status,201);
+ const media=await request('/studio/media/assets','POST',{group_id:group.data.id,title:'Generated clip proof',kind:'video',url:'https://audio-proof.invalid/clip.webm'});
  assert.equal(media.status,201);
  // Intercept only this disposable source: WebM generated from a canvas and oscillator.
  const clipBytes=await page.evaluate(async()=>{const c=new AudioContext();await c.resume();const o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();o.frequency.value=660;g.gain.value=.2;o.connect(g).connect(d);o.start();const canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;const ctx=canvas.getContext('2d');const t=setInterval(()=>{ctx.fillStyle='#123456';ctx.fillRect(0,0,320,180);ctx.fillStyle='white';ctx.fillText(String(Date.now()),10,30);},40);const s=canvas.captureStream(15);d.stream.getTracks().forEach(track=>s.addTrack(track));const chunks=[];const r=new MediaRecorder(s,{mimeType:'video/webm;codecs=vp8,opus'});r.ondataavailable=e=>chunks.push(e.data);await new Promise(resolve=>{r.onstop=resolve;r.start();setTimeout(()=>r.stop(),1500);});clearInterval(t);o.stop();await c.close();return [...new Uint8Array(await new Blob(chunks).arrayBuffer())];});

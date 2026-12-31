@@ -10,6 +10,7 @@ import { readBrowserValue } from "../lib/browser-storage";
 const props = defineProps({
     appUrl: { type: String, default: "" },
     seo: Object,
+    studioTrialOffer: Object,
     faqs: { type: Array, default: () => [] },
     plan: Object,
     planCatalog: { type: Array, default: () => [] },
@@ -484,7 +485,7 @@ function checkout() {
                             >Change of plan</span
                         >
                     </div>
-                    <p v-if="!authenticated">
+                    <p v-if="!authenticated && studioTrialOffer">
                         New workspaces can start a two-month Studio trial
                         without a card. Studio Live is optional.
                     </p>
@@ -737,10 +738,13 @@ function checkout() {
                         </p>
                         <a
                             v-if="!authenticated"
-                            :href="appUrl + '/register'"
+                            :href="studioTrialOffer ? '/start/register' : '/start/billing'"
                             class="billing-pay"
-                            >Register for the Studio trial</a
+                            >{{ studioTrialOffer?.label ?? "Choose Studio" }}</a
                         >
+                        <small v-if="!authenticated && studioTrialOffer" class="billing-note">
+                            {{ studioTrialOffer.note }}
+                        </small>
                         <p
                             v-if="switchBlocked && plan.is_owner"
                             class="billing-note"

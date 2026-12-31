@@ -3,7 +3,7 @@ import { nextTick, ref, computed, markRaw, onMounted, onBeforeUnmount, watch } f
 import PhoneCameraInvite from "./PhoneCameraInvite.vue";
 import CaptureDeviceSelect from "./CaptureDeviceSelect.vue";
 import { api } from "../lib/api";
-import { createLiveInputCapture } from "../lib/live-input-capture";
+import { createLiveInputCapture, pairedCameraAudio } from "../lib/live-input-capture";
 import { createVdoLiveInput } from "../lib/vdo-live-input";
 import remoteGlyph from "../assets/live-inputs/remote-camera.svg?raw";
 import receiverGlyph from "../assets/live-inputs/receiver-link.svg?raw";
@@ -26,7 +26,7 @@ const props = defineProps({
     active: Boolean,
     programmeBuffer: Object,
 });
-const emit = defineEmits(["preview", "ready", "live", "audio-setup"]);
+const emit = defineEmits(["preview", "ready", "live"]);
 const deliveryReady = ref(false);
 const bufferEnabled = ref(false);
 const decoded = ref(new Set());
@@ -97,6 +97,7 @@ async function publishPicture(
                     client_id: client,
                     generation: lease.generation,
                     input_id: id,
+                    audio_enabled: stream.getAudioTracks().some(track => track.readyState === "live"),
                 },
             );
             const { Room, RoomEvent, Track } = await import("livekit-client");
@@ -199,9 +200,8 @@ async function publishPicture(
                 generation: lease.generation,
                 input_id: id,
                 fit,
-                source_audio_muted: descriptor.type === "vdo" && phoneMuted(id),
+                source_audio_muted: sourceMuted(id),
                 audio_enabled:
-                    descriptor.type === "vdo" &&
                     stream
                         .getAudioTracks()
                         .some((track) => track.readyState === "live"),
@@ -231,6 +231,7 @@ const inputs = ref([]),
     name = ref(""),
     url = ref(""),
     deviceSelections = ref({}),
+    cameraAudioAvailable = ref({}),
     devices = ref([]);
 const statuses = ref({}),
     prepared = ref([]),
@@ -490,15 +491,27 @@ async function connect(input = selected.value) {
             if (unmounted) return;
             let descriptor;
             if (input.type === "camera") {
+                const allDevices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
                 const d = await capture.prepareDevice(
                     input.id,
                     deviceSelections.value[input.id],
+                    pairedCameraAudio(allDevices, deviceSelections.value[input.id]),
                 );
+                if (!d || unmounted) return;
+                const audioTrack = d.stream.getAudioTracks().find(track => track.readyState === "live");
+                cameraAudioAvailable.value[input.id] = !!audioTrack;
+                if (!audioTrack) sourceMutes.value[input.id] = true;
+                audioTrack?.addEventListener("ended", () => {
+                    if (descriptors.get(input.id)?.stream !== d.stream) return;
+                    cameraAudioAvailable.value[input.id] = false;
+                    sourceMutes.value[input.id] = true;
+                }, { once: true });
                 descriptor = {
                     id: input.id,
                     type: input.type,
                     name: input.name,
                     stream: markRaw(d.stream),
+                    get audioMuted() { return sourceMuted(input.id); },
                 };
                 statuses.value[input.id] = "connected";
             } else {
@@ -524,7 +537,7 @@ async function connect(input = selected.value) {
                     name: input.name,
                     stream: markRaw(remote.stream),
                     get audioMuted() {
-                        return phoneMuted(input.id);
+                        return sourceMuted(input.id);
                     },
                 };
             }
@@ -621,13 +634,20 @@ function isLive(id) {
         props.live.background.id === id
     );
 }
-const phoneMutes = ref({});
-function phoneMuted(id) {
-    if (isLive(id)) return !!props.live.background.source_audio_muted;
-    return !!phoneMutes.value[id];
+const sourceMutes = ref({});
+function hasCameraAudio(id) {
+    if (prepared.value.includes(id)) return !!cameraAudioAvailable.value[id];
+    return isLive(id) && !!props.live.background.audio_available;
 }
-async function togglePhoneAudio(id) {
-    const muted = !phoneMuted(id);
+function sourceMuted(id) {
+    if (inputs.value.some(input => input.id === id && input.type === "camera") && !hasCameraAudio(id)) return true;
+    if (isLive(id)) {
+        return props.live.background.source_audio_muted ?? true;
+    }
+    return sourceMutes.value[id] ?? true;
+}
+async function toggleSourceAudio(id) {
+    const muted = !sourceMuted(id);
     await run(async () => {
         if (isLive(id)) {
             const live = await api("/studio/live-inputs/live", "PATCH", {
@@ -637,7 +657,7 @@ async function togglePhoneAudio(id) {
             });
             emit("live", live);
         }
-        phoneMutes.value[id] = muted;
+        sourceMutes.value[id] = muted;
     });
 }
 async function previewInput(input) {
@@ -699,6 +719,8 @@ async function remove(input = selected.value) {
         inputs.value = inputs.value.filter((i) => i.id !== input.id);
         selectDevice(input.id, "");
         delete deviceSelections.value[input.id];
+        delete cameraAudioAvailable.value[input.id];
+        delete sourceMutes.value[input.id];
         if (selectedId.value === input.id) {
             selectedId.value = "";
             emit("preview", null);
@@ -900,15 +922,10 @@ onBeforeUnmount(() => {
                             : "Start sharing on the sending device, then open this input in Preview." }}</p>
                     </template>
                     <div class="source-audio">
-                        <span class="source-glyph" v-html="selected.type === 'vdo' && phoneMuted(selected.id) ? audioMuted : audioOn"></span>
-                        <template v-if="selected.type === 'camera'">
-                            <strong>Audio from Main</strong><button type="button" @click="emit('audio-setup')">Audio controls</button>
-                        </template>
-                        <template v-else>
-                            <strong>Source audio</strong><span role="status">{{ phoneMuted(selected.id) ? "Muted" : "On" }}</span>
-                            <button type="button" :disabled="busy" @click="togglePhoneAudio(selected.id)">{{ phoneMuted(selected.id) ? "Unmute" : "Mute" }}</button>
-                            <small v-if="isLive(selected.id)">Changes affect Live audio.</small>
-                        </template>
+                        <span class="source-glyph" v-html="sourceMuted(selected.id) ? audioMuted : audioOn"></span>
+                        <strong>Source audio</strong><span role="status">{{ sourceMuted(selected.id) ? "Muted" : "On" }}</span>
+                        <button type="button" :disabled="busy || (selected.type === 'camera' && !hasCameraAudio(selected.id))" @click="toggleSourceAudio(selected.id)">{{ sourceMuted(selected.id) ? "Unmute" : "Mute" }}</button>
+                        <small v-if="isLive(selected.id)">Changes affect Live audio.</small>
                     </div>
                     <button v-if="statuses[selected.id] !== 'waiting' || !prepared.includes(selected.id) || isLive(selected.id)"
                         class="open-preview" :class="{ recovering: liveInterrupted(selected) }"

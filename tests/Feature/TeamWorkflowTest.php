@@ -109,7 +109,7 @@ class TeamWorkflowTest extends TestCase
         $this->postJson('/studio/output/regenerate')->assertOk();
         $this->getJson('/output/'.$memberState->output_token.'/state')->assertNotFound();
         $this->getJson('/output/'.$ownerState->output_token.'/state')->assertOk();
-        $id = $this->postJson('/studio/media/assets', ['title' => 'Shared video', 'kind' => 'video', 'url' => 'https://example.test/video.mp4'])->assertCreated()->json('id');
+        $id = $this->postJson('/studio/media/assets', ['group_id' => $this->mediaGroupId('video'), 'title' => 'Shared video', 'kind' => 'video', 'url' => 'https://example.test/video.mp4'])->assertCreated()->json('id');
         $this->postJson('/studio/media/live', ['asset_id' => $id])->assertOk();
         $this->assertNull($ownerState->fresh()->background);
         $this->actingAs($owner);

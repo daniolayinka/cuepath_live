@@ -54,6 +54,7 @@ const props = defineProps({
     appUrl: String,
     content: Object,
     seo: Object,
+    studioTrialOffer: Object,
     prices: Object,
     defaultPaidPlan: Object,
     faqs: { type: Array, default: () => [] },
@@ -796,11 +797,11 @@ const highlights = computed(() => [
                                 :plan="defaultPaidPlan"
                                 :overrides="content?.landing_copy"
                             />
-                            <a href="/start/billing" class="button"
-                                >{{ copy("pricing_16")
+                            <a :href="studioTrialOffer ? '/start/register' : '/start/billing'" class="button"
+                                >{{ studioTrialOffer?.label ?? copy("pricing_16")
                                 }}<ArrowRight :size="17" /></a
                             ><small class="renewal-note">{{
-                                copy("pricing_17")
+                                studioTrialOffer?.note ?? copy("pricing_17")
                             }}</small>
                             <section
                                 v-if="

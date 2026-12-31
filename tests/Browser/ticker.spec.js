@@ -205,7 +205,9 @@ test("ticker groups, pause and resume, overlay layout and independent output sur
     );
     await expect(output.locator(".graphic-layer")).toHaveCSS("top", "0px");
     await expect(output.locator(".graphic-layer")).toHaveCSS("bottom", "0px");
+    const group = await request(page, "/studio/media/groups", "POST", { name: "Backdrops", kind: "image" });
     const asset = await request(page, "/studio/media/assets", "POST", {
+        group_id: group.id,
         title: "Backdrop",
         kind: "image",
         url: "https://ticker-media.example.test/background.png",

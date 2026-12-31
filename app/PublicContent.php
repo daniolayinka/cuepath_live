@@ -156,6 +156,13 @@ class PublicContent
     /** @param array<string, mixed> $props @param array<string, mixed> $seo */
     public function render(string $component, array $props, array $seo): Response
     {
+        if (in_array($component, ['PublicSite', 'Billing'], true)) {
+            $props['studioTrialOffer'] = config('billing.trial_signups') ? [
+                'label' => 'Try Studio free for two months',
+                'note' => 'For new workspaces. No card required.',
+            ] : null;
+        }
+
         return Inertia::render($component, [...$props, 'seo' => $seo])->withViewData([
             'seo' => $seo, 'publicFallback' => $props['article'] ?? $props['content'] ?? null,
             'publicFaqs' => $props['faqs'] ?? [], 'publicListing' => $props['articles'] ?? [],

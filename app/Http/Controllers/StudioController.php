@@ -28,7 +28,7 @@ class StudioController extends Controller
     {
         $state = StudioState::forUser();
 
-        return Inertia::render('Studio', [...$this->libraryData($request->user()), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'localRecordingEnabled' => (bool) config('programme-stream.local_recording'), 'settings' => OutputController::reverbSettings()]);
+        return Inertia::render('Studio', [...$this->libraryData($request->user()), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'tvUrl' => route('companion.tv'), 'tvPairUrl' => route('studio.display.pair'), 'castReceiverId' => config('services.cast.receiver_id'), 'localRecordingEnabled' => (bool) config('programme-stream.local_recording'), 'settings' => OutputController::reverbSettings()]);
     }
 
     public function library(Request $request): JsonResponse
@@ -203,6 +203,16 @@ class StudioController extends Controller
         return response()->json($state->livePayload());
     }
 
+    private function saveAppearance(StudioState $state): void
+    {
+        $cursor = $state->companion_cursor;
+        if ($cursor !== null && ($cursor['revision'] ?? null) === $state->revision) {
+            $state->companion_cursor = [...$cursor, 'revision' => $state->revision + 1];
+        }
+        $state->revision++;
+        $state->save();
+    }
+
     public function setLogoOverlay(Request $request): JsonResponse
     {
         app(WorkspaceAccess::class)->requireFeature($request->user(), 'branding');
@@ -216,8 +226,7 @@ class StudioController extends Controller
             $state = StudioState::forUser(lock: true);
             $logo = isset($data['logo_id']) ? LogoAsset::where('user_id', $request->user()->workspaceId())->findOrFail($data['logo_id']) : null;
             $state->logo_overlay = [...$data, 'url' => $logo?->url];
-            $state->revision++;
-            $state->save();
+            $this->saveAppearance($state);
 
             return $state;
         });
@@ -264,8 +273,7 @@ class StudioController extends Controller
                 $state->fade_ms = $data['fade_ms'];
                 $state->reduced_motion = $data['reduced_motion'];
             }
-            $state->revision++;
-            $state->save();
+            $this->saveAppearance($state);
 
             return $state;
         });

@@ -183,7 +183,7 @@ class LiveInputsFoundationTest extends TestCase
     public function test_studio_release_excludes_connect_routes_and_preserves_audio_and_picture_endpoints(): void
     {
         $routes = collect(app('router')->getRoutes()->getRoutes());
-        $this->assertFalse($routes->contains(fn ($route) => str_starts_with($route->uri(), 'connect') || str_starts_with($route->uri(), 'studio/connect') || str_ends_with($route->uri(), '/connect')));
+        $this->assertFalse($routes->contains(fn ($route) => str_starts_with($route->uri(), 'connect') || str_starts_with($route->uri(), 'studio/connect') || (str_ends_with($route->uri(), '/connect') && $route->uri() !== 'studio/youtube/connect')));
         foreach (['studio/live-inputs', 'studio/audio/main', 'output/{token}/audio', 'output/{token}/picture'] as $uri) {
             $this->assertTrue($routes->contains(fn ($route) => $route->uri() === $uri), $uri);
         }
