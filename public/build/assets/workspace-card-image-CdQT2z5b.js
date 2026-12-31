@@ -1,0 +1,1 @@
+function _(r){var e,t;return(e=r==null?void 0:r.feature_workspace_member)!=null&&e.asset_id&&!((t=r==null?void 0:r.feature_workspace_owner)!=null&&t.asset_id)?"feature_workspace_member":"feature_workspace_owner"}export{_ as w};

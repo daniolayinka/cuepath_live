@@ -24,6 +24,7 @@ import {
     FileText,
 } from "lucide-vue-next";
 import PublicSeo from "./PublicSeo.vue";
+import { workspaceCardImageKey } from "../lib/workspace-card-image";
 import landingSections from "../../content/landing-sections.json";
 const copyDefaults = Object.fromEntries(
     landingSections.flatMap((section) =>
@@ -258,10 +259,7 @@ const highlights = computed(() => [
     },
     {
         icon: Users,
-        images: [
-            { key: "feature_workspace_owner", caption: "Owner preview" },
-            { key: "feature_workspace_member", caption: "Member preview" },
-        ],
+        images: [{ key: workspaceCardImageKey(props.content?.landing_images) }],
         title: copy("feature_6_title"),
         text: copy("feature_6_text"),
     },

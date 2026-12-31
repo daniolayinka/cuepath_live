@@ -433,13 +433,13 @@
             },
             {
                 "key": "feature_workspace_owner",
-                "label": "Shared Workspace owner",
+                "label": "Shared Workspace card image",
                 "default": "/marketing/studio-captures/feature-workspace-owner-output.webp",
                 "alt": "The owner previews slide 2 of Volunteer briefing"
             },
             {
                 "key": "feature_workspace_member",
-                "label": "Shared Workspace member",
+                "label": "Shared Workspace card image",
                 "default": "/marketing/studio-captures/feature-workspace-member-output.webp",
                 "alt": "The member previews slide 3 of the same Volunteer briefing"
             },

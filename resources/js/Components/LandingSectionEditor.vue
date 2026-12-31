@@ -1,9 +1,14 @@
 <script setup>
+import { workspaceCardImageKey } from "../lib/workspace-card-image";
 import sections from "../../content/landing-sections.json";
 const copy = defineModel("copy", { type: Object, required: true });
 const images = defineModel("images", { type: Object, required: true });
 defineProps({ previews: Object, errors: Object, uploading: Boolean, uploadFeedback: Object });
 defineEmits(["upload"]);
+function visibleImages(fields) {
+    const selectedKey = workspaceCardImageKey(images.value);
+    return fields.filter(field => !["feature_workspace_owner", "feature_workspace_member"].includes(field.key) || field.key === selectedKey);
+}
 function restoreImage(key, alt) {
     images.value[key] = { asset_id: null, alt };
 }
@@ -44,7 +49,7 @@ function restoreImage(key, alt) {
                         {{ errors[`landing_copy.${field.key}`] }}
                     </p>
                 </div>
-                <fieldset v-for="field in section.images" :key="field.key">
+                <fieldset v-for="field in visibleImages(section.images)" :key="field.key">
                     <legend>{{ field.label }}</legend>
                     <img
                         class="section-image"
