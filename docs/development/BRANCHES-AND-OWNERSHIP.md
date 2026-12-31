@@ -20,13 +20,13 @@ Branch scope describes changes relative to the agreed baseline, not the entire i
 
 ## Development to release
 
-Obtain explicit user approval before disabling, restricting or overriding an approved feature. In the handoff, record the requested change, its scope and the approval. Report outstanding verification separately so operators retain control of when to use the feature.
-
 1. Product establishes the intended change and acceptance boundary.
 2. The area owner works in its assigned branch/worktree, groups related commits, runs its normal technical checks and provides the results in the Release handoff. The user decides when to involve QA.
 3. Release Integration reviews source commits and ownership handoffs from studio, admin and website. Avoid bulk-copying dirty working trees or overwriting another owner's shared changes.
 4. Accepted changes are merged into version-1.1. Rebuild final assets from integrated source; independent branch manifests are not the release build.
 5. Record tests, browser/provider/hardware checks, migrations/configuration requirements, unresolved risks and the exact release commit.
+
+   Include the agreed production settings in the handoff. Before disabling or restricting approved behaviour, or overriding an agreed production setting, Release must obtain the user's explicit approval. If verification is incomplete, report what remains unverified and its impact. For Studio Live, keep production streaming enabled and leave the decision to start each broadcast to the operator. Verify the effective setting after deployment.
 6. After explicit release acceptance, merge the approved version-1.1 commit into main and verify the remote. Deploy the approved main commit through the agreed deployment process; a merge or push does not prove deployment. Release Integration owns [production pull checks and incident response](../releases/README.md#production-pull-checks-and-incident-response).
 7. After user acceptance and Release integration, publish the exact accepted baseline commit. Coordinate non-force merges of that baseline into clean active owner branches before further work. Dirty branches require owner coordination and preservation of unfinished work before updating. Keep Connect excluded and do not distribute other unaccepted feature work. Future release branch names require approval.
 
