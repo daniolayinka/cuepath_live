@@ -54,10 +54,13 @@ async function sendPreview() {
         </div>
         <dialog ref="dialog" aria-labelledby="slide-preview-title" @close="enlarged = null">
             <header><strong id="slide-preview-title">Private preview · Slide {{ (enlarged?.index ?? 0) + 1 }} of {{ enlarged?.count }}</strong>
-                <button autofocus @click="dialog.close()">Close</button></header>
+                <div class="preview-actions">
+                    <button class="send-preview" :disabled="locked" @click="sendPreview"><Send :size="18" aria-hidden="true" /> Send to Live</button>
+                    <button autofocus @click="dialog.close()">Close</button>
+                </div>
+            </header>
             <GraphicStage v-if="enlarged !== null" v-bind="enlarged.stage" fit quiet reduced />
             <p v-if="error" role="alert">{{ error }}</p>
-            <button class="send-preview" :disabled="locked" @click="sendPreview"><Send :size="18" aria-hidden="true" /> Send to Live</button>
         </dialog>
     </section>
 </template>
@@ -74,7 +77,7 @@ async function sendPreview() {
     border:1px solid #405680; border-radius:5px;
 }
 .slide-row button[aria-current="step"] { border:3px solid #b6cc37; font-weight:700; }
-.slide-strip header button,.send-preview { min-height:44px;padding:6px 12px; }
+.slide-strip header button { min-height:44px;padding:6px 12px; }
 .thumbnail {display:block;position:relative;aspect-ratio:16/9;width:100%;overflow:clip;pointer-events:none;}
 .thumbnail img {width:100%;height:100%;object-fit:contain;background:#000;}
 .thumbnail img.cover {object-fit:cover;}
@@ -82,4 +85,7 @@ async function sendPreview() {
 .slide-strip dialog { margin:auto; width:min(48rem,92vw); background:#112244; color:white; border:1px solid #8594ba; border-radius:10px; padding:12px; }
 .slide-strip dialog::backdrop { background:#000a; }
 .slide-strip header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.slide-strip dialog header { flex-wrap:wrap; gap:6px 12px; }
+.preview-actions { display:flex; align-items:center; gap:8px; margin-inline-start:auto; }
+.preview-actions button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
 </style>
