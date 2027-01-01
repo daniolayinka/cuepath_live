@@ -37,12 +37,6 @@ function imageUrl(key) {
         props.content?.landing_images?.[key]?.url || imageDefaults[key].default
     );
 }
-function destinationImageKey(destination) {
-    const key = 'output_' + destination + '_image';
-    const images = props.content?.landing_images;
-    return destination === 'venue' && !images?.[key]?.asset_id && images?.outputs_image_1?.asset_id
-        ? 'outputs_image_1' : key;
-}
 function imageAlt(key) {
     return props.content?.landing_images?.[key]?.alt ?? imageDefaults[key].alt;
 }
@@ -384,7 +378,7 @@ const highlights = computed(() => [
                         <div class="signal-destinations">
                             <h2>{{ copy("outputs_3") }}</h2>
                             <article v-for="destination in ['venue', 'stream', 'production']" :key="destination">
-                                <img :src="imageUrl(destinationImageKey(destination))" :alt="imageAlt(destinationImageKey(destination))" width="640" height="360" loading="lazy" />
+                                <img :src="imageUrl('output_' + destination + '_image')" :alt="imageAlt('output_' + destination + '_image')" width="640" height="360" loading="lazy" />
                                 <div>
                                     <h3>{{ copy('output_' + destination + '_title') }}</h3>
                                     <p>{{ copy('output_' + destination + '_body') }}</p>

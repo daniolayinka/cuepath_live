@@ -29,6 +29,7 @@ class LandingContent
     ];
 
     private const PREVIOUS_HOME_ALT_TEXT = [
+        'output_venue_image' => 'The interview projected above a seated audience',
         'camera_setup' => 'Saved local and remote sources beside local camera setup and its disconnected status',
         'outputs_image_1' => 'Service title and venue over a worship photograph in the prepared audience composition',
         'demo_screen_1' => 'James 3:3 in the left half of Preview over a service photograph, with James 3:1 still Live',

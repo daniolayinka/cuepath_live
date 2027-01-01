@@ -600,8 +600,8 @@
             {
                 "key": "output_venue_image",
                 "label": "Projector at an event or service",
-                "default": "/marketing/landing/interview-venue.webp",
-                "alt": "The interview projected above a seated audience"
+                "default": "/marketing/landing/worship-projector.webp",
+                "alt": "A woman at Sunday worship projected on a large screen above the seated audience"
             },
             {
                 "key": "output_stream_image",
