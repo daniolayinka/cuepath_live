@@ -1,12 +1,11 @@
 <script setup>
-import StudioLiveFeatures from "./StudioLiveFeatures.vue";
 import PublicNavigation from "./PublicNavigation.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
+import StudioLiveFeatures from "./StudioLiveFeatures.vue";
 import StudioPlanBenefits from "./StudioPlanBenefits.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Head } from "@inertiajs/vue3";
 import {
-    ArrowLeft,
     ArrowRight,
     ArrowUpRight,
     Check,
@@ -14,7 +13,7 @@ import {
     Monitor,
     Layers,
     Users,
-    Smartphone,
+    Cast,
     FileText,
 } from "lucide-vue-next";
 import PublicSeo from "./PublicSeo.vue";
@@ -38,6 +37,12 @@ function imageUrl(key) {
         props.content?.landing_images?.[key]?.url || imageDefaults[key].default
     );
 }
+function destinationImageKey(destination) {
+    const key = 'output_' + destination + '_image';
+    const images = props.content?.landing_images;
+    return destination === 'venue' && !images?.[key]?.asset_id && images?.outputs_image_1?.asset_id
+        ? 'outputs_image_1' : key;
+}
 function imageAlt(key) {
     return props.content?.landing_images?.[key]?.alt ?? imageDefaults[key].alt;
 }
@@ -57,52 +62,54 @@ const heroColumns = [
     ["hero_image_1", "hero_image_2", "hero_image_3"],
     ["hero_image_3", "hero_image_1", "hero_image_2"],
 ];
-const activeDemo = ref(0);
-const annual = ref(false);
-const demo = ref(null);
-// Keep existing CMS slot identities when adding a chapter between Graphics and Media.
-const demoChapters = [[1, "bible"], [2, "song"], [3, "lower_third"], [6, "transcribe"], [4, "video"], [5, "file"], [7, "live_input"], [8, null]];
-const screens = computed(() => demoChapters.map(([slot, glyph]) => ({
-    glyph,
-    label: copy(`demo_tab_${slot}`),
-    caption: copy(`demo_caption_${slot}`),
-    image: imageUrl(`demo_screen_${slot}`),
-    alt: imageAlt(`demo_screen_${slot}`),
-})));
-const demoStorageKey = "cuepath.home.lastDemo";
-function selectDemo(index) {
-    activeDemo.value = (index + screens.value.length) % screens.value.length;
-    try {
-        sessionStorage.setItem(demoStorageKey, String(activeDemo.value));
-    } catch {
-        // Slide navigation also works when storage is unavailable.
-    }
+const companionSlides = [
+    { label: "Boardroom", photo: "/marketing/landing/companion-boardroom.webp", caption: "companion_3" },
+    { label: "Pulpit", photo: "/marketing/landing/companion-pulpit-tablet.webp", caption: "companion_pulpit_caption" },
+];
+const activeCompanion = ref(companionSlides[0]);
+const companionSection = ref(null);
+const companionChosen = ref(false);
+const reducedMotion = ref(false);
+const companionPaused = computed(() => companionChosen.value || reducedMotion.value);
+const companionVisible = ref(false);
+let companionTimer;
+let companionObserver;
+let motionPreference;
+
+function scheduleCompanionSlide() {
+    window.clearTimeout(companionTimer);
+    if (companionPaused.value || !companionVisible.value || document.hidden) return;
+    companionTimer = window.setTimeout(() => {
+        const current = companionSlides.findIndex(slide => slide.caption === activeCompanion.value.caption);
+        activeCompanion.value = companionSlides[(current + 1) % companionSlides.length];
+        scheduleCompanionSlide();
+    }, 8000);
 }
-function changeDemo(index, event) {
-    selectDemo(index);
-    event.currentTarget.parentElement
-        .querySelectorAll('[role="tab"]')
-        [activeDemo.value].focus({ preventScroll: true });
+function selectCompanionSlide(slide) {
+    companionChosen.value = true;
+    activeCompanion.value = slide;
+}
+function applyMotionPreference() {
+    reducedMotion.value = motionPreference.matches;
 }
 onMounted(() => {
-    let previous = -1;
-    try {
-        previous = Number(sessionStorage.getItem(demoStorageKey) ?? -1);
-    } catch {
-        // Pick from all slides if the browser blocks storage.
-    }
-    const choices = screens.value.map((_, index) => index).filter(index => index !== previous);
-    selectDemo(choices[Math.floor(Math.random() * choices.length)]);
-});
-function openDemo() {
-    demo.value?.scrollIntoView({
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-        block: "start",
+    motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    applyMotionPreference();
+    motionPreference.addEventListener("change", applyMotionPreference);
+    companionObserver = new IntersectionObserver(([entry]) => {
+        companionVisible.value = entry.isIntersecting;
     });
-    demo.value?.focus({ preventScroll: true });
-}
+    companionObserver.observe(companionSection.value);
+    document.addEventListener("visibilitychange", scheduleCompanionSlide);
+});
+watch([companionPaused, companionVisible], scheduleCompanionSlide);
+onBeforeUnmount(() => {
+    window.clearTimeout(companionTimer);
+    companionObserver?.disconnect();
+    motionPreference?.removeEventListener("change", applyMotionPreference);
+    document.removeEventListener("visibilitychange", scheduleCompanionSlide);
+});
+const annual = ref(false);
 const title = computed(
     () =>
         props.content?.hero_title ??
@@ -258,67 +265,14 @@ const highlights = computed(() => [
                 </div>
             </section>
             <section
-                id="product-demo"
-                ref="demo"
-                class="demo-section section"
-                tabindex="-1"
-                aria-labelledby="demo-title"
-            >
-                <div class="wide">
-                    <div class="center section-heading">
-                        <h2 id="demo-title">{{ copy("demo_1") }}</h2>
-                        <p>{{ copy("demo_2") }}</p>
-                    </div>
-                </div>
-                <div class="wide">
-                    <div class="demo-surface">
-                        <div id="demo-panel" class="demo-panel" role="tabpanel" :aria-labelledby="'demo-tab-' + activeDemo" tabindex="0">
-                            <img :key="screens[activeDemo].image" class="demo-image" :src="screens[activeDemo].image" :alt="screens[activeDemo].alt" width="1920" height="1080" />
-                        </div>
-                        <button type="button" class="demo-arrow previous" aria-label="Previous demo" @click="selectDemo(activeDemo - 1)"><ArrowLeft aria-hidden="true" :size="20" /></button>
-                        <button type="button" class="demo-arrow next" aria-label="Next demo" @click="selectDemo(activeDemo + 1)"><ArrowRight aria-hidden="true" :size="20" /></button>
-                    </div>
-                <div
-                    class="demo-tabs"
-                    role="tablist"
-                    aria-label="Explore the CuePath studio"
-                >
-                    <button
-                        v-for="(screen, index) in screens"
-                        :id="'demo-tab-' + index"
-                        :key="screen.label"
-                        role="tab"
-                        :aria-selected="activeDemo === index"
-                        aria-controls="demo-panel"
-                        :tabindex="activeDemo === index ? 0 : -1"
-                        @click="selectDemo(index)"
-                        @keydown.right.prevent="
-                            changeDemo(activeDemo + 1, $event)
-                        "
-                        @keydown.left.prevent="
-                            changeDemo(activeDemo - 1, $event)
-                        "
-                        @keydown.home.prevent="
-                            changeDemo(0, $event)
-                        "
-                        @keydown.end.prevent="
-                            changeDemo(screens.length - 1, $event)
-                        "
-                    >
-                        <CuePathGlyph v-if="screen.glyph" :name="screen.glyph" :variant="activeDemo === index ? 'solid' : 'outline'" :size="16" /><Monitor v-else aria-hidden="true" :size="16" /> {{ screen.label }}
-                    </button>
-                </div>
-                    <p class="demo-caption" aria-live="polite">{{ screens[activeDemo].caption }}</p>
-                </div>
-            </section>
-            <section
                 id="use-cases"
                 class="use-cases section"
                 aria-labelledby="use-cases-title"
             >
                 <div class="wide">
                     <p class="eyebrow ink-eyebrow">{{ copy("use_cases_1") }}</p>
-                    <h2 id="use-cases-title">{{ copy("use_cases_2") }}</h2>
+                    <h2 class="compact-heading" id="use-cases-title">{{ copy("use_cases_2") }}</h2>
+                    <p id="product-demo">{{ copy("use_cases_intro") }}</p>
                     <div class="use-case-grid">
                         <article v-for="(offset, index) in [3, 7, 11]" :key="offset">
                             <div class="case-number">
@@ -327,7 +281,6 @@ const highlights = computed(() => [
                             <h3>{{ copy(`use_cases_${offset + 1}`) }}</h3>
                             <p>{{ copy(`use_cases_${offset + 2}`) }}</p>
                             <img
-                                v-if="imageUrl(`use_cases_image_${index + 1}`)"
                                 :src="imageUrl(`use_cases_image_${index + 1}`)"
                                 :alt="imageAlt(`use_cases_image_${index + 1}`)"
                                 width="423"
@@ -346,9 +299,9 @@ const highlights = computed(() => [
                     <div>
                         <p class="eyebrow">{{ copy("workflow_1") }}</p>
                         <h2>{{ copy("workflow_2") }}</h2>
-                        <button class="text-link light-link" @click="openDemo">
+                        <a class="text-link light-link" href="#camera-and-output">
                             {{ copy("workflow_3") }}<ArrowUpRight :size="18" />
-                        </button>
+                        </a>
                     </div>
                     <ol class="workflow-steps">
                         <li>
@@ -382,7 +335,7 @@ const highlights = computed(() => [
                             <p class="eyebrow ink-eyebrow">
                                 {{ copy("features_1") }}
                             </p>
-                            <h2>{{ copy("features_2") }}</h2>
+                            <h2 class="compact-heading">{{ copy("features_2") }}</h2>
                         </div>
                         <a href="/features" class="text-link"
                             >{{ copy("features_3") }}<ArrowUpRight :size="18"
@@ -404,7 +357,7 @@ const highlights = computed(() => [
                             <h3>{{ feature.title }}</h3>
                             <p>{{ feature.text }}</p>
                             <div class="feature-captures">
-                                <figure v-for="image in feature.images.filter(item => imageUrl(item.key))" :key="image.key">
+                                <figure v-for="image in feature.images" :key="image.key">
                                     <img :src="imageUrl(image.key)" :alt="imageAlt(image.key)" loading="lazy" />
                                     <figcaption v-if="image.caption">{{ image.caption }}</figcaption>
                                 </figure>
@@ -414,59 +367,63 @@ const highlights = computed(() => [
                     <p class="feature-footnote">{{ copy("features_4") }}</p>
                 </div>
             </section>
-            <section class="outputs-section section">
-                <div class="wide output-inner camera-workflow">
-                    <img v-if="imageUrl('camera_setup')" class="workflow-shot" :src="imageUrl('camera_setup')" :alt="imageAlt('camera_setup')" loading="lazy" width="1440" height="808" />
-                    <div><h2>{{ copy("camera_heading") }}</h2><p>{{ copy("camera_body") }}</p></div>
-                </div>
-                <div class="wide output-inner">
-                    <div class="output-visual">
-                        <img
-                            :src="imageUrl('outputs_image_1')"
-                            :alt="imageAlt('outputs_image_1')"
-                            width="423"
-                            height="238"
-                            loading="lazy"
-                        /><span class="visual-caption">{{
-                            copy("outputs_1")
-                        }}</span>
+            <section id="camera-and-output" class="outputs-section section">
+                <div class="wide">
+                    <div class="camera-intro">
+                        <p class="eyebrow ink-eyebrow">{{ copy("outputs_2") }}</p>
+                        <h2 class="compact-heading">{{ copy("camera_heading") }}</h2>
+                        <p>{{ copy("camera_body") }}</p>
                     </div>
-                    <div>
-                        <p class="eyebrow ink-eyebrow">
-                            {{ copy("outputs_2") }}
-                        </p>
-                        <h2>{{ copy("outputs_3") }}</h2>
-                        <p>{{ copy("outputs_4") }}</p>
-                        <ul class="quiet-list">
-                            <li>
-                                <Monitor :size="18" />{{ copy("outputs_5") }}
-                            </li>
-                            <li>
-                                <Layers :size="18" />{{ copy("outputs_6") }}
-                            </li>
-                            <li>
-                                <FileText :size="18" />{{ copy("outputs_7") }}
-                            </li>
-                        </ul>
-                        <a href="/features" class="text-link"
-                            >{{ copy("outputs_8") }}<ArrowUpRight :size="18"
-                        /></a>
+                    <div class="signal-layout">
+                        <figure v-if="imageUrl('camera_setup')" class="signal-source">
+                            <a :href="imageUrl('camera_setup')" aria-label="Enlarge the Studio Live capture">
+                                <img :src="imageUrl('camera_setup')" :alt="imageAlt('camera_setup')" width="1311" height="943" loading="lazy" />
+                            </a>
+                            <figcaption class="visual-caption">{{ copy("camera_caption") }}</figcaption>
+                        </figure>
+                        <div class="signal-destinations">
+                            <h2>{{ copy("outputs_3") }}</h2>
+                            <article v-for="destination in ['venue', 'stream', 'production']" :key="destination">
+                                <img :src="imageUrl(destinationImageKey(destination))" :alt="imageAlt(destinationImageKey(destination))" width="640" height="360" loading="lazy" />
+                                <div>
+                                    <h3>{{ copy('output_' + destination + '_title') }}</h3>
+                                    <p>{{ copy('output_' + destination + '_body') }}</p>
+                                </div>
+                            </article>
+                            <a href="/features" class="text-link">{{ copy("outputs_8") }}<ArrowUpRight :size="18" /></a>
+                        </div>
                     </div>
                 </div>
             </section>
-            <section class="companion-section section">
+            <section
+                id="phone-companion"
+                ref="companionSection"
+                class="companion-section section"
+                aria-label="Phone Companion"
+                aria-roledescription="carousel"
+                :style="{ '--companion-photo': 'url(' + activeCompanion.photo + ')' }"
+            >
                 <div class="wide companion-inner">
                     <div>
                         <p class="eyebrow">{{ copy("companion_1") }}</p>
                         <h2>{{ copy("companion_2") }}</h2>
-                        <p>{{ copy("companion_3") }}</p>
+                        <div class="companion-picker" role="group" aria-label="Choose a Companion slide">
+                            <button
+                                v-for="slide in companionSlides"
+                                :key="slide.caption"
+                                type="button"
+                                :aria-pressed="activeCompanion.caption === slide.caption"
+                                @click="selectCompanionSlide(slide)"
+                            >{{ slide.label }}</button>
+                        </div>
+                        <p :aria-live="companionPaused ? 'polite' : 'off'">{{ copy(activeCompanion.caption) }}</p>
                         <div class="companion-points">
                             <span
-                                ><Smartphone :size="18" />{{
+                                ><FileText :size="18" />{{
                                     copy("companion_4")
                                 }}</span
                             ><span
-                                ><Users :size="18" />{{
+                                ><Cast :size="18" />{{
                                     copy("companion_5")
                                 }}</span
                             >
@@ -478,16 +435,6 @@ const highlights = computed(() => [
                             }}<ArrowUpRight :size="18" /></a
                         ><small>{{ copy("companion_7") }}</small>
                     </div>
-                    <figure class="phone-capture">
-                        <img
-                            :src="imageUrl('companion_image_1')"
-                            :alt="imageAlt('companion_image_1')"
-                            width="876"
-                            height="1602"
-                            loading="lazy"
-                        />
-                        <figcaption>{{ copy("companion_8") }}</figcaption>
-                    </figure>
                 </div>
             </section>
             <section id="pricing" class="section pricing-section">
@@ -496,7 +443,7 @@ const highlights = computed(() => [
                         <p class="eyebrow ink-eyebrow">
                             {{ copy("pricing_1") }}
                         </p>
-                        <h2>{{ copy("pricing_2") }}</h2>
+                        <h2 class="compact-heading">{{ copy("pricing_2") }}</h2>
                         <p>{{ copy("pricing_3") }}</p>
                     </div>
                     <div
@@ -593,7 +540,7 @@ const highlights = computed(() => [
                                     >
                                 </p>
                                 <p>{{ copy("live_intro") }}</p>
-                <StudioLiveFeatures />
+                                <StudioLiveFeatures />
                                 <a
                                     href="/start/billing"
                                     class="button button-outline"
@@ -614,7 +561,7 @@ const highlights = computed(() => [
                 <div class="wide faq-inner">
                     <div>
                         <p class="eyebrow ink-eyebrow">{{ copy("faq_1") }}</p>
-                        <h2>{{ copy("faq_2") }}</h2>
+                        <h2 class="compact-heading">{{ copy("faq_2") }}</h2>
                         <p>{{ copy("faq_3") }}</p>
                     </div>
                     <div class="faq-list">
@@ -707,9 +654,6 @@ const highlights = computed(() => [
     outline: 3px solid var(--cuepath-focus);
     outline-offset: 5px;
 }
-.landing .demo-tabs button:focus-visible {
-    outline-color: var(--cuepath-navy);
-}
 .footer-description {
     white-space: pre-line;
 }
@@ -732,6 +676,12 @@ const highlights = computed(() => [
     font-size: var(--cuepath-type-section);
     line-height: 1.16;
     margin: 0 0 24px;
+}
+.landing h2.compact-heading {
+    font-size: min(32px, var(--cuepath-type-section));
+}
+.landing h2.compact-heading:where(:not(#faq h2)) {
+    font-weight: var(--cuepath-weight-hero);
 }
 .landing h3 {
     font-family: "Plus Jakarta Sans", Inter, sans-serif;
@@ -920,8 +870,7 @@ const highlights = computed(() => [
     font-size: 13px;
 }
 .hero {
-    /* Hero-only scale: one pixel below the shared display scale at every width. */
-    --hero-title-size: calc(var(--cuepath-type-display) - 1px);
+    --hero-title-size: min(42px, calc(var(--cuepath-type-display) - 1px));
     background: var(--cuepath-navy);
     color: var(--cuepath-white);
     overflow: hidden;
@@ -1032,103 +981,6 @@ const highlights = computed(() => [
     to {
         transform: translateY(-25%);
     }
-}
-.demo-section {
-    padding-top: 70px;
-    padding-bottom: 85px;
-    background: var(--cuepath-surface-demo);
-}
-.demo-section
-    :is(
-        .section-heading > p,
-        .demo-tabs button,
-        .demo-caption
-    ) {
-    color: var(--cuepath-ink);
-}
-.demo-section .demo-tabs button[aria-selected="true"] {
-    color: var(--cuepath-ink);
-    border-color: var(--cuepath-navy);
-}
-.demo-section .section-heading {
-    max-width: 980px;
-    margin-bottom: 34px;
-}
-#demo-title {
-    font-size: min(38px, var(--cuepath-type-display));
-    font-weight: var(--cuepath-weight-heading, 600);
-}
-.demo-section .section-heading > p {
-    font-size: var(--cuepath-type-lead);
-}
-.demo-surface {
-    position: relative;
-    max-width: 980px;
-    margin: auto;
-}
-.demo-panel {
-    position: relative;
-    aspect-ratio: 16 / 9;
-    isolation: isolate;
-    border: 1px solid var(--cuepath-border);
-    border-radius: 15px;
-    overflow: hidden;
-    box-shadow: 0 18px 50px var(--cuepath-shadow-soft);
-    background: var(--cuepath-navy);
-}
-.demo-panel .demo-image {
-    position: absolute;
-    inset: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
-.demo-arrow {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    border: 1px solid white;
-    background: var(--cuepath-navy);
-    color: white;
-    cursor: pointer;
-}
-.demo-arrow.previous { left: 6px; }
-.demo-arrow.next { right: 6px; }
-.demo-arrow:focus-visible { outline: 3px solid white; box-shadow: 0 0 0 6px var(--cuepath-navy); }
-.demo-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 34px;
-    margin: 30px auto 0;
-}
-.demo-tabs button {
-    padding: 10px 8px 14px;
-    background: none;
-    border: 0;
-    border-bottom: 3px solid transparent;
-    color: var(--cuepath-ink-muted);
-    font-size: 16px;
-    min-height: 44px;
-}
-.demo-tabs button[aria-selected="true"] {
-    border-color: var(--cuepath-lime);
-    color: var(--cuepath-navy);
-    font-weight: 650;
-}
-.demo-caption {
-    min-height: 3.3em;
-    line-height: 1.65;
-    text-align: center;
-    color: var(--cuepath-ink-muted);
-    font-size: 12px;
-    margin: 18px 0 0 !important;
 }
 .use-cases {
     background: var(--cuepath-white);
@@ -1268,7 +1120,24 @@ const highlights = computed(() => [
 .feature-captures img { display: block; width: 100%; height: auto; }
 .feature-captures figcaption { margin-top: 4px; font-size: 12px; }
 .workflow-shot { display: block; width: 100%; height: auto; margin-top: 1rem; }
-.camera-workflow { margin-bottom: clamp(2rem, 5vw, 5rem); }
+.camera-intro { max-width: 760px; margin: 0 auto 32px; text-align: center; }
+.signal-layout { display: grid; grid-template-columns: 1.15fr 1fr; gap: clamp(24px, 4vw, 68px); align-items: stretch; }
+.signal-source { margin: 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.signal-destinations { display: flex; flex-direction: column; justify-content: space-between; }
+.signal-destinations > h2 { font-size: 20px; font-weight: var(--cuepath-weight-heading); margin-bottom: 12px; }
+.signal-destinations article img { filter: brightness(1.22) contrast(0.93); }
+.signal-source img, .signal-destinations img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.signal-source a { display: block; }
+.signal-destinations article { display: grid; grid-template-columns: minmax(0, 38%) 1fr; align-items: center; gap: 16px; padding: 9px 0; border-top: 1px solid var(--cuepath-border); }
+.signal-destinations article h3 { font-size: 17px; margin: 0 0 5px; }
+.signal-destinations article p { font-size: 14px; margin: 0; }
+.signal-destinations .text-link { align-self: flex-start; margin-top: 8px; }
+@media (max-width: 850px) {
+    .signal-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+    .signal-destinations article { grid-template-columns: 1fr; gap: 10px; }
+}
 .feature-footnote {
     margin: 12px 0 0 !important;
     color: var(--cuepath-ink-muted);
@@ -1282,6 +1151,10 @@ const highlights = computed(() => [
     grid-template-columns: 1fr 1fr;
     gap: 80px;
     align-items: center;
+}
+.output-visual {
+    margin: 0;
+    min-width: 0;
 }
 .output-visual img {
     display: block;
@@ -1317,16 +1190,16 @@ const highlights = computed(() => [
     flex: none;
     color: var(--cuepath-ink);
 }
-.companion-section {
-    background: var(--cuepath-navy);
+.companion-section.section {
+    background: linear-gradient(90deg, #0e2149 10%, rgba(14, 33, 73, 0.94) 28%, transparent 59%),
+        var(--companion-photo) right center / auto 100% no-repeat, #0e2149;
     color: var(--cuepath-white);
 }
 .companion-inner {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 100px;
-    align-items: center;
     max-width: 1110px;
+}
+.companion-inner > div {
+    max-width: min(35vw, 420px);
 }
 .companion-section h2 {
     font-size: var(--cuepath-type-section);
@@ -1335,6 +1208,38 @@ const highlights = computed(() => [
     color: var(--cuepath-on-brand-muted);
     font-size: 15px;
     max-width: 470px;
+}
+.companion-picker {
+    display: inline-flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 2px;
+    margin-bottom: 16px;
+    border: 1px solid var(--cuepath-on-brand-muted);
+    border-radius: 8px;
+    background: #0e2149;
+}
+.companion-picker button {
+    min-height: 32px;
+    font-size: 13px;
+    border: 0;
+    border-radius: 5px;
+    padding: 4px 10px;
+    color: white;
+    background: transparent;
+}
+@media (pointer: coarse) {
+    .companion-picker button { min-height: 44px; }
+}
+.companion-picker button[aria-pressed="true"] {
+    color: var(--cuepath-navy);
+    background: white;
+    font-weight: 700;
+}
+.companion-picker button:focus-visible {
+    outline: 3px solid var(--cuepath-lime);
+    outline-offset: 1px;
 }
 .companion-points {
     display: flex;
@@ -1358,25 +1263,6 @@ const highlights = computed(() => [
     color: var(--cuepath-on-brand-muted);
     font-size: 11px;
     margin-top: 15px;
-}
-.phone-capture {
-    margin: 0 auto;
-    width: 280px;
-    max-width: 100%;
-}
-.phone-capture img {
-    display: block;
-    height: auto;
-    width: 100%;
-    border: 1px solid var(--cuepath-border);
-    border-radius: 15px;
-    box-shadow: 0 20px 55px var(--cuepath-shadow);
-}
-.phone-capture figcaption {
-    font-size: 10px;
-    color: var(--cuepath-on-brand-muted);
-    margin-top: 16px;
-    text-align: center;
 }
 .pricing-section {
     background: var(--cuepath-white);
@@ -1601,6 +1487,12 @@ const highlights = computed(() => [
     font-size: 10px;
     color: var(--cuepath-ink-muted);
 }
+@media (min-width: 801px) {
+    .hero h1 {
+        max-inline-size: 11em;
+        text-wrap: balance;
+    }
+}
 @media (max-width: 1100px) {
     .wide {
         width: calc(100% - 56px);
@@ -1628,7 +1520,6 @@ const highlights = computed(() => [
         padding-block: 80px;
     }
     .workflow-inner,
-    .companion-inner,
     .faq-inner {
         gap: 55px;
     }
@@ -1652,6 +1543,14 @@ const highlights = computed(() => [
     }
 }
 @media (max-width: 800px) {
+    .companion-section.section {
+        padding-top: calc(56.25vw + 24px);
+        background: var(--companion-photo) center top / 100% auto no-repeat, #0e2149;
+    }
+    .companion-inner > div {
+        max-width: 470px;
+    }
+
     .desktop-nav {
         display: none;
     }
@@ -1685,14 +1584,8 @@ const highlights = computed(() => [
         height: 340px;
         margin-top: 16px;
     }
-    .demo-section {
-        padding-top: 65px;
-    }
     .section-heading > p:not(.eyebrow) {
         font-size: var(--cuepath-type-lead);
-    }
-    .demo-tabs {
-        gap: 20px;
     }
     .feature-grid {
         grid-template-columns: 1fr 1fr;
@@ -1734,13 +1627,6 @@ const highlights = computed(() => [
     .output-inner > div:last-child {
         max-width: 600px;
     }
-    .companion-inner {
-        gap: 40px;
-        grid-template-columns: 1fr 1fr;
-    }
-    .phone-capture {
-        width: 235px;
-    }
     .companion-points span {
         align-items: flex-start;
     }
@@ -1772,9 +1658,6 @@ const highlights = computed(() => [
         min-height: 44px;
         min-width: 150px;
         font-size: 14px;
-    }
-    .demo-section .section-heading > p {
-        font-size: var(--cuepath-type-lead);
     }
     .wide {
         width: calc(100% - 40px);
@@ -1841,24 +1724,6 @@ const highlights = computed(() => [
     .section-heading > p:not(.eyebrow) {
         font-size: var(--cuepath-type-lead);
         line-height: 1.6;
-    }
-    .demo-panel {
-        border-radius: 7px;
-    }
-    .demo-tabs {
-        gap: 8px 12px;
-        margin-top: 19px;
-        flex-wrap: wrap;
-    }
-    .demo-tabs button {
-        font-size: 11px;
-        padding: 9px 5px 12px;
-        white-space: nowrap;
-    }
-    .demo-caption {
-        font-size: 11px;
-        max-width: 320px;
-        margin: 16px auto 0 !important;
     }
     .use-case-grid {
         grid-template-columns: 1fr;
@@ -1939,15 +1804,8 @@ const highlights = computed(() => [
     .feature-footnote {
         font-size: 11px;
     }
-    .companion-inner {
-        grid-template-columns: 1fr;
-    }
     .companion-inner > div > p:not(.eyebrow) {
         font-size: 14px;
-    }
-    .phone-capture {
-        width: 260px;
-        margin-top: 5px;
     }
     .plan-grid {
         grid-template-columns: 1fr;
@@ -2010,12 +1868,6 @@ const highlights = computed(() => [
     }
     .hero h1 {
         font-size: var(--hero-title-size);
-    }
-    .demo-tabs {
-        gap: 5px;
-    }
-    .demo-tabs button {
-        font-size: 10px;
     }
 }
 @media (prefers-reduced-motion: reduce) {

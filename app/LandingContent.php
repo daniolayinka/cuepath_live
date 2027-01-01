@@ -14,7 +14,12 @@ class LandingContent
 
     public const HOME_META_DESCRIPTION = 'Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds. Show your live output on a projector or bring it into OBS and other compatible production tools through a single URL.';
 
-    private const PREVIOUS_DEMO_CAPTIONS = [
+    private const PREVIOUS_HOME_COPY = [
+        'camera_body' => 'With optional Studio Live, preview a remote camera or capture-card feed before switching to it. Use Studio’s audio controls to balance your microphone or sound card with a video clip. Listen checks the sound locally. A separate control sends your main audio to OBS.',
+        'companion_3' => 'See which slide your audience is watching and what comes next. Move forward or back from your phone as you present.',
+        'companion_4' => 'Find saved content in your library',
+        'companion_5' => 'Shared libraries. Separate member outputs.',
+        'outputs_1' => 'Audience composition · Sunday Worship Service',
         'demo_caption_1' => 'Find a passage in your chosen translation. Keep the current verse on screen while you preview the next one.',
         'demo_caption_2' => 'Select the next verse or chorus while the congregation sings the line already on screen.',
         'demo_caption_3' => 'Prepare a name tag, introduce a topic with a lower third or bring up a quotation. Use a ticker for notices that need to stay visible across cues.',
@@ -23,7 +28,9 @@ class LandingContent
         'demo_caption_6' => 'Review a passage of transcribed speech, edit the wording and send it on screen as a caption.',
     ];
 
-    private const PREVIOUS_DEMO_ALT_TEXT = [
+    private const PREVIOUS_HOME_ALT_TEXT = [
+        'camera_setup' => 'Saved local and remote sources beside local camera setup and its disconnected status',
+        'outputs_image_1' => 'Service title and venue over a worship photograph in the prepared audience composition',
         'demo_screen_1' => 'James 3:3 in the left half of Preview over a service photograph, with James 3:1 still Live',
         'demo_screen_2' => 'Song lyrics in the lower quarter over a photograph of a woman singing.',
         'demo_screen_3' => 'Sunday Worship Service lower third over a man holding a microphone at New Tribes Assembly.',
@@ -78,7 +85,7 @@ class LandingContent
             foreach ($section['copy'] as $field) {
                 $key = $field['key'];
                 $saved = $data['landing_copy'][$key] ?? null;
-                if ($saved === null || (isset(self::PREVIOUS_DEMO_CAPTIONS[$key]) && $saved === self::PREVIOUS_DEMO_CAPTIONS[$key])) {
+                if ($saved === null || (isset(self::PREVIOUS_HOME_COPY[$key]) && $saved === self::PREVIOUS_HOME_COPY[$key])) {
                     $data['landing_copy'][$key] = $field['default'];
                 }
             }
@@ -86,7 +93,7 @@ class LandingContent
                 $key = $field['key'];
                 $data['landing_images'][$key] ??= ['asset_id' => null, 'alt' => $field['alt']];
                 $image = $data['landing_images'][$key];
-                if (isset(self::PREVIOUS_DEMO_ALT_TEXT[$key]) && empty($image['asset_id']) && ($image['alt'] ?? null) === self::PREVIOUS_DEMO_ALT_TEXT[$key]) {
+                if (isset(self::PREVIOUS_HOME_ALT_TEXT[$key]) && empty($image['asset_id']) && ($image['alt'] ?? null) === self::PREVIOUS_HOME_ALT_TEXT[$key]) {
                     $data['landing_images'][$key]['alt'] = $field['alt'];
                 }
             }
