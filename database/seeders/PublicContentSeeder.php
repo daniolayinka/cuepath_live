@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\AuthPresentation;
 use App\LandingContent;
+use App\PublicContent;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -46,6 +47,19 @@ class PublicContentSeeder extends Seeder
         $this->insert('faq', 'faq-7', ['title' => 'Do I need Studio Live to use OBS?',
             'answer' => 'No. CuePath Studio includes a private live output URL you can add as a Browser Source in OBS. Studio Live adds incoming cameras, such as capture cards and remote feeds.',
             'placements' => ['home', 'features'], 'sort_order' => 51]);
+    }
+
+    public function registerDestinations(): void
+    {
+        $pages = json_decode(file_get_contents(resource_path('content/public-destinations.json')), true, flags: JSON_THROW_ON_ERROR);
+        foreach (PublicContent::destinationPaths() as $slug => $path) {
+            $page = $pages[ltrim($path, '/')];
+            $this->insert('page', $slug, [
+                'title' => $page['title'], 'hero_title' => $page['title'], 'hero_description' => $page['intro'],
+                'meta_title' => $page['title'].' · CuePath', 'meta_description' => $page['intro'],
+                'indexable' => true, 'follow_links' => true,
+            ]);
+        }
     }
 
     /** @param array<string, mixed> $data */

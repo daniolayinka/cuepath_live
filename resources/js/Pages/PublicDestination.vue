@@ -36,8 +36,8 @@ function slide(direction) {
           <a v-if="path.startsWith('features/')" href="/features"
             >All features</a
           ><a v-else-if="path.startsWith('docs/')" href="/docs">Help Center</a>
-          <h1>{{ page.title }}</h1>
-          <p>{{ page.intro }}</p>
+          <h1>{{ content.hero_title ?? page.title }}</h1>
+          <p>{{ content.hero_description ?? page.intro }}</p>
         </div>
         <img
           v-if="page.image"
@@ -46,6 +46,8 @@ function slide(direction) {
               ? page.image
               : '/marketing/studio-captures/' + page.image + '.webp')
           "
+          :srcset="resourceImage?.url ? [480, 960, 1600].map(w => resourceImage.url + '?w=' + w + ' ' + w + 'w').join(', ') : undefined"
+          sizes="(max-width: 700px) 100vw, 50vw"
           :alt="resourceImage?.alt ?? page.alt"
         />
       </div>
@@ -219,5 +221,12 @@ summary {
     grid-template-columns: 1fr;
     gap: 20px;
   }
+}
+@media (max-width: 850px) {
+    .intro a, footer a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
 }
 </style>

@@ -196,6 +196,14 @@ class AdminContentController extends Controller
             'social_title' => '', 'social_description' => '', 'social_image_id' => null, 'social_image_alt' => '', 'cover_image_id' => null, 'cover_image_alt' => ''];
         $draft = app(LandingContent::class)->defaults($draft);
         $draft = app(AuthPresentation::class)->defaults($draft);
+        if ($record && in_array($kind, ['page', 'post'], true) && $record->slug !== AuthPresentation::SLUG) {
+            $path = $kind === 'post' ? '/blog/'.$record->slug : PublicContent::pagePath($record->slug);
+            $seo = $content->seo($draft, $path);
+            $draft += ['canonical_url' => '', 'social_image_id' => null, 'social_image_alt' => ''];
+            foreach (['meta_title' => 'title', 'meta_description' => 'description', 'social_title' => 'social_title', 'social_description' => 'social_description'] as $field => $key) {
+                $draft[$field] = $seo[$key];
+            }
+        }
         $landingPreviews = [];
         foreach ($draft['landing_images'] ?? [] as $key => $image) {
             if (! empty($image['asset_id'])) {
@@ -211,6 +219,7 @@ class AdminContentController extends Controller
             'landingImagePreviews' => $landingPreviews,
             'authImageSlots' => AuthPresentation::SLOTS,
             'authImagePreviews' => $record?->slug === AuthPresentation::SLUG ? app(AuthPresentation::class)->present($draft, true)['images'] : (object) [],
+            'defaultCanonical' => isset($path) ? rtrim(config('customer.public_url'), '/').$path : null,
             'draft' => $draft, 'revisions' => $revisions, 'status' => $request->session()->get('status'),
             'listUrl' => $this->listUrl($kind), 'saveUrl' => $record ? route('admin.content.update', ['entry' => $record->id]) : route('admin.content.store'),
             'publicationUrl' => $record ? route('admin.content.publication', ['entry' => $record->id]) : null,

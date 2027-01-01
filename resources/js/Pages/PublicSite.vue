@@ -76,6 +76,7 @@ const price = computed(() =>
                                 <a class="public-button" href="/start/register"
                                     >Start free <ArrowRight :size="17"
                                 /></a>
+                                <a class="hero-secondary" href="#features">Browse feature guide</a>
                                 <a class="hero-secondary" href="#how-it-works"
                                     ><Play :size="16" /> See how it works</a
                                 >
@@ -1250,6 +1251,13 @@ const price = computed(() =>
 @media (pointer: coarse), (max-width: 600px) {
     .public-site .public-button {
         min-height: var(--cuepath-button-touch-size);
+    }
+}
+@media (max-width: 850px) {
+    .hero-actions .hero-secondary, .public-footer nav a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
     }
 }
 </style>

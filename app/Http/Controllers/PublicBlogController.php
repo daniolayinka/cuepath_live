@@ -50,20 +50,14 @@ class PublicBlogController extends Controller
 
     public function sitemap(PublicContent $content): HttpResponse
     {
-        $destinations = json_decode(file_get_contents(resource_path('content/public-destinations.json')), true, flags: JSON_THROW_ON_ERROR);
-        $urls = array_map(fn (string $path): string => rtrim(config('customer.public_url'), '/').'/'.$path, array_filter(array_keys($destinations), fn (string $path): bool => ! isset($destinations[$path]['anchor'])));
+        $urls = [];
         foreach (['page', 'post'] as $kind) {
             foreach ($content->published($kind)->get() as $entry) {
                 $data = $content->decode($entry->published);
-                if (($kind === 'page' && $entry->slug === AuthPresentation::SLUG) || ! ($data['indexable'] ?? true)) {
+                if (($kind === 'page' && $entry->published_slug === AuthPresentation::SLUG) || ! ($data['indexable'] ?? true)) {
                     continue;
                 }
-                if ($kind === 'page' && in_array($entry->published_slug, ['privacy-policy', 'terms-of-service'], true)) {
-                    $urls[] = rtrim(config('customer.public_url'), '/').'/'.$entry->published_slug;
-
-                    continue;
-                }
-                $path = $kind === 'post' ? '/blog/'.$entry->published_slug : ($entry->slug === 'home' ? '/' : '/'.$entry->slug);
+                $path = $kind === 'post' ? '/blog/'.$entry->published_slug : PublicContent::pagePath($entry->published_slug);
                 $urls[] = $content->seo($data, $path)['canonical'];
             }
         }

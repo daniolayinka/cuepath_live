@@ -1335,4 +1335,11 @@ input:focus-visible {
         font-size: 12px;
     }
 }
+@media (max-width: 850px) {
+    footer a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}
 </style>

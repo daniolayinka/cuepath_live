@@ -79,7 +79,7 @@ function restoreImage(key, alt) {
                         "
                     />
                     <p class="help">
-                        JPG, PNG or WebP, up to 5 MB. Keep a similar aspect
+                        JPG, PNG or WebP, up to 2 MB. Keep a similar aspect
                         ratio for the best fit.
                     </p>
                     <template v-if="uploadFeedback?.slot === 'landing' && uploadFeedback.key === field.key">

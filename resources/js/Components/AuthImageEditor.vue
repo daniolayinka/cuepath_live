@@ -52,7 +52,7 @@ const defaults = {
                 "
             />
             <p class="help">
-                JPG, PNG or WebP, up to 5 MB. Use a clear capture with no
+                JPG, PNG or WebP, up to 2 MB. Use a clear capture with no
                 private customer information.
             </p>
             <label :for="`auth-alt-${slot}`">Alternative text</label>

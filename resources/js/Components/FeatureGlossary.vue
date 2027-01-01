@@ -101,6 +101,8 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", followLocation));
                   '.webp'
                 "
                 :alt="figure.alt"
+                loading="lazy"
+                decoding="async"
               />
               <figcaption>{{ figure.caption }}</figcaption>
             </figure>

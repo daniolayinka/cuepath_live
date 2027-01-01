@@ -71,6 +71,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
         aria-label="Main navigation"
         :class="{ expanded: mobile }"
       >
+        <a class="cp-menu-login" href="/start/login">Sign in</a>
         <template v-for="group in groups" :key="group">
           <a
             v-if="group === 'Pricing'"
@@ -289,6 +290,18 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
   }
   .cp-nav .cp-start {
     padding: 9px 12px;
+  }
+}
+.cp-nav nav > .cp-menu-login { display: none; }
+@media (max-width: 380px) {
+  .cp-actions > a:first-child { display: none; }
+  .cp-nav nav > .cp-menu-login { display: flex; }
+  .cp-actions > .cp-start, .cp-actions > .cp-toggle {
+    min-height: 44px;
+    box-sizing: border-box;
+    align-items: center;
+    display: inline-flex;
+    white-space: nowrap;
   }
 }
 </style>

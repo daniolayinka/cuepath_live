@@ -20,6 +20,25 @@ class PublicContent
         return $kind === 'page' && in_array($slug, ['privacy-policy', 'terms-of-service'], true);
     }
 
+    /** @return array<string, string> CMS page slugs mapped to public paths. */
+    public static function destinationPaths(): array
+    {
+        $pages = json_decode(file_get_contents(resource_path('content/public-destinations.json')), true, flags: JSON_THROW_ON_ERROR);
+        $paths = [];
+        foreach ($pages as $path => $page) {
+            if (! isset($page['anchor'])) {
+                $paths[str_replace('/', '-', $path)] = '/'.$path;
+            }
+        }
+
+        return $paths;
+    }
+
+    public static function pagePath(string $slug): string
+    {
+        return self::destinationPaths()[$slug] ?? ($slug === 'home' ? '/' : '/'.$slug);
+    }
+
     public function published(string $kind): Builder
     {
         return DB::table('content_entries')->where('kind', $kind)->whereNotNull('published')
@@ -58,7 +77,7 @@ class PublicContent
             $base = parse_url(config('customer.public_url'));
             if (! is_array($url) || ($url['scheme'] ?? '') !== $base['scheme'] || ($url['host'] ?? '') !== $base['host']
                 || ($url['port'] ?? null) !== ($base['port'] ?? null) || isset($url['user']) || isset($url['pass']) || isset($url['query']) || isset($url['fragment'])
-                || ! preg_match('~^/(?:features|pricing|privacy-policy|blog(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?)?/?$~', $url['path'] ?? '/')) {
+                || (! in_array($url['path'] ?? '/', self::destinationPaths(), true) && ! preg_match('~^/(?:features|pricing|terms-of-service|privacy-policy|blog(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?)?/?$~', $url['path'] ?? '/'))) {
                 throw ValidationException::withMessages(['canonical_url' => 'Use a public CuePath page URL on '.config('customer.public_url').'.']);
             }
         }
@@ -144,7 +163,17 @@ class PublicContent
     {
         $canonical = $data['canonical_url'] ?? '';
         $title = ($data['meta_title'] ?? '') ?: $data['title'];
-        $description = $data['meta_description'] ?? '';
+        $description = ($data['meta_description'] ?? '') ?: (($data['excerpt'] ?? '') ?: (($data['hero_description'] ?? '') ?: $title));
+
+        $originalDescription = 'Preview cues in CuePath, then present on a projector or add your private live output URL as a browser source in OBS or another compatible production tool.';
+        if ($description === $originalDescription) {
+            $description = match ($path) {
+                '/features' => 'Explore CuePath Studio tools for Scripture, lyrics, camera inputs, audio, captions and shared presentations.',
+                '/pricing' => 'Compare CuePath plans for Bible presentation, Studio collaboration and Studio Live camera, recording and streaming features.',
+                '/blog' => 'Read CuePath guides and updates on preparing slides, managing sound and presenting your next live event.',
+                default => $description,
+            };
+        }
 
         return [
             'title' => $title, 'description' => $description,
@@ -152,8 +181,8 @@ class PublicContent
             'robots' => ($preview || ! ($data['indexable'] ?? true) ? 'noindex' : 'index').', '.($preview || ! ($data['follow_links'] ?? true) ? 'nofollow' : 'follow'),
             'social_title' => ($data['social_title'] ?? '') ?: $title,
             'social_description' => ($data['social_description'] ?? '') ?: $description,
-            'social_image' => empty($data['social_image_id']) ? (empty($data['cover_image_id']) ? null : $this->assetUrl($data['cover_image_id'], $preview)) : $this->assetUrl($data['social_image_id'], $preview),
-            'social_image_alt' => ($data['social_image_alt'] ?? '') ?: ($data['cover_image_alt'] ?? ''),
+            'social_image' => empty($data['social_image_id']) ? (empty($data['cover_image_id']) ? rtrim(config('customer.public_url'), '/').'/marketing/landing/studio-demo-camera.webp' : $this->assetUrl($data['cover_image_id'], $preview)) : $this->assetUrl($data['social_image_id'], $preview),
+            'social_image_alt' => ($data['social_image_alt'] ?? '') ?: (($data['cover_image_alt'] ?? '') ?: 'CuePath Studio camera preview and live output'),
             'type' => isset($data['body']) || ($data['body_format'] ?? '') === 'blocks' ? 'article' : 'website',
         ];
     }

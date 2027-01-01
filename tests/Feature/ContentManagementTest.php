@@ -191,6 +191,41 @@ class ContentManagementTest extends TestCase
         $this->post('/admin/content/'.$id.'/revisions/'.$otherRevision.'/restore', ['version' => 4])->assertNotFound();
     }
 
+    public function test_destination_metadata_uses_its_published_record_and_indexability(): void
+    {
+        $slug = 'docs-getting-started';
+        $entry = DB::table('content_entries')->where('kind', 'page')->where('slug', $slug)->firstOrFail();
+        $draft = json_decode($entry->draft, true);
+        $this->verified();
+        $this->get('/admin/content/'.$entry->id.'/edit')->assertInertia(fn ($page) => $page->where('draft.meta_title', $draft['meta_title'])->where('defaultCanonical', 'https://cuepathlive.com/docs/getting-started'));
+        $this->put('/admin/content/'.$entry->id, [...$draft, 'kind' => 'page', 'version' => $entry->version, 'meta_title' => 'Getting started with our studio', 'indexable' => false])->assertSessionHasNoErrors();
+        $this->get('https://cuepathlive.com/docs/getting-started')->assertOk()->assertDontSee('Getting started with our studio');
+        $this->publication($entry->id, 'publish', $entry->version + 1);
+        $this->get('https://cuepathlive.com/docs/getting-started')->assertOk()->assertSee('Getting started with our studio')->assertSee('noindex, follow');
+        $this->get('https://cuepathlive.com/sitemap.xml')->assertDontSee('/docs/getting-started')->assertSee('/docs/going-live');
+    }
+
+    public function test_editorial_upload_limit_accepts_two_million_bytes_and_rejects_one_extra_byte(): void
+    {
+        Storage::fake('local');
+        $this->verified();
+        $png = file_get_contents(base_path('tests/Fixtures/sample-logo.png'));
+        $limit = 2_000_000;
+        $this->postJson('/admin/content/media', ['slot' => 'cover', 'image' => UploadedFile::fake()->createWithContent('image.png', str_pad($png, $limit + 1, "\0"))])
+            ->assertUnprocessable()->assertJsonValidationErrors('image');
+        $response = $this->postJson('/admin/content/media', ['slot' => 'cover', 'image' => UploadedFile::fake()->createWithContent('image.png', str_pad($png, $limit, "\0"))])
+            ->assertCreated()->assertJsonPath('slot', 'cover');
+        $asset = $response->json('id');
+        $this->assertDatabaseHas('editorial_assets', ['id' => $asset, 'size' => $limit]);
+        $this->get('/content-media/'.$asset.'?w=480')->assertNotFound();
+        $id = $this->createPost(['cover_image_id' => $asset, 'cover_image_alt' => 'Published cover']);
+        $this->publication($id);
+        $response = $this->get('/content-media/'.$asset.'?w=480')->assertOk()->assertHeader('Content-Type', 'image/webp');
+        $this->get('/content-media/'.$asset.'?w=480', ['If-None-Match' => $response->headers->get('ETag')])->assertStatus(304);
+        $this->publication($id, 'unpublish', 2);
+        $this->get('/content-media/'.$asset.'?w=480')->assertNotFound();
+    }
+
     public function test_editorial_images_are_private_until_published_and_disappear_when_unpublished(): void
     {
         Storage::fake('local');

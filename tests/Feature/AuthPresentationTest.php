@@ -133,7 +133,7 @@ class AuthPresentationTest extends TestCase
         $this->staff('editor');
         $entry = $this->entry();
         $home = DB::table('content_entries')->where('kind', 'page')->where('slug', 'home')->first();
-        $this->get('/admin/content/pages')->assertInertia(fn (Page $page) => $page->has('records.data', 5));
+        $this->get('/admin/content/pages')->assertInertia(fn (Page $page) => $page->where('records.total', 5 + count(PublicContent::destinationPaths())));
         $this->get('/admin/content/'.$entry->id.'/edit')->assertInertia(fn (Page $page) => $page->has('draft.auth_images', 7)->has('authImageSlots', 7));
         $this->save([]);
         $entry = $this->entry();

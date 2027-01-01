@@ -37,6 +37,10 @@ function imageUrl(key) {
         props.content?.landing_images?.[key]?.url || imageDefaults[key].default
     );
 }
+function thumbnailSources(key) {
+    const url = props.content?.landing_images?.[key]?.url;
+    return url ? [480, 960, 1600].map(width => url + '?w=' + width + ' ' + width + 'w').join(', ') : undefined;
+}
 function imageAlt(key) {
     return props.content?.landing_images?.[key]?.alt ?? imageDefaults[key].alt;
 }
@@ -66,6 +70,7 @@ const companionChosen = ref(false);
 const reducedMotion = ref(false);
 const companionPaused = computed(() => companionChosen.value || reducedMotion.value);
 const companionVisible = ref(false);
+const companionPhotoLoaded = ref(false);
 let companionTimer;
 let companionObserver;
 let motionPreference;
@@ -92,6 +97,7 @@ onMounted(() => {
     motionPreference.addEventListener("change", applyMotionPreference);
     companionObserver = new IntersectionObserver(([entry]) => {
         companionVisible.value = entry.isIntersecting;
+        if (entry.isIntersecting) companionPhotoLoaded.value = true;
     });
     companionObserver.observe(companionSection.value);
     document.addEventListener("visibilitychange", scheduleCompanionSlide);
@@ -222,6 +228,7 @@ const highlights = computed(() => [
                                             v-for="(key, imageIndex) in column"
                                             :key="key"
                                             :src="imageUrl(key)"
+                                            :srcset="thumbnailSources(key)" sizes="(max-width: 850px) 50vw, 24vw"
                                             :alt="
                                                 columnIndex === 0 &&
                                                 repeat === 1
@@ -276,6 +283,7 @@ const highlights = computed(() => [
                             <p>{{ copy(`use_cases_${offset + 2}`) }}</p>
                             <img
                                 :src="imageUrl(`use_cases_image_${index + 1}`)"
+                                :srcset="thumbnailSources(`use_cases_image_${index + 1}`)" sizes="(max-width: 560px) 100vw, 33vw"
                                 :alt="imageAlt(`use_cases_image_${index + 1}`)"
                                 width="423"
                                 height="238"
@@ -352,7 +360,7 @@ const highlights = computed(() => [
                             <p>{{ feature.text }}</p>
                             <div class="feature-captures">
                                 <figure v-for="image in feature.images" :key="image.key">
-                                    <img :src="imageUrl(image.key)" :alt="imageAlt(image.key)" loading="lazy" />
+                                    <img :src="imageUrl(image.key)" :srcset="thumbnailSources(image.key)" sizes="(max-width: 560px) 100vw, (max-width: 850px) 50vw, 33vw" :alt="imageAlt(image.key)" loading="lazy" />
                                     <figcaption v-if="image.caption">{{ image.caption }}</figcaption>
                                 </figure>
                             </div>
@@ -395,7 +403,7 @@ const highlights = computed(() => [
                 class="companion-section section"
                 aria-label="Phone Companion"
                 aria-roledescription="carousel"
-                :style="{ '--companion-photo': 'url(' + activeCompanion.photo + ')' }"
+                :style="{ '--companion-photo': companionPhotoLoaded ? 'url(' + activeCompanion.photo + ')' : 'none' }"
             >
                 <div class="wide companion-inner">
                     <div>
@@ -1887,6 +1895,13 @@ const highlights = computed(() => [
     }
     .landing .menu-toggle {
         min-width: var(--cuepath-button-touch-size);
+    }
+}
+@media (max-width: 850px) {
+    .footer-grid nav a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
     }
 }
 </style>

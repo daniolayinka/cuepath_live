@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\AdminAudit;
 use App\AuthPresentation;
+use App\EditorialImage;
 use App\LandingContent;
 use App\PublicContent;
 use Illuminate\Database\Query\Builder;
@@ -20,7 +21,7 @@ class EditorialMediaController extends Controller
 {
     public function store(Request $request, PublicContent $content): JsonResponse|RedirectResponse
     {
-        $data = $request->validate(['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=10000,max_height=10000'], 'slot' => ['required', Rule::in(['cover', 'social', 'body', 'landing', 'auth'])], 'auth_key' => ['required_if:slot,auth', 'nullable', Rule::in(array_keys(AuthPresentation::SLOTS))], 'block_id' => ['required_if:slot,body', 'nullable', 'uuid'], 'landing_key' => ['required_if:slot,landing', 'nullable', Rule::in(app(LandingContent::class)->imageKeys())]]);
+        $data = $request->validate(['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:1953.125', 'dimensions:max_width=10000,max_height=10000'], 'slot' => ['required', Rule::in(['cover', 'social', 'body', 'landing', 'auth'])], 'auth_key' => ['required_if:slot,auth', 'nullable', Rule::in(array_keys(AuthPresentation::SLOTS))], 'block_id' => ['required_if:slot,body', 'nullable', 'uuid'], 'landing_key' => ['required_if:slot,landing', 'nullable', Rule::in(app(LandingContent::class)->imageKeys())]], ['image.max' => 'Choose a JPG, PNG or WebP image of 2 MB (2,000,000 bytes) or less.']);
         $id = Str::uuid()->toString();
         $file = $request->file('image');
         $extension = match ($file->getMimeType()) {
@@ -81,6 +82,24 @@ class EditorialMediaController extends Controller
         }
         abort_unless(Storage::disk('local')->exists($record->path), 404);
 
-        return Storage::disk('local')->response($record->path, null, ['Content-Type' => $record->content_type, 'Cache-Control' => 'no-store', 'X-Content-Type-Options' => 'nosniff']);
+        $disk = Storage::disk('local');
+        $path = $record->path;
+        $mime = $record->content_type;
+        $public = ! $request->routeIs('admin.content.media.show');
+        $width = $request->integer('w', 960);
+        if ($public && in_array($width, EditorialImage::WIDTHS, true) && ($request->query('w') || str_contains($request->header('Accept', ''), 'image/webp'))) {
+            $original = $disk->path($path);
+            if (app(EditorialImage::class)->rendition($original, $width)) {
+                $path .= '.'.$width.'.webp';
+                $mime = 'image/webp';
+            }
+        }
+        $response = $disk->response($path, null, ['Content-Type' => $mime, 'Cache-Control' => $public ? 'private, no-cache' : 'no-store', 'Vary' => 'Accept', 'X-Content-Type-Options' => 'nosniff']);
+        if ($public) {
+            $response->setEtag(hash('sha256', $path));
+            $response->isNotModified($request);
+        }
+
+        return $response;
     }
 }

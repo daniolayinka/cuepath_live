@@ -67,6 +67,10 @@ const date = (value) =>
                             ><img
                                 v-if="post.cover_url"
                                 :src="post.cover_url"
+                                :srcset="post.cover_url + '?w=480 480w, ' + post.cover_url + '?w=960 960w'"
+                                sizes="(max-width: 640px) 100vw, 33vw"
+                                loading="lazy"
+                                decoding="async"
                                 :alt="post.cover_image_alt"
                             />
                             <div class="post-copy">

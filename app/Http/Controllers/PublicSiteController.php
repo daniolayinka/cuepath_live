@@ -10,16 +10,6 @@ use Inertia\Response;
 
 class PublicSiteController extends Controller
 {
-    public function legal(PublicContent $content, string $slug): Response
-    {
-        $page = $content->present($content->page($slug));
-        $seo = $content->seo($page, '/'.$slug);
-        $seo['canonical'] = rtrim(config('customer.public_url'), '/').'/'.$slug;
-        $seo['type'] = 'website';
-
-        return $content->render('LegalPage', ['content' => $page], $seo);
-    }
-
     public function destination(string $destination, PublicContent $content): Response|RedirectResponse
     {
         $pages = json_decode(file_get_contents(resource_path('content/public-destinations.json')), true, flags: JSON_THROW_ON_ERROR);
@@ -29,7 +19,7 @@ class PublicSiteController extends Controller
         }
 
         $page = $pages[$destination];
-        $data = ['title' => $page['title'], 'meta_title' => $page['title'].' · CuePath', 'meta_description' => $page['intro'], 'hero_description' => $page['intro'], 'sections' => $page['sections']];
+        $data = [...$content->page(str_replace('/', '-', $destination)), 'sections' => $page['sections']];
 
         $resourceImage = null;
         if (isset($page['landing_slot'])) {
@@ -46,6 +36,15 @@ class PublicSiteController extends Controller
             'content' => $data,
             'faqs' => $destination === 'faq' ? $content->faqs() : [],
         ], $content->seo($data, '/'.$destination));
+    }
+
+    public function legal(PublicContent $content, string $slug): Response
+    {
+        $page = $content->present($content->page($slug));
+        $seo = $content->seo($page, '/'.$slug);
+        $seo['type'] = 'website';
+
+        return $content->render('LegalPage', ['content' => $page], $seo);
     }
 
     public function show(Request $request, PublicContent $content): Response

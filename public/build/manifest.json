@@ -21,26 +21,26 @@
     "file": "assets/AdminShell-CL6dIeyV.css",
     "src": "_AdminShell-CL6dIeyV.css"
   },
-  "_AdminShell-IOfY4zG0.js": {
-    "file": "assets/AdminShell-IOfY4zG0.js",
+  "_AdminShell-KFmOLH-9.js": {
+    "file": "assets/AdminShell-KFmOLH-9.js",
     "name": "AdminShell",
     "imports": [
       "resources/js/app.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_admin-theme-Bfalxyzp.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_admin-theme-DtoAQsgX.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_scroll-text-Dl8nD41D.js",
-      "_users-BZUiBdJA.js",
-      "_credit-card-4ubi7w3I.js",
-      "_shield-check-CQ1qVbNa.js",
-      "_arrow-up-right-F84ZIaG_.js"
+      "_scroll-text-MsnZJdaB.js",
+      "_users-ZPqRl1OW.js",
+      "_credit-card-BVJnEm2d.js",
+      "_shield-check-BtAEszTk.js",
+      "_arrow-up-right-DBkcXoxD.js"
     ],
     "css": [
       "assets/AdminShell-CL6dIeyV.css"
     ]
   },
-  "_ArticleBlockEditor-BDsTA1q4.js": {
-    "file": "assets/ArticleBlockEditor-BDsTA1q4.js",
+  "_ArticleBlockEditor-BkQaJv6L.js": {
+    "file": "assets/ArticleBlockEditor-BkQaJv6L.js",
     "name": "ArticleBlockEditor",
     "imports": [
       "resources/js/app.js",
@@ -54,8 +54,12 @@
     "file": "assets/ArticleBlockEditor-CZ1QnVtA.css",
     "src": "_ArticleBlockEditor-CZ1QnVtA.css"
   },
-  "_BrandLogo-BUWv0nF1.js": {
-    "file": "assets/BrandLogo-BUWv0nF1.js",
+  "_BrandLogo-DoJ033lg.css": {
+    "file": "assets/BrandLogo-DoJ033lg.css",
+    "src": "_BrandLogo-DoJ033lg.css"
+  },
+  "_BrandLogo-yU0cTLI4.js": {
+    "file": "assets/BrandLogo-yU0cTLI4.js",
     "name": "BrandLogo",
     "imports": [
       "__plugin-vue_export-helper-DlAUqK2U.js",
@@ -65,12 +69,8 @@
       "assets/BrandLogo-DoJ033lg.css"
     ]
   },
-  "_BrandLogo-DoJ033lg.css": {
-    "file": "assets/BrandLogo-DoJ033lg.css",
-    "src": "_BrandLogo-DoJ033lg.css"
-  },
-  "_CuePathGlyph-BRwDjmOX.js": {
-    "file": "assets/CuePathGlyph-BRwDjmOX.js",
+  "_CuePathGlyph-CbFueqTR.js": {
+    "file": "assets/CuePathGlyph-CbFueqTR.js",
     "name": "CuePathGlyph",
     "imports": [
       "__plugin-vue_export-helper-DlAUqK2U.js",
@@ -88,12 +88,12 @@
     "file": "assets/GraphicStage-Bfuirnrl.css",
     "src": "_GraphicStage-Bfuirnrl.css"
   },
-  "_GraphicStage-C8fuRmUa.js": {
-    "file": "assets/GraphicStage-C8fuRmUa.js",
+  "_GraphicStage-DdvAK1_6.js": {
+    "file": "assets/GraphicStage-DdvAK1_6.js",
     "name": "GraphicStage",
     "imports": [
       "resources/js/app.js",
-      "_api-BDUwyg7Y.js",
+      "_api-Ex-OWb9_.js",
       "__plugin-vue_export-helper-DlAUqK2U.js"
     ],
     "dynamicImports": [
@@ -110,8 +110,8 @@
     "file": "assets/ManagedFaqs-1h2z_dam.css",
     "src": "_ManagedFaqs-1h2z_dam.css"
   },
-  "_ManagedFaqs-BXdUlP-S.js": {
-    "file": "assets/ManagedFaqs-BXdUlP-S.js",
+  "_ManagedFaqs-D_VbRPTk.js": {
+    "file": "assets/ManagedFaqs-D_VbRPTk.js",
     "name": "ManagedFaqs",
     "imports": [
       "__plugin-vue_export-helper-DlAUqK2U.js",
@@ -121,40 +121,40 @@
       "assets/ManagedFaqs-1h2z_dam.css"
     ]
   },
-  "_PublicNavigation-CCSl8C-h.css": {
-    "file": "assets/PublicNavigation-CCSl8C-h.css",
-    "src": "_PublicNavigation-CCSl8C-h.css"
-  },
-  "_PublicNavigation-DfdOMt5u.js": {
-    "file": "assets/PublicNavigation-DfdOMt5u.js",
+  "_PublicNavigation--tRZq3jx.js": {
+    "file": "assets/PublicNavigation--tRZq3jx.js",
     "name": "PublicNavigation",
     "imports": [
       "resources/js/app.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_x-BuuReZyC.js",
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_x-BKqD0jjZ.js",
+      "_createLucideIcon-b6di1UHp.js"
     ],
     "css": [
-      "assets/PublicNavigation-CCSl8C-h.css"
+      "assets/PublicNavigation-D2mtoLJy.css"
     ]
   },
-  "_PublicSeo-8cjSagQQ.js": {
-    "file": "assets/PublicSeo-8cjSagQQ.js",
+  "_PublicNavigation-D2mtoLJy.css": {
+    "file": "assets/PublicNavigation-D2mtoLJy.css",
+    "src": "_PublicNavigation-D2mtoLJy.css"
+  },
+  "_PublicSeo-DRwGSinD.js": {
+    "file": "assets/PublicSeo-DRwGSinD.js",
     "name": "PublicSeo",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_StudioLiveFeatures-BEq4rcU4.js": {
-    "file": "assets/StudioLiveFeatures-BEq4rcU4.js",
+  "_StudioLiveFeatures-BbyUQCTS.js": {
+    "file": "assets/StudioLiveFeatures-BbyUQCTS.js",
     "name": "StudioLiveFeatures",
     "imports": [
       "__plugin-vue_export-helper-DlAUqK2U.js",
       "resources/js/app.js"
     ]
   },
-  "_StudioPlanBenefits-0KE5LcKc.js": {
-    "file": "assets/StudioPlanBenefits-0KE5LcKc.js",
+  "_StudioPlanBenefits-HH1eaQGk.js": {
+    "file": "assets/StudioPlanBenefits-HH1eaQGk.js",
     "name": "StudioPlanBenefits",
     "imports": [
       "_landing-sections-Di6691CJ.js",
@@ -169,13 +169,13 @@
     "file": "assets/StudioPlanBenefits-QblbCMHt.css",
     "src": "_StudioPlanBenefits-QblbCMHt.css"
   },
-  "_ThemePicker-BNUrc0vW.js": {
-    "file": "assets/ThemePicker-BNUrc0vW.js",
+  "_ThemePicker-BhjdTkMB.js": {
+    "file": "assets/ThemePicker-BhjdTkMB.js",
     "name": "ThemePicker",
     "imports": [
       "__plugin-vue_export-helper-DlAUqK2U.js",
       "resources/js/app.js",
-      "_check-BIF4cK87.js"
+      "_check-BgZ9ogrn.js"
     ],
     "css": [
       "assets/ThemePicker-CcL7qcw9.css"
@@ -189,101 +189,101 @@
     "file": "assets/_plugin-vue_export-helper-DlAUqK2U.js",
     "name": "_plugin-vue_export-helper"
   },
-  "_admin-theme-Bfalxyzp.js": {
-    "file": "assets/admin-theme-Bfalxyzp.js",
+  "_admin-theme-Dp3Z0F6_.css": {
+    "file": "assets/admin-theme-Dp3Z0F6_.css",
+    "src": "_admin-theme-Dp3Z0F6_.css"
+  },
+  "_admin-theme-DtoAQsgX.js": {
+    "file": "assets/admin-theme-DtoAQsgX.js",
     "name": "admin-theme",
     "imports": [
       "resources/js/app.js",
-      "_ThemePicker-BNUrc0vW.js",
+      "_ThemePicker-BhjdTkMB.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_browser-storage-C1w9TbUA.js"
     ],
     "css": [
       "assets/admin-theme-Dp3Z0F6_.css"
     ]
   },
-  "_admin-theme-Dp3Z0F6_.css": {
-    "file": "assets/admin-theme-Dp3Z0F6_.css",
-    "src": "_admin-theme-Dp3Z0F6_.css"
-  },
-  "_api-BDUwyg7Y.js": {
-    "file": "assets/api-BDUwyg7Y.js",
+  "_api-Ex-OWb9_.js": {
+    "file": "assets/api-Ex-OWb9_.js",
     "name": "api",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_arrow-left-iEZ0HMtV.js": {
-    "file": "assets/arrow-left-iEZ0HMtV.js",
+  "_arrow-left-BUbOWWen.js": {
+    "file": "assets/arrow-left-BUbOWWen.js",
     "name": "arrow-left",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_arrow-right-CasG1Amg.js": {
-    "file": "assets/arrow-right-CasG1Amg.js",
+  "_arrow-right-CxwYOfBi.js": {
+    "file": "assets/arrow-right-CxwYOfBi.js",
     "name": "arrow-right",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_arrow-up-right-F84ZIaG_.js": {
-    "file": "assets/arrow-up-right-F84ZIaG_.js",
+  "_arrow-up-right-DBkcXoxD.js": {
+    "file": "assets/arrow-up-right-DBkcXoxD.js",
     "name": "arrow-up-right",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_browser-B60iO7Q-.js": {
-    "file": "assets/browser-B60iO7Q-.js",
+  "_browser-BKXEcsy4.js": {
+    "file": "assets/browser-BKXEcsy4.js",
     "name": "browser",
     "isDynamicEntry": true,
     "imports": [
-      "_feed-B8-sbP4C.js"
+      "_feed-7H72FyTd.js"
     ]
   },
   "_browser-storage-C1w9TbUA.js": {
     "file": "assets/browser-storage-C1w9TbUA.js",
     "name": "browser-storage"
   },
-  "_cast-Cf7jBcP-.js": {
-    "file": "assets/cast-Cf7jBcP-.js",
+  "_cast-BfkRYBZ-.js": {
+    "file": "assets/cast-BfkRYBZ-.js",
     "name": "cast",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_check-BIF4cK87.js": {
-    "file": "assets/check-BIF4cK87.js",
+  "_check-BgZ9ogrn.js": {
+    "file": "assets/check-BgZ9ogrn.js",
     "name": "check",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_createLucideIcon-1SZ2pTsR.js": {
-    "file": "assets/createLucideIcon-1SZ2pTsR.js",
+  "_createLucideIcon-b6di1UHp.js": {
+    "file": "assets/createLucideIcon-b6di1UHp.js",
     "name": "createLucideIcon",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_credit-card-4ubi7w3I.js": {
-    "file": "assets/credit-card-4ubi7w3I.js",
+  "_credit-card-BVJnEm2d.js": {
+    "file": "assets/credit-card-BVJnEm2d.js",
     "name": "credit-card",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_eye-Br7TWvGT.js": {
-    "file": "assets/eye-Br7TWvGT.js",
+  "_eye-Ddz0R0Mk.js": {
+    "file": "assets/eye-Ddz0R0Mk.js",
     "name": "eye",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_feed-B8-sbP4C.js": {
-    "file": "assets/feed-B8-sbP4C.js",
+  "_feed-7H72FyTd.js": {
+    "file": "assets/feed-7H72FyTd.js",
     "name": "feed",
     "imports": [
       "resources/js/app.js"
@@ -293,17 +293,17 @@
     "file": "assets/image-upload-BWzLKaKc.css",
     "src": "_image-upload-BWzLKaKc.css"
   },
-  "_image-upload-CVIExTzL.js": {
-    "file": "assets/image-upload-CVIExTzL.js",
+  "_image-upload-DYaU4LTi.js": {
+    "file": "assets/image-upload-DYaU4LTi.js",
     "name": "image-upload",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_createLucideIcon-b6di1UHp.js",
       "resources/js/app.js",
-      "_api-BDUwyg7Y.js",
-      "_GraphicStage-C8fuRmUa.js",
+      "_api-Ex-OWb9_.js",
+      "_GraphicStage-DdvAK1_6.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_x-BuuReZyC.js",
-      "_cast-Cf7jBcP-.js"
+      "_x-BKqD0jjZ.js",
+      "_cast-BfkRYBZ-.js"
     ],
     "css": [
       "assets/image-upload-BWzLKaKc.css"
@@ -313,65 +313,65 @@
     "file": "assets/landing-sections-Di6691CJ.js",
     "name": "landing-sections"
   },
-  "_play-CUMqztsq.js": {
-    "file": "assets/play-CUMqztsq.js",
+  "_play-Gy4yhq6z.js": {
+    "file": "assets/play-Gy4yhq6z.js",
     "name": "play",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_scroll-text-Dl8nD41D.js": {
-    "file": "assets/scroll-text-Dl8nD41D.js",
+  "_scroll-text-MsnZJdaB.js": {
+    "file": "assets/scroll-text-MsnZJdaB.js",
     "name": "scroll-text",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_search-BkcN4uUc.js": {
-    "file": "assets/search-BkcN4uUc.js",
+  "_search-BgsHhazv.js": {
+    "file": "assets/search-BgsHhazv.js",
     "name": "search",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_shield-check-CQ1qVbNa.js": {
-    "file": "assets/shield-check-CQ1qVbNa.js",
+  "_shield-check-BtAEszTk.js": {
+    "file": "assets/shield-check-BtAEszTk.js",
     "name": "shield-check",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_upload-D0rebTkP.js": {
-    "file": "assets/upload-D0rebTkP.js",
+  "_upload-C5dsthB3.js": {
+    "file": "assets/upload-C5dsthB3.js",
     "name": "upload",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_users-BZUiBdJA.js": {
-    "file": "assets/users-BZUiBdJA.js",
+  "_users-ZPqRl1OW.js": {
+    "file": "assets/users-ZPqRl1OW.js",
     "name": "users",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
-  "_vdoninja-sdk-BrIuasd_.js": {
-    "file": "assets/vdoninja-sdk-BrIuasd_.js",
+  "_vdoninja-sdk-GxlJqOPN.js": {
+    "file": "assets/vdoninja-sdk-GxlJqOPN.js",
     "name": "vdoninja-sdk",
     "isDynamicEntry": true,
     "imports": [
-      "_feed-B8-sbP4C.js"
+      "_feed-7H72FyTd.js"
     ]
   },
   "_workspace-card-image-CdQT2z5b.js": {
     "file": "assets/workspace-card-image-CdQT2z5b.js",
     "name": "workspace-card-image"
   },
-  "_x-BuuReZyC.js": {
-    "file": "assets/x-BuuReZyC.js",
+  "_x-BKqD0jjZ.js": {
+    "file": "assets/x-BKqD0jjZ.js",
     "name": "x",
     "imports": [
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_createLucideIcon-b6di1UHp.js"
     ]
   },
   "resources/css/studio-pattern.svg": {
@@ -379,23 +379,23 @@
     "src": "resources/css/studio-pattern.svg"
   },
   "resources/js/Pages/Admin.vue": {
-    "file": "assets/Admin-CoA4VVZI.js",
+    "file": "assets/Admin-F8cgAJOz.js",
     "name": "Admin",
     "src": "resources/js/Pages/Admin.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_admin-theme-Bfalxyzp.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_admin-theme-DtoAQsgX.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_shield-check-CQ1qVbNa.js",
-      "_arrow-up-right-F84ZIaG_.js",
-      "_scroll-text-Dl8nD41D.js",
-      "_users-BZUiBdJA.js",
-      "_credit-card-4ubi7w3I.js",
-      "_ThemePicker-BNUrc0vW.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_shield-check-BtAEszTk.js",
+      "_arrow-up-right-DBkcXoxD.js",
+      "_scroll-text-MsnZJdaB.js",
+      "_users-ZPqRl1OW.js",
+      "_credit-card-BVJnEm2d.js",
+      "_ThemePicker-BhjdTkMB.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_browser-storage-C1w9TbUA.js"
     ],
     "css": [
@@ -404,18 +404,18 @@
     ]
   },
   "resources/js/Pages/AdminAccessDenied.vue": {
-    "file": "assets/AdminAccessDenied-DnXqN4WR.js",
+    "file": "assets/AdminAccessDenied-tZ0TYAZE.js",
     "name": "AdminAccessDenied",
     "src": "resources/js/Pages/AdminAccessDenied.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_admin-theme-Bfalxyzp.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_admin-theme-DtoAQsgX.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_ThemePicker-BNUrc0vW.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_ThemePicker-BhjdTkMB.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_browser-storage-C1w9TbUA.js"
     ],
     "css": [
@@ -424,25 +424,25 @@
     ]
   },
   "resources/js/Pages/AdminAutomations.vue": {
-    "file": "assets/AdminAutomations-G7wGyKyV.js",
+    "file": "assets/AdminAutomations-_pj7Q0q-.js",
     "name": "AdminAutomations",
     "src": "resources/js/Pages/AdminAutomations.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AdminShell-IOfY4zG0.js",
+      "_AdminShell-KFmOLH-9.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_admin-theme-Bfalxyzp.js",
-      "_ThemePicker-BNUrc0vW.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_admin-theme-DtoAQsgX.js",
+      "_ThemePicker-BhjdTkMB.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_browser-storage-C1w9TbUA.js",
-      "_scroll-text-Dl8nD41D.js",
-      "_users-BZUiBdJA.js",
-      "_credit-card-4ubi7w3I.js",
-      "_shield-check-CQ1qVbNa.js",
-      "_arrow-up-right-F84ZIaG_.js"
+      "_scroll-text-MsnZJdaB.js",
+      "_users-ZPqRl1OW.js",
+      "_credit-card-BVJnEm2d.js",
+      "_shield-check-BtAEszTk.js",
+      "_arrow-up-right-DBkcXoxD.js"
     ],
     "css": [
       "assets/AdminAutomations-DIqgopE5.css",
@@ -450,26 +450,26 @@
     ]
   },
   "resources/js/Pages/AdminCampaigns.vue": {
-    "file": "assets/AdminCampaigns-CrRPdq2Z.js",
+    "file": "assets/AdminCampaigns-BTsjPf2y.js",
     "name": "AdminCampaigns",
     "src": "resources/js/Pages/AdminCampaigns.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AdminShell-IOfY4zG0.js",
-      "_ArticleBlockEditor-BDsTA1q4.js",
+      "_AdminShell-KFmOLH-9.js",
+      "_ArticleBlockEditor-BkQaJv6L.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_admin-theme-Bfalxyzp.js",
-      "_ThemePicker-BNUrc0vW.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_admin-theme-DtoAQsgX.js",
+      "_ThemePicker-BhjdTkMB.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_browser-storage-C1w9TbUA.js",
-      "_scroll-text-Dl8nD41D.js",
-      "_users-BZUiBdJA.js",
-      "_credit-card-4ubi7w3I.js",
-      "_shield-check-CQ1qVbNa.js",
-      "_arrow-up-right-F84ZIaG_.js"
+      "_scroll-text-MsnZJdaB.js",
+      "_users-ZPqRl1OW.js",
+      "_credit-card-BVJnEm2d.js",
+      "_shield-check-BtAEszTk.js",
+      "_arrow-up-right-DBkcXoxD.js"
     ],
     "css": [
       "assets/AdminCampaigns-Bz6s2npC.css",
@@ -477,56 +477,56 @@
     ]
   },
   "resources/js/Pages/AdminContent.vue": {
-    "file": "assets/AdminContent-DGLN6o0i.js",
+    "file": "assets/AdminContent-mKectSP6.js",
     "name": "AdminContent",
     "src": "resources/js/Pages/AdminContent.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_api-BDUwyg7Y.js",
+      "_api-Ex-OWb9_.js",
       "_workspace-card-image-CdQT2z5b.js",
       "_landing-sections-Di6691CJ.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_AdminShell-IOfY4zG0.js",
-      "_ArticleBlockEditor-BDsTA1q4.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_admin-theme-Bfalxyzp.js",
-      "_ThemePicker-BNUrc0vW.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_AdminShell-KFmOLH-9.js",
+      "_ArticleBlockEditor-BkQaJv6L.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_admin-theme-DtoAQsgX.js",
+      "_ThemePicker-BhjdTkMB.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_browser-storage-C1w9TbUA.js",
-      "_scroll-text-Dl8nD41D.js",
-      "_users-BZUiBdJA.js",
-      "_credit-card-4ubi7w3I.js",
-      "_shield-check-CQ1qVbNa.js",
-      "_arrow-up-right-F84ZIaG_.js"
+      "_scroll-text-MsnZJdaB.js",
+      "_users-ZPqRl1OW.js",
+      "_credit-card-BVJnEm2d.js",
+      "_shield-check-BtAEszTk.js",
+      "_arrow-up-right-DBkcXoxD.js"
     ],
     "css": [
-      "assets/AdminContent-B9ZREBoW.css",
+      "assets/AdminContent-Dm8liqKf.css",
       "assets/BrandLogo-DoJ033lg.css"
     ]
   },
   "resources/js/Pages/AdminManagement.vue": {
-    "file": "assets/AdminManagement-3zcUDuvW.js",
+    "file": "assets/AdminManagement-0VfRfAgU.js",
     "name": "AdminManagement",
     "src": "resources/js/Pages/AdminManagement.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AdminShell-IOfY4zG0.js",
-      "_CuePathGlyph-BRwDjmOX.js",
+      "_AdminShell-KFmOLH-9.js",
+      "_CuePathGlyph-CbFueqTR.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_admin-theme-Bfalxyzp.js",
-      "_ThemePicker-BNUrc0vW.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_admin-theme-DtoAQsgX.js",
+      "_ThemePicker-BhjdTkMB.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_browser-storage-C1w9TbUA.js",
-      "_scroll-text-Dl8nD41D.js",
-      "_users-BZUiBdJA.js",
-      "_credit-card-4ubi7w3I.js",
-      "_shield-check-CQ1qVbNa.js",
-      "_arrow-up-right-F84ZIaG_.js"
+      "_scroll-text-MsnZJdaB.js",
+      "_users-ZPqRl1OW.js",
+      "_credit-card-BVJnEm2d.js",
+      "_shield-check-BtAEszTk.js",
+      "_arrow-up-right-DBkcXoxD.js"
     ],
     "css": [
       "assets/AdminManagement-C20QP-66.css",
@@ -534,18 +534,18 @@
     ]
   },
   "resources/js/Pages/AdminVerification.vue": {
-    "file": "assets/AdminVerification-Xgc0V7fn.js",
+    "file": "assets/AdminVerification-Bn9w-UGy.js",
     "name": "AdminVerification",
     "src": "resources/js/Pages/AdminVerification.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_admin-theme-Bfalxyzp.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_admin-theme-DtoAQsgX.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_ThemePicker-BNUrc0vW.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_ThemePicker-BhjdTkMB.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_browser-storage-C1w9TbUA.js"
     ],
     "css": [
@@ -554,19 +554,19 @@
     ]
   },
   "resources/js/Pages/Auth.vue": {
-    "file": "assets/Auth-Y37kIBkj.js",
+    "file": "assets/Auth-BtU6fAg-.js",
     "name": "Auth",
     "src": "resources/js/Pages/Auth.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_CuePathGlyph-BRwDjmOX.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_CuePathGlyph-CbFueqTR.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_arrow-right-CasG1Amg.js",
-      "_createLucideIcon-1SZ2pTsR.js",
-      "_eye-Br7TWvGT.js",
-      "_arrow-up-right-F84ZIaG_.js"
+      "_arrow-right-CxwYOfBi.js",
+      "_createLucideIcon-b6di1UHp.js",
+      "_eye-Ddz0R0Mk.js",
+      "_arrow-up-right-DBkcXoxD.js"
     ],
     "css": [
       "assets/Auth-Dv1h1kxV.css",
@@ -574,70 +574,70 @@
     ]
   },
   "resources/js/Pages/Billing.vue": {
-    "file": "assets/Billing-DiuRQYls.js",
+    "file": "assets/Billing-C9DOTItj.js",
     "name": "Billing",
     "src": "resources/js/Pages/Billing.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StudioLiveFeatures-BEq4rcU4.js",
-      "_PublicNavigation-DfdOMt5u.js",
-      "_StudioPlanBenefits-0KE5LcKc.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_PublicSeo-8cjSagQQ.js",
-      "_ManagedFaqs-BXdUlP-S.js",
+      "_StudioLiveFeatures-BbyUQCTS.js",
+      "_PublicNavigation--tRZq3jx.js",
+      "_StudioPlanBenefits-HH1eaQGk.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_PublicSeo-DRwGSinD.js",
+      "_ManagedFaqs-D_VbRPTk.js",
       "_browser-storage-C1w9TbUA.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_arrow-left-iEZ0HMtV.js",
-      "_check-BIF4cK87.js",
-      "_credit-card-4ubi7w3I.js",
-      "_x-BuuReZyC.js",
-      "_createLucideIcon-1SZ2pTsR.js",
+      "_arrow-left-BUbOWWen.js",
+      "_check-BgZ9ogrn.js",
+      "_credit-card-BVJnEm2d.js",
+      "_x-BKqD0jjZ.js",
+      "_createLucideIcon-b6di1UHp.js",
       "_landing-sections-Di6691CJ.js"
     ],
     "css": [
-      "assets/Billing-BrqvBDgu.css",
+      "assets/Billing-BmnBAIH2.css",
       "assets/BrandLogo-DoJ033lg.css"
     ]
   },
   "resources/js/Pages/Blog.vue": {
-    "file": "assets/Blog-i80c8DfH.js",
+    "file": "assets/Blog-CZdXYgcz.js",
     "name": "Blog",
     "src": "resources/js/Pages/Blog.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_PublicNavigation-DfdOMt5u.js",
+      "_PublicNavigation--tRZq3jx.js",
       "resources/js/app.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_PublicSeo-8cjSagQQ.js",
-      "_ManagedFaqs-BXdUlP-S.js",
-      "_x-BuuReZyC.js",
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_PublicSeo-DRwGSinD.js",
+      "_ManagedFaqs-D_VbRPTk.js",
+      "_x-BKqD0jjZ.js",
+      "_createLucideIcon-b6di1UHp.js"
     ],
     "css": [
-      "assets/Blog-XzzdvZeZ.css",
+      "assets/Blog-Ba00squO.css",
       "assets/BrandLogo-DoJ033lg.css"
     ]
   },
   "resources/js/Pages/Companion.vue": {
-    "file": "assets/Companion-BRVUlkf1.js",
+    "file": "assets/Companion-DSRPRgia.js",
     "name": "Companion",
     "src": "resources/js/Pages/Companion.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_image-upload-CVIExTzL.js",
-      "_GraphicStage-C8fuRmUa.js",
+      "_image-upload-DYaU4LTi.js",
+      "_GraphicStage-DdvAK1_6.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_api-BDUwyg7Y.js",
-      "_CuePathGlyph-BRwDjmOX.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_arrow-left-iEZ0HMtV.js",
-      "_arrow-right-CasG1Amg.js",
-      "_upload-D0rebTkP.js",
-      "_createLucideIcon-1SZ2pTsR.js",
-      "_x-BuuReZyC.js",
-      "_cast-Cf7jBcP-.js"
+      "_api-Ex-OWb9_.js",
+      "_CuePathGlyph-CbFueqTR.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_arrow-left-BUbOWWen.js",
+      "_arrow-right-CxwYOfBi.js",
+      "_upload-C5dsthB3.js",
+      "_createLucideIcon-b6di1UHp.js",
+      "_x-BKqD0jjZ.js",
+      "_cast-BfkRYBZ-.js"
     ],
     "css": [
       "assets/Companion-Cc1Fgq1T.css",
@@ -645,13 +645,13 @@
     ]
   },
   "resources/js/Pages/ContentPreview.vue": {
-    "file": "assets/ContentPreview-Ch4aJVbT.js",
+    "file": "assets/ContentPreview-BEm-OrIz.js",
     "name": "ContentPreview",
     "src": "resources/js/Pages/ContentPreview.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_PublicSeo-8cjSagQQ.js",
-      "_ManagedFaqs-BXdUlP-S.js",
+      "_PublicSeo-DRwGSinD.js",
+      "_ManagedFaqs-D_VbRPTk.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
       "resources/js/app.js"
     ],
@@ -660,13 +660,13 @@
     ]
   },
   "resources/js/Pages/EmailPreferences.vue": {
-    "file": "assets/EmailPreferences-BoUgFFG1.js",
+    "file": "assets/EmailPreferences-LrA1s3XT.js",
     "name": "EmailPreferences",
     "src": "resources/js/Pages/EmailPreferences.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_BrandLogo-BUWv0nF1.js",
+      "_BrandLogo-yU0cTLI4.js",
       "__plugin-vue_export-helper-DlAUqK2U.js"
     ],
     "css": [
@@ -675,13 +675,13 @@
     ]
   },
   "resources/js/Pages/JoinTeam.vue": {
-    "file": "assets/JoinTeam-D7nabCTp.js",
+    "file": "assets/JoinTeam-DkJm7xtP.js",
     "name": "JoinTeam",
     "src": "resources/js/Pages/JoinTeam.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_BrandLogo-BUWv0nF1.js",
+      "_BrandLogo-yU0cTLI4.js",
       "__plugin-vue_export-helper-DlAUqK2U.js"
     ],
     "css": [
@@ -690,13 +690,13 @@
     ]
   },
   "resources/js/Pages/LegalPage.vue": {
-    "file": "assets/LegalPage-C7I3Fro0.js",
+    "file": "assets/LegalPage-DbMatvrq.js",
     "name": "LegalPage",
     "src": "resources/js/Pages/LegalPage.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_BrandLogo-BUWv0nF1.js",
-      "_PublicSeo-8cjSagQQ.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_PublicSeo-DRwGSinD.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
       "resources/js/app.js"
     ],
@@ -706,16 +706,16 @@
     ]
   },
   "resources/js/Pages/Output.vue": {
-    "file": "assets/Output-B9ySSrkG.js",
+    "file": "assets/Output-D1Ie7ySX.js",
     "name": "Output",
     "src": "resources/js/Pages/Output.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_GraphicStage-C8fuRmUa.js",
-      "_feed-B8-sbP4C.js",
-      "_api-BDUwyg7Y.js"
+      "_GraphicStage-DdvAK1_6.js",
+      "_feed-7H72FyTd.js",
+      "_api-Ex-OWb9_.js"
     ],
     "dynamicImports": [
       "../../../Users/dataphytefoundation/Herd/cuepath/node_modules/hls.js/dist/hls.mjs"
@@ -725,84 +725,84 @@
     ]
   },
   "resources/js/Pages/Projector.vue": {
-    "file": "assets/Projector-JBZrsQcW.js",
+    "file": "assets/Projector-BiuLmfVq.js",
     "name": "Projector",
     "src": "resources/js/Pages/Projector.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_GraphicStage-C8fuRmUa.js",
-      "_feed-B8-sbP4C.js",
+      "_GraphicStage-DdvAK1_6.js",
+      "_feed-7H72FyTd.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_createLucideIcon-1SZ2pTsR.js",
-      "_api-BDUwyg7Y.js"
+      "_createLucideIcon-b6di1UHp.js",
+      "_api-Ex-OWb9_.js"
     ],
     "css": [
       "assets/Projector-BGf8VSE4.css"
     ]
   },
   "resources/js/Pages/PublicDestination.vue": {
-    "file": "assets/PublicDestination-D58u9MHG.js",
+    "file": "assets/PublicDestination-CNte7Kpp.js",
     "name": "PublicDestination",
     "src": "resources/js/Pages/PublicDestination.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_PublicNavigation-DfdOMt5u.js",
-      "_PublicSeo-8cjSagQQ.js",
+      "_PublicNavigation--tRZq3jx.js",
+      "_PublicSeo-DRwGSinD.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
       "resources/js/app.js",
-      "_x-BuuReZyC.js",
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_x-BKqD0jjZ.js",
+      "_createLucideIcon-b6di1UHp.js"
     ],
     "css": [
-      "assets/PublicDestination-B_YFD7QU.css"
+      "assets/PublicDestination-DrdMe5PH.css"
     ]
   },
   "resources/js/Pages/PublicSite.vue": {
-    "file": "assets/PublicSite-BsdG0Lc8.js",
+    "file": "assets/PublicSite-CMcrDK31.js",
     "name": "PublicSite",
     "src": "resources/js/Pages/PublicSite.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_StudioLiveFeatures-BEq4rcU4.js",
+      "_StudioLiveFeatures-BbyUQCTS.js",
       "resources/js/app.js",
-      "_PublicNavigation-DfdOMt5u.js",
+      "_PublicNavigation--tRZq3jx.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_x-BuuReZyC.js",
-      "_StudioPlanBenefits-0KE5LcKc.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_CuePathGlyph-BRwDjmOX.js",
-      "_PublicSeo-8cjSagQQ.js",
+      "_x-BKqD0jjZ.js",
+      "_StudioPlanBenefits-HH1eaQGk.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_CuePathGlyph-CbFueqTR.js",
+      "_PublicSeo-DRwGSinD.js",
       "_workspace-card-image-CdQT2z5b.js",
       "_landing-sections-Di6691CJ.js",
-      "_arrow-right-CasG1Amg.js",
-      "_arrow-up-right-F84ZIaG_.js",
-      "_users-BZUiBdJA.js",
-      "_cast-Cf7jBcP-.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js",
-      "_play-CUMqztsq.js"
+      "_arrow-right-CxwYOfBi.js",
+      "_arrow-up-right-DBkcXoxD.js",
+      "_users-ZPqRl1OW.js",
+      "_cast-BfkRYBZ-.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js",
+      "_play-Gy4yhq6z.js"
     ],
     "css": [
-      "assets/PublicSite-DIgoCeRm.css",
+      "assets/PublicSite-CNX4XViX.css",
       "assets/BrandLogo-DoJ033lg.css"
     ]
   },
   "resources/js/Pages/SongImport.vue": {
-    "file": "assets/SongImport-B-X0dFCv.js",
+    "file": "assets/SongImport-CambohiX.js",
     "name": "SongImport",
     "src": "resources/js/Pages/SongImport.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_api-BDUwyg7Y.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_api-Ex-OWb9_.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_arrow-left-iEZ0HMtV.js",
-      "_upload-D0rebTkP.js",
-      "_search-BkcN4uUc.js",
-      "_check-BIF4cK87.js",
-      "_createLucideIcon-1SZ2pTsR.js"
+      "_arrow-left-BUbOWWen.js",
+      "_upload-C5dsthB3.js",
+      "_search-BgsHhazv.js",
+      "_check-BgZ9ogrn.js",
+      "_createLucideIcon-b6di1UHp.js"
     ],
     "css": [
       "assets/SongImport-DN5l1-tL.css",
@@ -810,39 +810,39 @@
     ]
   },
   "resources/js/Pages/Studio.vue": {
-    "file": "assets/Studio-DgU6klNP.js",
+    "file": "assets/Studio-BO0PKa8T.js",
     "name": "Studio",
     "src": "resources/js/Pages/Studio.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_image-upload-CVIExTzL.js",
-      "_CuePathGlyph-BRwDjmOX.js",
-      "_api-BDUwyg7Y.js",
+      "_image-upload-DYaU4LTi.js",
+      "_CuePathGlyph-CbFueqTR.js",
+      "_api-Ex-OWb9_.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_createLucideIcon-1SZ2pTsR.js",
-      "_BrandLogo-BUWv0nF1.js",
-      "_ThemePicker-BNUrc0vW.js",
+      "_createLucideIcon-b6di1UHp.js",
+      "_BrandLogo-yU0cTLI4.js",
+      "_ThemePicker-BhjdTkMB.js",
       "_browser-storage-C1w9TbUA.js",
-      "_GraphicStage-C8fuRmUa.js",
-      "_search-BkcN4uUc.js",
-      "_play-CUMqztsq.js",
-      "_users-BZUiBdJA.js",
-      "_x-BuuReZyC.js",
-      "_StudioLiveFeatures-BEq4rcU4.js",
-      "_upload-D0rebTkP.js",
-      "_arrow-up-right-F84ZIaG_.js",
-      "_eye-Br7TWvGT.js",
-      "_shield-check-CQ1qVbNa.js",
-      "_check-BIF4cK87.js",
-      "_feed-B8-sbP4C.js",
-      "_credit-card-4ubi7w3I.js",
-      "_cast-Cf7jBcP-.js"
+      "_GraphicStage-DdvAK1_6.js",
+      "_search-BgsHhazv.js",
+      "_play-Gy4yhq6z.js",
+      "_users-ZPqRl1OW.js",
+      "_x-BKqD0jjZ.js",
+      "_StudioLiveFeatures-BbyUQCTS.js",
+      "_upload-C5dsthB3.js",
+      "_arrow-up-right-DBkcXoxD.js",
+      "_eye-Ddz0R0Mk.js",
+      "_shield-check-BtAEszTk.js",
+      "_check-BgZ9ogrn.js",
+      "_feed-7H72FyTd.js",
+      "_credit-card-BVJnEm2d.js",
+      "_cast-BfkRYBZ-.js"
     ],
     "dynamicImports": [
       "../../../Users/dataphytefoundation/Herd/cuepath/node_modules/livekit-client/dist/livekit-client.esm.mjs",
-      "_browser-B60iO7Q-.js",
-      "_vdoninja-sdk-BrIuasd_.js",
+      "_browser-BKXEcsy4.js",
+      "_vdoninja-sdk-GxlJqOPN.js",
       "../../../Users/dataphytefoundation/Herd/cuepath/node_modules/livekit-client/dist/livekit-client.esm.mjs"
     ],
     "css": [
@@ -851,7 +851,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-gCEBsgkm.js",
+    "file": "assets/app-BnZ5EUCd.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,

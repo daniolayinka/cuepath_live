@@ -28,6 +28,7 @@ const props = defineProps({
     uploadUrl: String,
     coverPreviewUrl: String,
     socialPreviewUrl: String,
+    defaultCanonical: String,
     draftBodyHtml: String,
     isLegalPage: Boolean,
     campaignCreateUrl: String,
@@ -102,8 +103,8 @@ watch(
 async function replaceImage(image, slot, key = "") {
     if (!image || upload.processing) return;
     Object.assign(upload, { slot, key, error: "", message: "" });
-    if (image.size > 5 * 1024 * 1024) {
-        upload.error = "Choose an image of 5 MB or less.";
+    if (image.size > 2_000_000) {
+        upload.error = "Choose an image of 2 MB or less.";
         return;
     }
 
@@ -490,7 +491,7 @@ const date = (value) =>
                             @change="uploadImage($event, 'cover')"
                         />
                         <p class="help">
-                            JPG, PNG or WebP, up to 5 MB. Editorial images are
+                            JPG, PNG or WebP, up to 2 MB. Editorial images are
                             separate from customer libraries.
                         </p>
                         <template v-if="form.cover_image_id"
@@ -549,7 +550,7 @@ const date = (value) =>
                             id="canonical-url"
                             v-model="form.canonical_url"
                             type="url"
-                            placeholder="Leave blank for the normal public URL"
+                            :placeholder="defaultCanonical || 'Leave blank for the normal public URL'"
                         />
                         <p
                             v-if="form.errors.canonical_url"
