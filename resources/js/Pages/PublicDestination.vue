@@ -136,6 +136,7 @@ function slide(direction) {
   gap: 5%;
 }
 .intro img {
+  aspect-ratio: 16 / 9;
   width: 100%;
   max-height: 400px;
   object-fit: contain;
