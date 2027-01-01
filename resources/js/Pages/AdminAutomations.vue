@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { Link, useForm } from "@inertiajs/vue3";
 import AdminShell from "../Components/AdminShell.vue";
 const props = defineProps({
+    canManageRules: Boolean,
     navigation: Array,
     staffRole: String,
     urls: Object,
@@ -77,7 +78,7 @@ function act(value) {
         :urls="urls"
         section="marketing"
         title="Automated reminders"
-        badge="Administrator approval"
+        :badge="canManageRules ? 'Manager approval' : 'View reminders'"
     >
         <p v-if="status" role="status" class="notice">{{ status }}</p>
         <p class="intro">
@@ -90,7 +91,9 @@ function act(value) {
         <div class="toolbar">
             <Link :href="urls.marketing">← Customer journey</Link
             ><Link :href="urls.operations">Check email readiness →</Link
-            ><button type="button" @click="edit(null)">Create reminder</button>
+            ><button v-if="canManageRules" type="button" @click="edit(null)">
+                Create reminder
+            </button>
         </div>
         <section class="panel">
             <h2>Reminder rules</h2>
@@ -110,7 +113,11 @@ function act(value) {
                     >
                 </div>
                 <div class="toolbar">
-                    <button type="button" @click="edit(rule)">
+                    <button
+                        v-if="canManageRules"
+                        type="button"
+                        @click="edit(rule)"
+                    >
                         Edit {{ rule.name }}</button
                     ><Link
                         v-if="rule.latest_campaign_id"
@@ -120,7 +127,7 @@ function act(value) {
                 </div>
             </article>
         </section>
-        <form class="panel" @submit.prevent="save">
+        <form v-if="canManageRules" class="panel" @submit.prevent="save">
             <h2>{{ selected ? "Edit reminder" : "Create reminder" }}</h2>
             <div class="grid">
                 <label

@@ -1,5 +1,6 @@
 <script setup>
-import { computed, watch } from "vue";
+import { api } from "../lib/api";
+import { computed, ref, watch } from "vue";
 import { Link, useForm } from "@inertiajs/vue3";
 import AdminShell from "../Components/AdminShell.vue";
 import CuePathGlyph from "../Components/CuePathGlyph.vue";
@@ -21,10 +22,14 @@ const props = defineProps({
     target: Object,
     access: Object,
     canManageAccounts: Boolean,
+    canGrant: Boolean,
+    canSend: Boolean,
+    protectedTarget: Boolean,
     roleOptions: Array,
     members: Array,
     actionUrl: String,
     recoveryUrl: String,
+    revealUrl: String,
     customers: Object,
     stageCounts: Object,
     events: Array,
@@ -39,6 +44,26 @@ const props = defineProps({
     followupCounts: Array,
     appUrl: String,
 });
+const caseReference = ref("");
+const revealedEmail = ref("");
+const revealError = ref("");
+watch(
+    () => props.target?.id,
+    () => {
+        caseReference.value = revealedEmail.value = revealError.value = "";
+    },
+);
+async function revealEmail() {
+    const url = props.revealUrl;
+    try {
+        const result = await api(url, "POST", {
+            case_reference: caseReference.value,
+        });
+        if (props.revealUrl === url) revealedEmail.value = result.email;
+    } catch (error) {
+        if (props.revealUrl === url) revealError.value = error.message;
+    }
+}
 const titles = {
     plans: "Plans",
     account: "Account management",
@@ -47,16 +72,25 @@ const titles = {
 };
 const title = computed(() => titles[props.section]);
 const studioFeatureGlyphs = new Set([
-    "lower_third", "excerpt", "song", "transcribe", "ticker", "video", "file",
+    "lower_third",
+    "excerpt",
+    "song",
+    "transcribe",
+    "ticker",
+    "video",
+    "file",
 ]);
 const planFields = () => ({
     slug: props.selectedPlan?.slug || "",
     name: props.selectedPlan?.name || "",
     monthly_naira: (props.selectedPlan?.monthly_amount || 0) / 100,
     annual_naira: (props.selectedPlan?.annual_amount || 0) / 100,
-    live_monthly_naira: (props.selectedPlan?.studio_live?.future_monthly_amount || 0) / 100,
-    live_annual_naira: (props.selectedPlan?.studio_live?.future_annual_amount || 0) / 100,
-    live_effective_at: props.selectedPlan?.studio_live?.effective_at?.slice(0, 16) || "",
+    live_monthly_naira:
+        (props.selectedPlan?.studio_live?.future_monthly_amount || 0) / 100,
+    live_annual_naira:
+        (props.selectedPlan?.studio_live?.future_annual_amount || 0) / 100,
+    live_effective_at:
+        props.selectedPlan?.studio_live?.effective_at?.slice(0, 16) || "",
     storage_gb: (props.selectedPlan?.storage_bytes || 2e9) / 1e9,
     additional_members: props.selectedPlan?.additional_members ?? 2,
     features: props.selectedPlan?.features || ["song"],
@@ -263,9 +297,23 @@ const stages = [
                                 step="0.01"
                                 required /></label
                         ><label
-                            >Studio Live monthly (₦)<input v-model="planForm.live_monthly_naira" type="number" min="0" step="0.01" required /></label
-                        ><label>Studio Live annual (₦)<input v-model="planForm.live_annual_naira" type="number" min="0" step="0.01" required /></label
-                        ><label>Live price effective from (UTC)<input v-model="planForm.live_effective_at" type="datetime-local" /></label
+                            >Studio Live monthly (₦)<input
+                                v-model="planForm.live_monthly_naira"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                required /></label
+                        ><label
+                            >Studio Live annual (₦)<input
+                                v-model="planForm.live_annual_naira"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                required /></label
+                        ><label
+                            >Live price effective from (UTC)<input
+                                v-model="planForm.live_effective_at"
+                                type="datetime-local" /></label
                         ><label
                             >Storage (GB)<input
                                 v-model="planForm.storage_gb"
@@ -284,8 +332,11 @@ const stages = [
                         /></label>
                     </div>
                     <p class="help">
-                        Studio Live is optional. A positive price requires the owner's choice at manual renewal.
-                        <span v-if="selectedPlan?.studio_live?.beta">Current offer: ₦0 · Beta Features.</span>
+                        Studio Live is optional. A positive price requires the
+                        owner's choice at manual renewal.
+                        <span v-if="selectedPlan?.studio_live?.beta"
+                            >Current offer: ₦0 · Beta Features.</span
+                        >
                     </p>
                     <fieldset>
                         <legend>Included features</legend>
@@ -302,7 +353,11 @@ const stages = [
                                 /><CuePathGlyph
                                     v-if="studioFeatureGlyphs.has(feature)"
                                     :name="feature"
-                                    :variant="planForm.features.includes(feature) ? 'solid' : 'outline'"
+                                    :variant="
+                                        planForm.features.includes(feature)
+                                            ? 'solid'
+                                            : 'outline'
+                                    "
                                     :size="16"
                                 />{{ label(feature) }}</label
                             >
@@ -326,9 +381,10 @@ const stages = [
                         ></textarea>
                     </label>
                     <p class="help">
-                        Bible presentation is free for every workspace. Retiring a plan
-                        stops new purchases; existing access is preserved.
-                        Server storage cap: {{ hardStorageLimit / 1e9 }} GB.
+                        Bible presentation is free for every workspace. Retiring
+                        a plan stops new purchases; existing access is
+                        preserved. Server storage cap:
+                        {{ hardStorageLimit / 1e9 }} GB.
                     </p>
                     <p
                         v-for="(error, key) in planForm.errors"
@@ -358,7 +414,7 @@ const stages = [
                     </div>
                     <div>
                         <small>Platform role</small
-                        ><strong>{{ target.staff_role || "Customer" }}</strong>
+                        ><strong>{{ target.display_role }}</strong>
                     </div>
                     <div>
                         <small>Email</small
@@ -402,8 +458,24 @@ const stages = [
                     </div>
                 </div>
             </section>
+            <form
+                v-if="revealUrl"
+                class="management-panel"
+                @submit.prevent="revealEmail"
+            >
+                <label
+                    >Support case reference<input
+                        v-model="caseReference"
+                        required
+                        pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,63}"
+                        maxlength="64"
+                /></label>
+                <button type="submit">Reveal account email</button>
+                <output>{{ revealedEmail }}</output>
+                <p v-if="revealError" role="alert">{{ revealError }}</p>
+            </form>
             <div class="management-grid">
-                <section class="management-panel">
+                <section v-if="!protectedTarget" class="management-panel">
                     <h2>Account actions</h2>
                     <form
                         @submit.prevent="
@@ -444,13 +516,17 @@ const stages = [
                                         Change platform role
                                     </option>
                                     <option
-                                        v-if="!target.account_owner_id"
+                                        v-if="
+                                            canGrant && !target.account_owner_id
+                                        "
                                         value="grant_access"
                                     >
                                         Grant / extend complimentary access
                                     </option>
                                     <option
-                                        v-if="!target.account_owner_id"
+                                        v-if="
+                                            canGrant && !target.account_owner_id
+                                        "
                                         value="revoke_access"
                                     >
                                         Revoke complimentary access
@@ -524,7 +600,7 @@ const stages = [
                         </button>
                     </form>
                 </section>
-                <section class="management-panel">
+                <section v-if="!protectedTarget" class="management-panel">
                     <h2>Password recovery</h2>
                     <p class="help">
                         Send the normal password reset email to the account
@@ -635,7 +711,7 @@ const stages = [
                     >Search customers<input
                         v-model="filterForm.search"
                         maxlength="100"
-                        placeholder="Name or email" /></label
+                        placeholder="Name" /></label
                 ><button :disabled="filterForm.processing">
                     Filter customers
                 </button>
@@ -656,8 +732,11 @@ const stages = [
                             :key="customer.id"
                         >
                             <td>
-                                <Link :href="customer.account_url"
+                                <Link
+                                    v-if="customer.account_url"
+                                    :href="customer.account_url"
                                     ><strong>{{ customer.name }}</strong></Link
+                                ><strong v-else>{{ customer.name }}</strong
                                 ><small>{{ customer.email }}</small
                                 ><small
                                     >Joined
@@ -812,13 +891,16 @@ const stages = [
                     <p class="help">Reason: {{ message.reason }}</p>
                     <div class="button-row">
                         <button
-                            v-if="message.status === 'draft'"
+                            v-if="canSend && message.status === 'draft'"
                             :disabled="messageAction.processing"
                             @click="act(message, 'queue')"
                         >
                             Queue reviewed email</button
                         ><button
-                            v-if="['draft', 'queued'].includes(message.status)"
+                            v-if="
+                                canSend &&
+                                ['draft', 'queued'].includes(message.status)
+                            "
                             class="secondary"
                             :disabled="messageAction.processing"
                             @click="act(message, 'cancel')"

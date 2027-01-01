@@ -149,8 +149,7 @@ const details = (value) =>
                               : section === "audit"
                                 ? "Audit records"
                                 : "Operational overview"
-                    }}</span
-                    ><AdminAppearance v-model="theme" />
+                    }}</span><AdminAppearance v-model="theme" />
                 </div>
             </header>
             <p v-if="status" role="status" class="note">{{ status }}</p>
@@ -193,7 +192,11 @@ const details = (value) =>
                 <form
                     v-if="section === 'accounts'"
                     class="search"
-                    @submit.prevent="searchForm.get(urls.accounts)"
+                    @submit.prevent="
+                        searchForm.search.includes('@')
+                            ? searchForm.post(urls.lookup)
+                            : searchForm.get(urls.accounts)
+                    "
                 >
                     <label for="account-search">Find an account</label>
                     <div>

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\SquadPayments;
+use App\StaffAccess;
 use App\WorkspaceAccess;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +69,7 @@ class PlatformManagementTest extends TestCase
     public function test_unauthorized_roles_cannot_manage_plans_roles_or_grants(): void
     {
         $target = User::factory()->create();
-        foreach (['support', 'editor', 'publisher'] as $role) {
+        foreach (['support', 'editorial_executive', 'editorial_manager'] as $role) {
             $this->staff(User::factory()->create(['staff_role' => $role]));
             $this->get('/admin/plans')->assertForbidden();
             $this->post('/admin/plans', $this->planData())->assertForbidden();
@@ -78,14 +79,52 @@ class PlatformManagementTest extends TestCase
         }
     }
 
+    public function test_super_authority_requires_the_bound_identity_and_lower_roles_cannot_change_it(): void
+    {
+        Notification::fake();
+        $principal = User::factory()->create(['email' => 'teaminventivo22@gmail.com', 'staff_role' => 'administrator']);
+        $this->assertFalse(StaffAccess::isSuper($principal));
+        DB::table('super_admin_principal')->insert(['id' => 1, 'user_id' => $principal->id]);
+        $this->assertTrue(StaffAccess::isSuper($principal));
+        $customer = User::factory()->create(['complimentary_until' => now()->addMonth()]);
+        foreach (['revoke_access', 'grant_access'] as $action) {
+            $this->postJson('/admin/accounts/'.$customer->id.'/action', $this->action($action, ['plan_slug' => 'paid', 'expires_at' => now()->addYear()->format('Y-m-d\TH:i')]))->assertForbidden();
+        }
+        foreach (['administrator', 'support'] as $role) {
+            $this->staff(User::factory()->create(['staff_role' => $role]));
+            $this->postJson('/admin/accounts/'.$principal->id.'/action', $this->action('revoke_sessions'))->assertForbidden();
+            $this->postJson('/admin/accounts/'.$principal->id.'/recovery', ['reason' => 'Recovery case'])->assertForbidden();
+        }
+        Notification::assertNothingSent();
+        $this->artisan('admin:staff', ['email' => $principal->email, 'role' => 'revoke', '--reason' => 'Attempted reassignment'])->assertFailed();
+        $principal->forceFill(['email' => 'changed@example.test'])->save();
+        $replacement = User::factory()->create(['email' => 'teaminventivo22@gmail.com', 'staff_role' => 'administrator']);
+        $this->assertFalse(StaffAccess::isSuper($replacement));
+        $this->assertFalse(StaffAccess::isSuper($principal));
+    }
+
+    public function test_customer_email_disclosure_is_single_account_case_linked_and_audited(): void
+    {
+        $customer = User::factory()->create(['name' => 'example@example.test', 'email' => 'example@example.test']);
+        $support = User::factory()->create(['staff_role' => 'support']);
+        $this->staff($support)->get('/admin/accounts/'.$customer->id)->assertOk()->assertDontSee($customer->email);
+        $url = '/admin/accounts/'.$customer->id.'/email-reveal';
+        $this->postJson($url)->assertJsonValidationErrors('case_reference');
+        $response = $this->postJson($url, ['case_reference' => 'SUP-123'])->assertOk()->assertExactJson(['email' => $customer->email]);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertDatabaseHas('admin_audit_events', ['action' => 'account.email.reveal', 'actor_id' => $support->id, 'target_user_id' => $customer->id, 'details->case_reference' => 'SUP-123']);
+        $this->get('/admin/accounts/'.$customer->id)->assertDontSee($customer->email);
+        $this->staff(User::factory()->create(['staff_role' => 'marketing_manager']))->postJson($url, ['case_reference' => 'CASE-999'])->assertForbidden();
+    }
+
     public function test_role_promotion_revocation_and_self_protection_are_audited(): void
     {
         $target = User::factory()->create();
-        $this->post('/admin/accounts/'.$target->id.'/action', $this->action('role', ['role' => 'editor']))->assertRedirect();
-        $this->assertSame('editor', $target->fresh()->staff_role);
+        $this->post('/admin/accounts/'.$target->id.'/action', $this->action('role', ['role' => 'editorial_executive']))->assertRedirect();
+        $this->assertSame('editorial_executive', $target->fresh()->staff_role);
         $this->assertSame(1, $target->fresh()->staff_access_version);
         $this->assertDatabaseHas('admin_audit_events', ['action' => 'account.role', 'target_user_id' => $target->id]);
-        $this->postJson('/admin/accounts/'.$this->admin->id.'/action', $this->action('role', ['role' => 'customer']))->assertUnprocessable()->assertJsonValidationErrors('action');
+        $this->postJson('/admin/accounts/'.$this->admin->id.'/action', $this->action('role', ['role' => 'customer']))->assertForbidden();
         $this->postJson('/admin/accounts/'.$target->id.'/action', $this->action('role', ['role' => 'customer']))->assertUnprocessable()->assertJsonValidationErrors('version');
         $this->post('/admin/accounts/'.$target->id.'/action', $this->action('role', ['role' => 'customer', 'version' => 1]))->assertRedirect();
         $this->assertNull($target->fresh()->staff_role);
@@ -113,6 +152,8 @@ class PlatformManagementTest extends TestCase
     public function test_complimentary_access_does_not_create_receipts_or_revoke_paid_access(): void
     {
         config(['billing.enforce' => true]);
+        $this->admin->update(['email' => 'teaminventivo22@gmail.com']);
+        DB::table('super_admin_principal')->insert(['id' => 1, 'user_id' => $this->admin->id]);
         $owner = User::factory()->create(['paid_until' => now()->addDays(10)]);
         $paidUntil = $owner->paid_until->toDateTimeString();
         $this->post('/admin/accounts/'.$owner->id.'/action', $this->action('grant_access', ['plan_slug' => 'paid', 'expires_at' => now()->addMonth()->timezone('Africa/Lagos')->format('Y-m-d\TH:i')]))->assertRedirect();

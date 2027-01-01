@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 class ManageStaffAccess extends Command
 {
-    protected $signature = 'admin:staff {email : Existing account email} {role : administrator, support, editor, publisher, or revoke} {--reason= : Required reason for the change}';
+    protected $signature = 'admin:staff {email : Existing account email} {role : Departmental staff role, administrator, support, or revoke} {--reason= : Required reason for the change}';
 
     protected $description = 'Grant or revoke staff access for an existing verified account and audit the change';
 
@@ -26,7 +26,7 @@ class ManageStaffAccess extends Command
         }
         $changed = DB::transaction(function () use ($role, $reason): bool {
             $user = User::where('email', Str::lower(trim($this->argument('email'))))->lockForUpdate()->first();
-            if (! $user || ($role !== 'revoke' && (! $user->is_active || ! $user->hasVerifiedEmail()))) {
+            if (! $user || StaffAccess::isSuperPrincipal($user) || ($role !== 'revoke' && (! $user->is_active || ! $user->hasVerifiedEmail()))) {
                 return false;
             }
             $before = $user->staff_role;

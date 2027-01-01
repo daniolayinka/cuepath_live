@@ -55,13 +55,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureStaffAccess::c
             Route::put('/campaigns/{campaign}', [AdminCampaignController::class, 'update'])->whereNumber('campaign')->name('campaigns.update');
             Route::get('/campaigns/{campaign}/preview', [AdminCampaignController::class, 'preview'])->whereNumber('campaign')->name('campaigns.preview');
             Route::post('/campaigns/{campaign}/action', [AdminCampaignController::class, 'action'])->whereNumber('campaign')->middleware('can:admin.send_campaigns')->name('campaigns.action');
-            Route::post('/campaigns/{campaign}/test', [AdminCampaignController::class, 'testEmail'])->whereNumber('campaign')->middleware(['can:admin.send_campaigns', 'throttle:3,1'])->name('campaigns.test');
+            Route::post('/campaigns/{campaign}/test', [AdminCampaignController::class, 'testEmail'])->whereNumber('campaign')->middleware('throttle:3,1')->name('campaigns.test');
         });
         Route::get('/plans', [AdminManagementController::class, 'plans'])->middleware('can:admin.plans')->name('plans');
         Route::post('/plans', [AdminManagementController::class, 'savePlan'])->middleware('can:admin.plans')->name('plans.store');
         Route::put('/plans/{plan}', [AdminManagementController::class, 'savePlan'])->middleware('can:admin.plans')->name('plans.update');
+        Route::post('/accounts/lookup', [AdminController::class, 'lookup'])->middleware(['can:admin.accounts', 'throttle:20,1'])->name('accounts.lookup');
         Route::get('/accounts/{user}', [AdminManagementController::class, 'account'])->whereNumber('user')->middleware('can:admin.accounts')->name('accounts.show');
         Route::post('/accounts/{user}/action', [AdminManagementController::class, 'accountAction'])->whereNumber('user')->middleware('can:admin.support')->name('accounts.action');
+        Route::post('/accounts/{user}/email-reveal', [AdminManagementController::class, 'reveal'])->whereNumber('user')->middleware(['can:admin.support', 'throttle:6,1'])->name('accounts.reveal');
         Route::post('/accounts/{user}/recovery', [AdminManagementController::class, 'recovery'])->whereNumber('user')->middleware(['can:admin.support', 'throttle:6,1'])->name('accounts.recovery');
         Route::get('/operations', [AdminManagementController::class, 'operations'])->middleware('can:admin.operations')->name('operations');
         Route::post('/payments/{reference}/verify', [AdminManagementController::class, 'verifyPayment'])->where('reference', '[a-zA-Z0-9]{24,80}')->middleware(['can:admin.payments', 'throttle:6,1'])->name('payments.verify');
@@ -74,7 +76,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureStaffAccess::c
 
             Route::get('/marketing', [AdminManagementController::class, 'marketing'])->name('marketing');
             Route::post('/marketing/followups', [AdminManagementController::class, 'draftFollowup'])->name('marketing.draft');
-            Route::post('/marketing/followups/{message}', [AdminManagementController::class, 'followupAction'])->whereNumber('message')->middleware('throttle:10,1')->name('marketing.action');
+            Route::post('/marketing/followups/{message}', [AdminManagementController::class, 'followupAction'])->whereNumber('message')->middleware(['can:admin.send_campaigns', 'throttle:10,1'])->name('marketing.action');
+        });
+        Route::middleware('can:admin.content_media')->group(function (): void {
+            Route::post('/content/media', [EditorialMediaController::class, 'store'])->middleware('throttle:20,1')->name('content.media.store');
+            Route::get('/content/media/{asset}', [EditorialMediaController::class, 'show'])->whereUuid('asset')->name('content.media.show');
         });
         Route::middleware('can:admin.content')->group(function (): void {
             Route::get('/content/pages', [AdminContentController::class, 'index'])->defaults('kind', 'page')->name('content.pages');
@@ -82,8 +88,6 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureStaffAccess::c
             Route::get('/content/posts', [AdminContentController::class, 'index'])->defaults('kind', 'post')->name('content.posts');
             Route::get('/content/new/{kind}', [AdminContentController::class, 'create'])->whereIn('kind', ['post', 'faq'])->name('content.create');
             Route::post('/content', [AdminContentController::class, 'store'])->name('content.store');
-            Route::post('/content/media', [EditorialMediaController::class, 'store'])->middleware('throttle:20,1')->name('content.media.store');
-            Route::get('/content/media/{asset}', [EditorialMediaController::class, 'show'])->whereUuid('asset')->name('content.media.show');
             Route::get('/content/{entry}/edit', [AdminContentController::class, 'edit'])->whereNumber('entry')->name('content.edit');
             Route::put('/content/{entry}', [AdminContentController::class, 'update'])->whereNumber('entry')->name('content.update');
             Route::get('/content/{entry}/preview', [AdminContentController::class, 'preview'])->whereNumber('entry')->name('content.preview');

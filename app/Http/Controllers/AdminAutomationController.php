@@ -27,7 +27,7 @@ class AdminAutomationController extends Controller
         });
 
         return Inertia::render('AdminAutomations', [...app(PublicContent::class)->adminProps($request->user()),
-            'rules' => $rules, 'types' => MarketingAutomations::TYPES, 'status' => $request->session()->get('status'),
+            'canManageRules' => $request->user()->can('admin.send_campaigns'), 'rules' => $rules, 'types' => MarketingAutomations::TYPES, 'status' => $request->session()->get('status'),
             'saveUrl' => route('admin.automations'), 'campaignUrl' => route('admin.campaigns')]);
     }
 

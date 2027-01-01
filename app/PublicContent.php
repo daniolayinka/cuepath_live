@@ -210,7 +210,7 @@ class PublicContent
             ->filter(fn (string $label, string $key): bool => $key === 'index' || StaffAccess::allows($user, str_starts_with($key, 'content.') ? 'admin.content' : 'admin.'.$key))
             ->map(fn (string $label, string $key): array => ['label' => $label, 'url' => route('admin.'.$key), 'section' => $key === 'index' ? 'overview' : $key])->values()->all();
 
-        return ['navigation' => $navigation, 'staffRole' => $user->staff_role, 'canPublish' => StaffAccess::allows($user, 'admin.publish'),
+        return ['navigation' => $navigation, 'staffRole' => StaffAccess::isSuper($user) ? 'Super Admin' : str_replace('_', ' ', $user->staff_role), 'canPublish' => StaffAccess::allows($user, 'admin.publish'),
             'editorialTimezone' => self::TIMEZONE, 'urls' => ['accounts' => route('admin.accounts'), 'logout' => route('logout'), 'studio' => route('studio'), 'plans' => route('admin.plans'), 'marketing' => route('admin.marketing')]];
     }
 }

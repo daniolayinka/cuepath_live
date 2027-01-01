@@ -50,7 +50,7 @@ class ContentManagementTest extends TestCase
 
     public function test_editor_can_save_and_preview_but_cannot_publish_schedule_or_unpublish(): void
     {
-        $this->verified('editor');
+        $this->verified('editorial_executive');
         $id = $this->createPost();
         $this->get('/admin/content/posts')->assertOk()->assertInertia(fn (Page $page) => $page->where('canPublish', false));
         $this->get('/admin/content/'.$id.'/preview')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -134,7 +134,7 @@ class ContentManagementTest extends TestCase
     public function test_scheduling_uses_lagos_time_and_only_publishes_when_due(): void
     {
         $this->travelTo(CarbonImmutable::parse('2027-01-03 07:00:00', 'UTC'));
-        $this->verified('publisher');
+        $this->verified('editorial_manager');
         $id = $this->createPost();
         $this->post('/admin/content/'.$id.'/publication', ['action' => 'schedule', 'version' => 1, 'publish_at' => '2027-01-03T09:00'])->assertRedirect();
         $this->assertDatabaseHas('content_entries', ['id' => $id, 'status' => 'scheduled', 'scheduled_at' => '2027-01-03 08:00:00']);
@@ -298,7 +298,7 @@ class ContentManagementTest extends TestCase
     public function test_json_image_upload_returns_a_private_preview_for_each_editor_slot_without_saving_content(): void
     {
         Storage::fake('local');
-        $this->verified('editor');
+        $this->verified('editorial_executive');
         $before = DB::table('content_entries')->orderBy('id')->get(['draft', 'published', 'version'])->toJson();
         $targets = [
             ['slot' => 'cover'], ['slot' => 'social'],

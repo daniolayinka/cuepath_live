@@ -73,15 +73,17 @@ class CampaignService
             $this->checkVersion($campaign, $version);
             $this->editable($campaign);
             $draft = $this->decode($campaign->draft);
+            abort_unless(StaffAccess::allows($actor, 'admin.send_campaigns'), 403);
             $this->validateContent($draft);
             $post = $this->validateSource($campaign);
-            $snapshot = [...$draft, 'tracking_source' => $this->trackingSource(), 'name' => $campaign->name, 'mode' => $campaign->mode,
+            $snapshot = [...$draft, 'reviewer_id' => $actor->id, 'tracking_source' => $this->trackingSource(), 'name' => $campaign->name, 'mode' => $campaign->mode,
                 'blog_url' => $post ? rtrim(config('customer.public_url'), '/').'/blog/'.$post->published_slug : null];
             $query = app(CampaignAudience::class)->query($snapshot['audience_rules']);
             $count = (clone $query)->count('users.id');
             if ($count < 1 || $count > config('campaigns.max_recipients')) {
                 throw ValidationException::withMessages(['audience_rules' => $count < 1 ? 'No eligible recipients match this audience. Check consent, verification, filters and the contact cooldown.' : 'Narrow this audience to at most '.config('campaigns.max_recipients').' recipients.']);
             }
+            abort_unless($this->reviewerIsIndependentWhenRequired($campaign, $draft, $actor), 403, 'Another manager must review this full-list campaign.');
             DB::table('campaign_recipients')->where('campaign_id', $id)->delete();
             DB::table('campaign_links')->where('campaign_id', $id)->delete();
             $emails = [];
@@ -108,6 +110,35 @@ class CampaignService
         });
     }
 
+    /** @param array<string, mixed> $draft */
+    public function reviewerIsIndependentWhenRequired(stdClass $campaign, array $draft, User $actor): bool
+    {
+        return ! $this->requiresIndependentReview($draft)
+            || ! in_array((int) $actor->id, [(int) $campaign->created_by, (int) $campaign->last_edited_by], true);
+    }
+
+    public function hasCurrentApproval(stdClass $campaign): bool
+    {
+        $reviewer = User::find($campaign->approved_by);
+        if (! $reviewer || ! StaffAccess::allows($reviewer, 'admin.send_campaigns')) {
+            return false;
+        }
+
+        $snapshot = $this->decode($campaign->snapshot);
+
+        return ! $this->requiresIndependentReview($snapshot)
+            || ((int) ($snapshot['reviewer_id'] ?? 0) === (int) $reviewer->id && $this->reviewerIsIndependentWhenRequired($campaign, $snapshot, $reviewer));
+    }
+
+    private function requiresIndependentReview(array $draft): bool
+    {
+        $defaults = app(CampaignAudience::class)->defaults();
+        $rules = array_replace($defaults, $draft['audience_rules'] ?? []);
+
+        return $rules['subscription'] === 'any' && $rules['activity'] === 'any' && $rules['engagement'] === 'any'
+            && ! $rules['tags_any'] && ! $rules['plan_slugs'] && ! $rules['user_ids'];
+    }
+
     public function editable(stdClass $campaign): void
     {
         if (! in_array($campaign->status, ['draft', 'reviewed', 'scheduled'], true) || $campaign->started_at) {
@@ -125,9 +156,8 @@ class CampaignService
             if ($campaign->status === 'scheduled' && $campaign->scheduled_at > now()->toDateTimeString()) {
                 return;
             }
-            $actor = User::find($campaign->approved_by);
-            if (! $actor || ! StaffAccess::allows($actor, 'admin.send_campaigns')) {
-                $this->pause($campaign->id, 'The approving administrator no longer has sending permission.');
+            if (! $this->hasCurrentApproval($campaign)) {
+                $this->pause($campaign->id, 'A current authorised review of this campaign is required.');
 
                 return;
             }
@@ -147,7 +177,7 @@ class CampaignService
                 }
             });
             $this->finish($id);
-            AdminAudit::record($actor->id, 'campaign.queued', details: ['campaign_id' => $id]);
+            AdminAudit::record((int) $campaign->approved_by, 'campaign.queued', details: ['campaign_id' => $id]);
         });
     }
 

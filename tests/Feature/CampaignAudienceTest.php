@@ -49,7 +49,7 @@ class CampaignAudienceTest extends TestCase
     public function test_unverified_staff_opt_outs_and_suppressed_addresses_are_excluded_even_with_manual_ids(): void
     {
         $valid = $this->customer();
-        $staff = $this->customer(['staff_role' => 'editor']);
+        $staff = $this->customer(['staff_role' => 'marketing_executive']);
         $unverified = $this->customer(['email_verified_at' => null]);
         $optout = $this->customer(['marketing_opt_in' => false]);
         $suspended = $this->customer(['is_active' => false]);
@@ -79,7 +79,7 @@ class CampaignAudienceTest extends TestCase
         $this->assertSame('renewal_due', json_decode($segment->rules, true)['subscription']);
         $this->put('/admin/campaigns/segments/'.$segment->id, ['name' => 'Renewal reminder', 'version' => 1, 'rules' => [...$rules, 'activity' => 'active_30']])->assertRedirect();
         $this->putJson('/admin/campaigns/segments/'.$segment->id, ['name' => 'Renewal reminder', 'version' => 1, 'rules' => $rules])->assertUnprocessable()->assertJsonValidationErrors('version');
-        $editor = User::factory()->create(['staff_role' => 'editor']);
+        $editor = User::factory()->create(['staff_role' => 'marketing_executive']);
         $this->actingAs($editor)->withSession(['admin_verification' => ['user_id' => $editor->id, 'version' => 0, 'verified_at' => now()->timestamp]])
             ->post('/admin/campaigns/segments', ['name' => 'Not allowed', 'version' => 0, 'rules' => $rules])->assertForbidden();
     }

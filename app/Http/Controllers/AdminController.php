@@ -6,6 +6,7 @@ use App\Models\MediaAsset;
 use App\Models\User;
 use App\PublicContent;
 use App\StaffAccess;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -41,8 +42,22 @@ class AdminController extends Controller
         ]);
     }
 
-    public function accounts(Request $request): Response
+    public function lookup(Request $request): RedirectResponse
     {
+        $data = $request->validate(['search' => ['required', 'email', 'max:255']]);
+        $id = User::where('email', strtolower(trim($data['search'])))->value('id');
+        if (! $id) {
+            return back()->withErrors(['search' => 'No account matched the submitted address.']);
+        }
+
+        return redirect()->route('admin.accounts.show', ['user' => $id]);
+    }
+
+    public function accounts(Request $request): Response|RedirectResponse
+    {
+        if (is_string($request->query('search')) && str_contains($request->query('search'), '@')) {
+            return redirect()->route('admin.accounts');
+        }
         $data = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
         $search = trim($data['search'] ?? '');
         $accounts = User::query()->select(['id', 'name', 'email', 'account_owner_id', 'is_active', 'email_verified_at', 'paid_until', 'created_at'])
@@ -51,11 +66,11 @@ class AdminController extends Controller
             ->selectSub(MediaAsset::query()->selectRaw('COALESCE(SUM(size), 0)')->whereColumn('media_assets.user_id', 'users.id')->where('source', 'r2'), 'storage_bytes')
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
-                    $query->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%');
+                    $query->where('name', 'like', '%'.$search.'%');
                 });
             })
             ->orderByDesc('id')->paginate(20)->withQueryString();
-        $accounts->through(fn (User $account): array => [...$account->toArray(), 'manage_url' => route('admin.accounts.show', ['user' => $account->id])]);
+        $accounts->through(fn (User $account): array => [...$account->toArray(), 'name' => StaffAccess::redactEmails($account->name), 'email' => StaffAccess::maskedEmail($account->email), 'manage_url' => route('admin.accounts.show', ['user' => $account->id])]);
 
         return $this->page($request, 'accounts', ['records' => $accounts, 'search' => $search]);
     }
@@ -73,6 +88,8 @@ class AdminController extends Controller
     {
         $events = DB::table('admin_audit_events')->orderByDesc('id')->paginate(20)->withQueryString();
 
+        $events->through(fn ($event): array => [...(array) $event, 'details' => StaffAccess::redactEmails($event->details)]);
+
         return $this->page($request, 'audit', ['records' => $events]);
     }
 
@@ -81,7 +98,7 @@ class AdminController extends Controller
     {
         return Inertia::render('Admin', [
             ...app(PublicContent::class)->adminProps($request->user()), 'section' => $section,
-            'urls' => ['accounts' => route('admin.accounts'), 'logout' => route('logout'), 'studio' => route('studio')],
+            'urls' => ['accounts' => route('admin.accounts'), 'lookup' => route('admin.accounts.lookup'), 'logout' => route('logout'), 'studio' => route('studio')],
             ...$props,
             'status' => $request->session()->get('status'),
         ]);

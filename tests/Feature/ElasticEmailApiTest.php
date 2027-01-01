@@ -54,7 +54,7 @@ class ElasticEmailApiTest extends TestCase
             'audience_rules' => app(CampaignAudience::class)->defaults()])->assertRedirect();
         $campaign = DB::table('email_campaigns')->first();
         $service = app(CampaignService::class);
-        $service->review($campaign->id, $admin, 1);
+        $service->review($campaign->id, User::factory()->create(['staff_role' => 'marketing_manager']), 1);
         $campaign = DB::table('email_campaigns')->first();
         $snapshot = $service->decode($campaign->snapshot);
         $this->assertSame('elastic_email', $snapshot['tracking_source']);

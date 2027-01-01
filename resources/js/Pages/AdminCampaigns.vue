@@ -13,6 +13,7 @@ const props = defineProps({
     campaign: Object,
     draft: Object,
     canSend: Boolean,
+    canReview: Boolean,
     status: String,
     audienceDefaults: Object,
     planOptions: Array,
@@ -533,8 +534,7 @@ onUnmounted(() => clearInterval(timer));
                                 campaign
                                     ? "Save campaign draft"
                                     : "Create campaign draft"
-                            }}</button
-                        ><template v-if="campaign && canSend"
+                            }}</button><template v-if="campaign"
                             ><button
                                 type="button"
                                 class="secondary"
@@ -545,15 +545,26 @@ onUnmounted(() => clearInterval(timer));
                                     })
                                 "
                             >
-                                Send test to my staff email</button
+                                Send test to my staff email
+                            </button></template
+                        ><template v-if="campaign && canSend"
                             ><button
                                 v-if="!locked"
                                 type="button"
-                                :disabled="form.isDirty || action.processing"
+                                :disabled="
+                                    !canReview ||
+                                    form.isDirty ||
+                                    action.processing
+                                "
                                 @click="act('review')"
                             >
-                                Review and freeze recipients</button
-                            ><template v-if="campaign.status === 'reviewed'"
+                                Review and freeze recipients
+                            </button>
+                            <p v-if="!locked && !canReview" class="help">
+                                Another marketing manager or administrator must
+                                review this full-list campaign.
+                            </p>
+                            <template v-if="campaign.status === 'reviewed'"
                                 ><p class="help">
                                     <strong
                                         >{{ stats?.recipients || 0 }} reviewed
@@ -612,8 +623,8 @@ onUnmounted(() => clearInterval(timer));
                             </button></template
                         >
                         <p v-else-if="campaign" class="help">
-                            An administrator must review recipients and approve
-                            sending.
+                            A marketing manager or administrator must review
+                            recipients and approve sending.
                         </p>
                         <p class="help">
                             Campaigns use the {{ workerConnection }} / campaigns
@@ -664,8 +675,9 @@ onUnmounted(() => clearInterval(timer));
                         ]"
                         :key="key"
                     >
-                        <small>{{ text }}</small
-                        ><strong>{{ stats?.[key] || 0 }}</strong>
+                        <small>{{ text }}</small><strong>{{
+                            stats?.[key] || 0
+                        }}</strong>
                     </article>
                 </div>
                 <div class="status-counts">
@@ -766,8 +778,8 @@ onUnmounted(() => clearInterval(timer));
                     </div>
                 </nav>
                 <p v-if="!canSend" class="help">
-                    Individual recipient records are restricted to sending
-                    administrators.
+                    Individual recipient records are visible to marketing
+                    managers and administrators.
                 </p>
                 <div
                     v-if="linkStats?.length"

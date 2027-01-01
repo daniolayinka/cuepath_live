@@ -36,7 +36,7 @@ class SendSubscriptionFollowup implements ShouldQueue
             $user = User::find($message->user_id);
             Cache::lock('marketing-contact:'.hash('sha256', Str::lower($user?->email ?? 'missing')), 120)->block(5, function () use ($journey, $message, $user): void {
                 $user = User::find($message->user_id);
-                $actor = User::find($message->created_by);
+                $actor = User::find($message->queued_by ?? $message->created_by);
                 $lastActivity = DB::table('customer_journey_events')->where('user_id', $message->user_id)->max('occurred_at');
                 $otherQueued = DB::table('subscription_followups')->where('user_id', $message->user_id)->where('id', '!=', $message->id)
                     ->where(fn ($query) => $query->whereIn('status', ['queued', 'sending'])->orWhere('accepted_at', '>', now()->subDays(3)))->exists();

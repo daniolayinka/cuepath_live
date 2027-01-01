@@ -6,8 +6,6 @@ use App\CampaignAudience;
 use App\CampaignService;
 use App\Mail\CampaignMessage;
 use App\MarketingAutomations;
-use App\Models\User;
-use App\StaffAccess;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -39,8 +37,7 @@ class SendCampaignRecipient implements ShouldQueue
                 if (! $campaign || ! in_array($campaign->status, ['queued', 'sending'], true)) {
                     return;
                 }
-                $actor = User::find($campaign->approved_by);
-                if (! $actor || ! StaffAccess::allows($actor, 'admin.send_campaigns')) {
+                if (! $service->hasCurrentApproval($campaign)) {
                     $service->pause($campaign->id, 'The sending administrator no longer has permission.');
 
                     return;

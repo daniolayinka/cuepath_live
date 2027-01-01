@@ -54,6 +54,22 @@ class CampaignWorkflowTest extends TestCase
         $this->get('https://cuepathlive.com/blog')->assertDontSee('Email-only campaign');
     }
 
+    public function test_full_list_review_separates_the_creator_and_last_editor_from_the_reviewer(): void
+    {
+        User::factory()->create(['marketing_opt_in' => true]);
+        $id = $this->create();
+        $url = '/admin/campaigns/'.$id;
+        $this->postJson($url.'/action', ['version' => 1, 'action' => 'review'])->assertForbidden();
+        $this->staff(User::factory()->create(['staff_role' => 'marketing_manager']));
+        $this->put($url, [...$this->data(), 'version' => 1])->assertRedirect();
+        $this->postJson($url.'/action', ['version' => 2, 'action' => 'review'])->assertForbidden();
+        $this->staff(User::factory()->create(['staff_role' => 'marketing_executive']));
+        $this->postJson($url.'/action', ['version' => 2, 'action' => 'review'])->assertForbidden();
+        $this->post($url.'/test')->assertRedirect();
+        $this->assertDatabaseCount('campaign_recipients', 0);
+        Queue::assertNothingPushed();
+    }
+
     public function test_blog_and_email_are_created_together_but_publication_and_send_are_separate(): void
     {
         User::factory()->create(['marketing_opt_in' => true]);
@@ -120,15 +136,16 @@ class CampaignWorkflowTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_editor_can_draft_but_cannot_see_recipient_records_send_or_test_email(): void
+    public function test_editor_can_draft_but_test_but_cannot_see_recipient_records_or_send(): void
     {
         User::factory()->create(['marketing_opt_in' => true]);
         $id = $this->create();
         $this->review($id);
-        $editor = User::factory()->create(['staff_role' => 'editor']);
+        $editor = User::factory()->create(['staff_role' => 'marketing_executive']);
         $this->staff($editor)->get('/admin/campaigns/'.$id)->assertOk()->assertInertia(fn (Page $page) => $page->where('canSend', false)->where('recipients', null));
         $this->post('/admin/campaigns/'.$id.'/action', ['version' => 2, 'action' => 'send'])->assertForbidden();
-        $this->post('/admin/campaigns/'.$id.'/test')->assertForbidden();
+        $this->post('/admin/campaigns/'.$id.'/test')->assertRedirect();
+        Mail::assertSent(CampaignMessage::class, fn ($mail) => $mail->hasTo($editor->email));
         $this->get('/admin/campaigns/segments')->assertForbidden();
         $this->staff(User::factory()->create(['staff_role' => 'support']))->get('/admin/campaigns')->assertForbidden();
     }
@@ -172,6 +189,7 @@ class CampaignWorkflowTest extends TestCase
 
     private function review(int $id): void
     {
+        $this->staff(User::factory()->create(['staff_role' => 'marketing_manager']));
         $this->post('/admin/campaigns/'.$id.'/action', ['version' => 1, 'action' => 'review'])->assertRedirect();
     }
 

@@ -130,7 +130,7 @@ class AuthPresentationTest extends TestCase
 
     public function test_role_boundaries_and_seed_import_preserve_existing_content(): void
     {
-        $this->staff('editor');
+        $this->staff('editorial_executive');
         $entry = $this->entry();
         $home = DB::table('content_entries')->where('kind', 'page')->where('slug', 'home')->first();
         $this->get('/admin/content/pages')->assertInertia(fn (Page $page) => $page->where('records.total', 5 + count(PublicContent::destinationPaths())));

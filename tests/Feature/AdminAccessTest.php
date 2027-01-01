@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\MediaAsset;
 use App\Models\User;
 use App\Notifications\AdminVerificationCode;
+use App\StaffAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -107,8 +108,8 @@ class AdminAccessTest extends TestCase
         return [
             'administrator' => ['administrator'],
             'support' => ['support'],
-            'editor' => ['editor'],
-            'publisher' => ['publisher'],
+            'editorial_executive' => ['editorial_executive'],
+            'editorial_manager' => ['editorial_manager'],
         ];
     }
 
@@ -155,12 +156,12 @@ class AdminAccessTest extends TestCase
             'support accounts' => ['support', 'accounts', 200],
             'support payments' => ['support', 'payments', 403],
             'support audit' => ['support', 'audit', 403],
-            'editor accounts' => ['editor', 'accounts', 403],
-            'editor payments' => ['editor', 'payments', 403],
-            'editor audit' => ['editor', 'audit', 403],
-            'publisher accounts' => ['publisher', 'accounts', 403],
-            'publisher payments' => ['publisher', 'payments', 403],
-            'publisher audit' => ['publisher', 'audit', 403],
+            'editor accounts' => ['editorial_executive', 'accounts', 403],
+            'editor payments' => ['editorial_executive', 'payments', 403],
+            'editor audit' => ['editorial_executive', 'audit', 403],
+            'publisher accounts' => ['editorial_manager', 'accounts', 403],
+            'publisher payments' => ['editorial_manager', 'payments', 403],
+            'publisher audit' => ['editorial_manager', 'audit', 403],
             'admin accounts' => ['administrator', 'accounts', 200],
             'admin payments' => ['administrator', 'payments', 200],
             'admin audit' => ['administrator', 'audit', 200],
@@ -175,8 +176,25 @@ class AdminAccessTest extends TestCase
 
     public function test_content_roles_do_not_receive_customer_or_billing_overview(): void
     {
-        $this->verified($this->staff('editor'))->get('/admin')->assertInertia(fn (Page $page) => $page
-            ->component('Admin')->where('overview', null)->has('navigation', 5));
+        $this->verified($this->staff('editorial_executive'))->get('/admin')->assertInertia(fn (Page $page) => $page
+            ->component('Admin')->where('overview', null)->has('navigation', 4));
+    }
+
+    public function test_migration_binds_only_the_existing_principal_and_preserves_workspace_membership(): void
+    {
+        if (DB::connection()->getDatabaseName() !== ':memory:') {
+            $this->markTestSkipped('Migration replay requires an isolated in-memory database.');
+        }
+        $migration = require database_path('migrations/2027_01_01_153231_establish_staff_access_boundaries.php');
+        $migration->down();
+        $principal = User::factory()->create(['email' => 'teaminventivo22@gmail.com', 'staff_role' => 'administrator']);
+        $member = User::factory()->create(['account_owner_id' => $principal->id, 'staff_role' => 'publisher']);
+        $editor = User::factory()->create(['staff_role' => 'editor']);
+        $migration->up();
+        $this->assertTrue(StaffAccess::isSuper($principal));
+        $this->assertSame('editorial_manager', $member->fresh()->staff_role);
+        $this->assertSame($principal->id, $member->fresh()->account_owner_id);
+        $this->assertSame('editorial_executive', $editor->fresh()->staff_role);
     }
 
     public function test_staff_cannot_be_granted_by_customer_signup_or_mass_assignment(): void
@@ -210,7 +228,8 @@ class AdminAccessTest extends TestCase
         User::factory()->count(22)->create();
         MediaAsset::create(['group_id' => $this->mediaGroupId('image', $owner->id), 'user_id' => $owner->id, 'title' => 'Secret media title', 'kind' => 'image', 'source' => 'r2', 'status' => 'ready', 'size' => 1024, 'path' => 'private-secret-path']);
         $this->verified($staff)->get('/admin/accounts')->assertInertia(fn (Page $page) => $page->has('records.data', 20)->where('records.total', 24));
-        $this->get('/admin/accounts?search='.urlencode($owner->email))->assertInertia(fn (Page $page) => $page
+        $this->post('/admin/accounts/lookup', ['search' => $owner->email])->assertRedirect(route('admin.accounts.show', ['user' => $owner->id]));
+        $this->get('/admin/accounts?search=Find%20this%20workspace')->assertInertia(fn (Page $page) => $page
             ->where('records.total', 1)->where('records.data.0.id', $owner->id)->where('records.data.0.storage_bytes', 1024)
             ->missing('records.data.0.password')->missing('records.data.0.remember_token'))
             ->assertDontSee('Secret media title')->assertDontSee('private-secret-path');

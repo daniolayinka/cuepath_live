@@ -100,7 +100,7 @@ class AdminCampaignController extends Controller
             DB::table('campaign_recipients')->where('campaign_id', $campaign)->delete();
             DB::table('campaign_links')->where('campaign_id', $campaign)->delete();
             DB::table('email_campaigns')->where('id', $campaign)->update(['name' => $data['name'], 'draft' => json_encode($draft, JSON_THROW_ON_ERROR),
-                'snapshot' => null, 'status' => 'draft', 'approved_by' => null, 'reviewed_at' => null, 'scheduled_at' => null, 'version' => $record->version + 1, 'updated_at' => now()]);
+                'last_edited_by' => $request->user()->id, 'snapshot' => null, 'status' => 'draft', 'approved_by' => null, 'reviewed_at' => null, 'scheduled_at' => null, 'version' => $record->version + 1, 'updated_at' => now()]);
             AdminAudit::record($request->user()->id, 'campaign.save', details: ['campaign_id' => $campaign]);
         });
 
@@ -138,7 +138,7 @@ class AdminCampaignController extends Controller
                         }
                     }
                     DB::table('email_campaigns')->where('id', $campaign)->update(['status' => $scheduled ? 'scheduled' : 'reviewed', 'scheduled_at' => $scheduled,
-                        'approved_by' => $request->user()->id, 'version' => $record->version + 1, 'updated_at' => now()]);
+                        'version' => $record->version + 1, 'updated_at' => now()]);
                     if (! $scheduled) {
                         $service->start($campaign);
                     }
@@ -242,10 +242,12 @@ class AdminCampaignController extends Controller
         $canSend = StaffAccess::allows($request->user(), 'admin.send_campaigns');
         $recipients = $record && $canSend ? DB::table('campaign_recipients')->where('campaign_id', $record->id)->orderBy('id')->paginate(25,
             ['id', 'user_id', 'email', 'status', 'reason', 'accepted_at', 'delivered_at', 'first_opened_at', 'last_opened_at', 'open_count', 'first_clicked_at', 'last_clicked_at', 'click_count', 'unsubscribed_at', 'converted_at', 'conversion_payment_id'])->withQueryString() : null;
+        $recipients?->through(fn ($row): array => [...(array) $row, 'email' => StaffAccess::maskedEmail($row->email)]);
         $stats = $record ? DB::table('campaign_recipients')->where('campaign_id', $record->id)->selectRaw('COUNT(*) AS recipients, SUM(accepted_at IS NOT NULL) AS accepted, SUM(delivered_at IS NOT NULL) AS delivered, SUM(first_opened_at IS NOT NULL) AS unique_opens, COALESCE(SUM(open_count),0) AS total_opens, SUM(first_clicked_at IS NOT NULL) AS unique_clicks, COALESCE(SUM(click_count),0) AS total_clicks, SUM(unsubscribed_at IS NOT NULL) AS unsubscribed, SUM(converted_at IS NOT NULL) AS conversions')->first() : null;
         $counts = $record ? DB::table('campaign_recipients')->where('campaign_id', $record->id)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status') : [];
 
         return $this->page($request, ['mode' => 'edit', 'campaign' => $record ? collect((array) $record)->except(['draft', 'snapshot'])->all() : null, 'draft' => $draft,
+            'canReview' => $record && $canSend && app(CampaignService::class)->reviewerIsIndependentWhenRequired($record, $draft, $request->user()),
             'recipients' => $recipients, 'stats' => $stats, 'statusCounts' => $counts,
             'linkStats' => $record ? DB::table('campaign_links')->leftJoin('campaign_events', fn ($join) => $join->on('campaign_events.link_id', '=', 'campaign_links.id')->where('campaign_events.event', 'click'))
                 ->where('campaign_links.campaign_id', $record->id)->groupBy('campaign_links.id', 'campaign_links.url')->selectRaw('campaign_links.url, COUNT(campaign_events.id) AS clicks')->get() : [],

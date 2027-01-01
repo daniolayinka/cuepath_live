@@ -41,7 +41,7 @@ class MarketingAutomationsTest extends TestCase
         $this->post('/admin/automations/1/action', ['action' => 'enable', 'version' => 2, 'reason' => 'Repeat approval safely'])->assertRedirect();
         $this->assertDatabaseHas('campaign_recipients', ['status' => 'queued']);
         $this->assertDatabaseHas('marketing_automation_rules', ['id' => 1, 'version' => 2]);
-        $editor = User::factory()->create(['staff_role' => 'editor']);
+        $editor = User::factory()->create(['staff_role' => 'marketing_executive']);
         $this->actingAs($editor)->withSession(['admin_verification' => ['user_id' => $editor->id, 'version' => 0, 'verified_at' => now()->timestamp]])
             ->post('/admin/automations/1/action', ['action' => 'pause', 'version' => 2, 'reason' => 'Not permitted'])->assertForbidden();
     }
@@ -109,7 +109,7 @@ class MarketingAutomationsTest extends TestCase
     public function test_unsubscribed_customers_and_staff_are_never_selected_and_pending_contact_prevents_overlapping_rules(): void
     {
         User::factory()->create(['marketing_opt_in' => false]);
-        User::factory()->create(['marketing_opt_in' => true, 'staff_role' => 'editor']);
+        User::factory()->create(['marketing_opt_in' => true, 'staff_role' => 'marketing_executive']);
         User::factory()->create(['marketing_opt_in' => true, 'onboarding_required' => true, 'created_at' => now()->subDays(2)]);
         $this->enabledRule('welcome');
         $this->enabledRule('onboarding');
