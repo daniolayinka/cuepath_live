@@ -27,6 +27,7 @@ const theme = useAdminTheme();
 const icons = {
     overview: LayoutDashboard,
     accounts: Users,
+    staff: ShieldCheck,
     payments: CreditCard,
     audit: ScrollText,
     plans: CreditCard,
@@ -86,8 +87,9 @@ const icons = {
                     <h1 id="admin-title">{{ title }}</h1>
                 </div>
                 <div class="header-actions">
-                    <span class="badge">{{ badge }}</span
-                    ><AdminAppearance v-model="theme" />
+                    <span class="badge">{{ badge }}</span><AdminAppearance
+                        v-model="theme"
+                    />
                 </div>
             </header>
             <slot />

@@ -12,6 +12,7 @@ class StaffAccess
     public const PERMISSIONS = [
         'admin.access' => self::ROLES,
         'admin.overview' => ['administrator', 'support'],
+        'admin.staff' => ['administrator'],
         'admin.accounts' => ['administrator', 'support'],
         'admin.payments' => ['administrator'],
         'admin.audit' => ['administrator'],

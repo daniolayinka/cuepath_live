@@ -206,7 +206,7 @@ class PublicContent
     /** @return array<string, mixed> */
     public function adminProps(User $user): array
     {
-        $navigation = collect(['index' => 'Overview', 'accounts' => 'Accounts', 'plans' => 'Plans', 'payments' => 'Payments', 'campaigns' => 'Campaigns', 'marketing' => 'Customer journey', 'operations' => 'Operations', 'audit' => 'Audit history', 'content.pages' => 'Pages & SEO', 'content.faqs' => 'FAQs', 'content.posts' => 'Blog'])
+        $navigation = collect(['index' => 'Overview', 'accounts' => 'Accounts', 'staff' => 'Staff', 'plans' => 'Plans', 'payments' => 'Payments', 'campaigns' => 'Campaigns', 'marketing' => 'Customer journey', 'operations' => 'Operations', 'audit' => 'Audit history', 'content.pages' => 'Pages & SEO', 'content.faqs' => 'FAQs', 'content.posts' => 'Blog'])
             ->filter(fn (string $label, string $key): bool => $key === 'index' || StaffAccess::allows($user, str_starts_with($key, 'content.') ? 'admin.content' : 'admin.'.$key))
             ->map(fn (string $label, string $key): array => ['label' => $label, 'url' => route('admin.'.$key), 'section' => $key === 'index' ? 'overview' : $key])->values()->all();
 

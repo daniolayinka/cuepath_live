@@ -97,7 +97,7 @@ class AdminManagementController extends Controller
         $details['management_version'] = (int) $target->management_version;
 
         return $this->page($request, 'account', ['target' => $details, 'access' => $access->summary($target), 'protectedTarget' => $protected, 'canGrant' => StaffAccess::isSuper($request->user()), 'canManageAccounts' => $canManage && ! $protected,
-            'plans' => app(PlanCatalog::class)->all(), 'roleOptions' => array_values(array_diff([...StaffAccess::ROLES, 'customer'], StaffAccess::isSuper($request->user()) ? [] : ['administrator'])),
+            'plans' => app(PlanCatalog::class)->all(), 'roleOptions' => [...StaffAccess::ROLES, 'customer'],
             'members' => User::where('account_owner_id', $target->workspaceId())->get(['id', 'name', 'is_active'])->map(fn (User $member): array => [...$member->only(['id', 'is_active']), 'name' => StaffAccess::redactEmails($member->name)]),
             'revealUrl' => ! $target->staff_role || StaffAccess::isSuper($request->user()) ? route('admin.accounts.reveal', ['user' => $user]) : null, 'actionUrl' => route('admin.accounts.action', ['user' => $user]), 'recoveryUrl' => route('admin.accounts.recovery', ['user' => $user])]);
     }

@@ -26,6 +26,7 @@ use App\Http\Controllers\ProjectorController;
 use App\Http\Controllers\PublicBlogController;
 use App\Http\Controllers\PublicSiteController;
 use App\Http\Controllers\SongImportController;
+use App\Http\Controllers\StaffDirectoryController;
 use App\Http\Controllers\StudioController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TickerController;
@@ -56,6 +57,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureStaffAccess::c
             Route::get('/campaigns/{campaign}/preview', [AdminCampaignController::class, 'preview'])->whereNumber('campaign')->name('campaigns.preview');
             Route::post('/campaigns/{campaign}/action', [AdminCampaignController::class, 'action'])->whereNumber('campaign')->middleware('can:admin.send_campaigns')->name('campaigns.action');
             Route::post('/campaigns/{campaign}/test', [AdminCampaignController::class, 'testEmail'])->whereNumber('campaign')->middleware('throttle:3,1')->name('campaigns.test');
+        });
+        Route::middleware('can:admin.staff')->group(function (): void {
+            Route::get('/staff', [StaffDirectoryController::class, 'index'])->name('staff');
+            Route::post('/staff', [StaffDirectoryController::class, 'store'])->middleware('throttle:10,1')->name('staff.store');
         });
         Route::get('/plans', [AdminManagementController::class, 'plans'])->middleware('can:admin.plans')->name('plans');
         Route::post('/plans', [AdminManagementController::class, 'savePlan'])->middleware('can:admin.plans')->name('plans.store');
@@ -99,6 +104,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureStaffAccess::c
         Route::get('/payments', [AdminController::class, 'payments'])->middleware('can:admin.payments')->name('payments');
         Route::get('/audit', [AdminController::class, 'audit'])->middleware('can:admin.audit')->name('audit');
     });
+});
+
+Route::middleware(['signed', 'throttle:30,1'])->group(function (): void {
+    Route::get('/staff-invitations/{token}', [StaffDirectoryController::class, 'show'])->whereAlphaNumeric('token')->name('staff.invitation');
+    Route::post('/staff-invitations/{token}', [StaffDirectoryController::class, 'accept'])->whereAlphaNumeric('token')->middleware(['auth', 'verified'])->name('staff.accept');
 });
 
 Route::get('/start/{destination}', [JourneyHandoffController::class, 'start'])->whereIn('destination', ['register', 'login', 'billing'])->middleware('throttle:60,1')->name('journey.start');

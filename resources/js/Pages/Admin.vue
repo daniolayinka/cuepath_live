@@ -33,6 +33,7 @@ const theme = useAdminTheme();
 const icons = {
     overview: LayoutDashboard,
     accounts: Users,
+    staff: ShieldCheck,
     payments: CreditCard,
     audit: ScrollText,
     plans: CreditCard,
@@ -198,6 +199,16 @@ const details = (value) =>
                             : searchForm.get(urls.accounts)
                     "
                 >
+                    <Link
+                        v-if="
+                            navigation.some((item) => item.section === 'staff')
+                        "
+                        :href="
+                            navigation.find((item) => item.section === 'staff')
+                                .url + '#add-staff'
+                        "
+                        >Add staff</Link
+                    >
                     <label for="account-search">Find an account</label>
                     <div>
                         <input

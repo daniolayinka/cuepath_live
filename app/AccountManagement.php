@@ -15,14 +15,15 @@ class AccountManagement
     {
         Cache::lock('platform-account-management', 15)->block(5, function () use ($actor, $targetId, $data): void {
             DB::transaction(function () use ($actor, $targetId, $data): void {
-                $actor = $actor->fresh();
+                $expectedVersion = $actor->staff_access_version;
+                $actor = User::lockForUpdate()->findOrFail($actor->id);
+                abort_unless($actor->staff_access_version === $expectedVersion, 403);
                 $target = User::lockForUpdate()->findOrFail($targetId);
                 $this->validateCondition((int) $target->management_version === (int) $data['version'], 'version', 'This account changed. Reload before applying an action.');
                 $action = $data['action'];
                 abort_if(StaffAccess::isSuperPrincipal($target) && ! StaffAccess::isSuper($actor), 403);
                 abort_if(in_array($action, ['grant_access', 'revoke_access'], true) && ! StaffAccess::isSuper($actor), 403);
-                abort_if($action === 'role' && (! in_array($data['role'], [...StaffAccess::ROLES, 'customer'], true) ||
-                    (! StaffAccess::isSuper($actor) && ($target->staff_role === 'administrator' || $data['role'] === 'administrator'))), 403);
+                abort_if($action === 'role' && ! in_array($data['role'], [...StaffAccess::ROLES, 'customer'], true), 403);
                 $supportAction = $action === 'revoke_sessions';
                 abort_unless(StaffAccess::allows($actor, $supportAction ? 'admin.support' : 'admin.manage_accounts'), 403);
                 $this->validateCondition($actor->id !== $target->id || ! in_array($action, ['suspend', 'role', 'revoke_sessions'], true), 'action', 'Use another administrator to change your own platform access.');

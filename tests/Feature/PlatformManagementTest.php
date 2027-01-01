@@ -124,7 +124,7 @@ class PlatformManagementTest extends TestCase
         $this->assertSame('editorial_executive', $target->fresh()->staff_role);
         $this->assertSame(1, $target->fresh()->staff_access_version);
         $this->assertDatabaseHas('admin_audit_events', ['action' => 'account.role', 'target_user_id' => $target->id]);
-        $this->postJson('/admin/accounts/'.$this->admin->id.'/action', $this->action('role', ['role' => 'customer']))->assertForbidden();
+        $this->postJson('/admin/accounts/'.$this->admin->id.'/action', $this->action('role', ['role' => 'customer']))->assertUnprocessable()->assertJsonValidationErrors('action');
         $this->postJson('/admin/accounts/'.$target->id.'/action', $this->action('role', ['role' => 'customer']))->assertUnprocessable()->assertJsonValidationErrors('version');
         $this->post('/admin/accounts/'.$target->id.'/action', $this->action('role', ['role' => 'customer', 'version' => 1]))->assertRedirect();
         $this->assertNull($target->fresh()->staff_role);

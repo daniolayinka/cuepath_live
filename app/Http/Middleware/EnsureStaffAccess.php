@@ -26,7 +26,7 @@ class EnsureStaffAccess
         }
 
         $response = $next($request);
-        if ($response->isSuccessful() && $request->isMethod('GET') && $request->routeIs('admin.index', 'admin.accounts', 'admin.accounts.show', 'admin.payments', 'admin.audit', 'admin.content.*', 'admin.campaigns*', 'admin.plans', 'admin.marketing', 'admin.operations')) {
+        if ($response->isSuccessful() && $request->isMethod('GET') && $request->routeIs('admin.index', 'admin.staff', 'admin.accounts', 'admin.accounts.show', 'admin.payments', 'admin.audit', 'admin.content.*', 'admin.campaigns*', 'admin.plans', 'admin.marketing', 'admin.operations')) {
             AdminAudit::record($request->user()->id, $request->route()->getName());
         }
 
