@@ -1,21 +1,18 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
+import { Send } from "lucide-vue-next";
 import GraphicStage from "./GraphicStage.vue";
 
-const props = defineProps({ cursor: Object, live: Object, items: Array });
-const offset = ref(0);
+const props = defineProps({ cursor: Object, live: Object, items: Array, operator: Number, locked: Boolean, send: Function, error: String });
+const rowElement = ref(null);
 const enlarged = ref(null);
 const dialog = ref(null);
-const item = computed(() => props.items?.find(row => row.id === props.cursor.id));
-const indices = computed(() => {
-    const start = props.cursor.index + 1 + offset.value;
-    return Array.from({ length: Math.min(6, Math.max(0, props.cursor.count - start)) }, (_, i) => start + i);
-});
-watch(() => [props.cursor.id, props.cursor.index, props.cursor.revision], (now, old) => {
-    if (now.every((value, i) => value === old[i])) return;
-    dialog.value?.close();
-    offset.value = 0;
-});
+const item = computed(() => props.items?.find(row => row.id === props.cursor?.id));
+function goToLive() {
+    const button = rowElement.value?.querySelector('[aria-current="step"]');
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest", inline: "center" });
+}
 function stage(index) {
     if (props.cursor.type === "media") {
         const bg = props.live.background;
@@ -32,29 +29,35 @@ function stage(index) {
     return { snapshot: { ...props.live.snapshot, ...slide } };
 }
 function open(index) {
-    enlarged.value = index;
+    enlarged.value = { index, count: props.cursor.count, stage: stage(index), guard: {
+        expected_revision: props.cursor.revision, expected_operator: props.operator,
+        source_type: props.cursor.type, source_id: String(props.cursor.id), index,
+    } };
     dialog.value.showModal();
+}
+async function sendPreview() {
+    if (enlarged.value && await props.send("jump", enlarged.value.guard)) dialog.value?.close();
 }
 </script>
 <template>
-    <section v-if="indices.length && (cursor.type === 'media' || item)" class="slide-strip" aria-label="Upcoming slides">
-        <strong>Upcoming slides</strong>
-        <div class="slide-row">
-            <button v-if="offset" @click="offset -= 6">Earlier previews</button>
-            <button v-for="index in indices" :key="index" :aria-label="'Preview slide ' + (index + 1)" @click="open(index)">
+    <section v-if="enlarged || (cursor?.count && (cursor.type === 'media' || item))" class="slide-strip" aria-label="Slides">
+        <header v-if="cursor"><strong>Slides</strong><button @click="goToLive">Go to live slide</button></header>
+        <div v-if="cursor" ref="rowElement" class="slide-row">
+            <button v-for="(_, index) in cursor.count" :aria-current="index === cursor.index ? 'step' : undefined" :key="index" :aria-label="'Preview slide ' + (index + 1)" @click="open(index)">
                 <span class="thumbnail" inert aria-hidden="true">
-                    <img v-if="cursor.type === 'media' && live.background?.kind === 'slideshow'"
+                    <img loading="lazy" v-if="cursor.type === 'media' && live.background?.kind === 'slideshow'"
                         :src="live.background.metadata.slides[index]?.url" alt="" :class="{ cover: live.background.fit === 'cover' }">
                     <GraphicStage v-else v-bind="stage(index)" fit quiet reduced />
                 </span>
-                Slide {{ index + 1 }}
+                {{ index === cursor.index ? "Live · Slide" : "Slide" }} {{ index + 1 }}
             </button>
-            <button v-if="indices.at(-1) + 1 < cursor.count" @click="offset += 6">More previews</button>
         </div>
         <dialog ref="dialog" aria-labelledby="slide-preview-title" @close="enlarged = null">
-            <header><strong id="slide-preview-title">Private preview · Slide {{ enlarged + 1 }} of {{ cursor.count }}</strong>
+            <header><strong id="slide-preview-title">Private preview · Slide {{ (enlarged?.index ?? 0) + 1 }} of {{ enlarged?.count }}</strong>
                 <button autofocus @click="dialog.close()">Close</button></header>
-            <GraphicStage v-if="enlarged !== null" v-bind="stage(enlarged)" fit quiet reduced />
+            <GraphicStage v-if="enlarged !== null" v-bind="enlarged.stage" fit quiet reduced />
+            <p v-if="error" role="alert">{{ error }}</p>
+            <button class="send-preview" :disabled="locked" @click="sendPreview"><Send :size="18" aria-hidden="true" /> Send to Live</button>
         </dialog>
     </section>
 </template>
@@ -70,6 +73,8 @@ function open(index) {
     gap:4px; scroll-snap-align:start; color:inherit; background:#102247;
     border:1px solid #405680; border-radius:5px;
 }
+.slide-row button[aria-current="step"] { border:3px solid #b6cc37; font-weight:700; }
+.slide-strip header button,.send-preview { min-height:44px;padding:6px 12px; }
 .thumbnail {display:block;position:relative;aspect-ratio:16/9;width:100%;overflow:clip;pointer-events:none;}
 .thumbnail img {width:100%;height:100%;object-fit:contain;background:#000;}
 .thumbnail img.cover {object-fit:cover;}

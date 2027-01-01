@@ -97,6 +97,22 @@ class CompanionTest extends TestCase
         $this->postJson('/studio/companion/control', ['action' => 'next', 'expected_revision' => $revision])->assertConflict();
     }
 
+    public function test_slide_jump_requires_the_previewed_output_revision_and_source(): void
+    {
+        $user = $this->paid();
+        $song = GraphicItem::factory()->create(['user_id' => $user->id, 'kind' => 'song', 'sections' => [['label' => 'One', 'text' => 'A'], ['label' => 'Two', 'text' => 'B']]]);
+        $this->actingAs($user);
+        $url = '/studio/companion/control';
+        $this->postJson($url, ['action' => 'item', 'expected_revision' => 0, 'item_id' => $song->id])->assertOk();
+        $jump = ['action' => 'jump', 'expected_operator' => $user->id, 'source_type' => 'item', 'source_id' => (string) $song->id, 'expected_revision' => 1, 'index' => 2];
+        $this->postJson($url, [...$jump, 'source_id' => 'other'])->assertConflict();
+        $this->postJson($url, [...$jump, 'expected_operator' => $user->id + 1])->assertConflict();
+        $this->postJson($url, [...$jump, 'index' => 3])->assertUnprocessable();
+        $this->postJson($url, $jump)->assertOk()->assertJsonPath('cursor.index', 2);
+        $this->postJson($url, $jump)->assertConflict();
+        $this->postJson($url, [...$jump, 'expected_revision' => 2, 'index' => 0])->assertOk()->assertJsonPath('cursor.index', 0);
+    }
+
     public function test_pairing_is_one_use_workspace_scoped_revocable_and_controls_the_target_only(): void
     {
         $owner = $this->paid();

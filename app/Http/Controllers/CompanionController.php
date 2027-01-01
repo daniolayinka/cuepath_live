@@ -159,11 +159,14 @@ class CompanionController extends Controller
     {
         $target = $this->target($request);
         $data = $request->validate([
-            'action' => ['required', Rule::in(['item', 'media', 'next', 'previous', 'ticker', 'stop_ticker', 'clear'])],
+            'action' => ['required', Rule::in(['item', 'media', 'jump', 'next', 'previous', 'ticker', 'stop_ticker', 'clear'])],
             'expected_revision' => ['required', 'integer', 'min:0'],
             'item_id' => ['required_if:action,item', 'integer'],
             'asset_id' => ['required_if:action,media', 'uuid'],
-            'index' => ['sometimes', 'integer', 'between:0,2000'],
+            'index' => ['required_if:action,jump', 'integer', 'min:0'],
+            'source_type' => ['required_if:action,jump', Rule::in(['item', 'media'])],
+            'source_id' => ['required_if:action,jump', 'string', 'max:64'],
+            'expected_operator' => ['required_if:action,jump', 'integer'],
             'group_id' => ['required_if:action,ticker', 'uuid'],
             'group_revision' => ['required_if:action,ticker', 'integer', 'min:1'],
             'text_width' => ['required_if:action,ticker', 'numeric', 'between:1,5000000'],
@@ -173,7 +176,11 @@ class CompanionController extends Controller
             $state = StudioState::forUser($target, lock: true);
             abort_unless($state->revision === $data['expected_revision'], 409, 'The live screen changed. Review it and try again.');
             $cursor = $state->companion_cursor;
-            if (in_array($data['action'], ['next', 'previous'], true)) {
+            if ($data['action'] === 'jump') {
+                abort_unless($cursor && $cursor['revision'] === $state->revision && $cursor['type'] === $data['source_type'] && (string) $cursor['id'] === $data['source_id'] && $target->id === $data['expected_operator'], 409, 'The live source changed. Close this preview and select the slide again.');
+                abort_unless($data['index'] < $cursor['count'], 422, 'This slide is outside the live deck.');
+                $data = [...$data, 'action' => $cursor['type'], $cursor['type'] === 'item' ? 'item_id' : 'asset_id' => $cursor['id']];
+            } elseif (in_array($data['action'], ['next', 'previous'], true)) {
                 abort_unless($cursor && ($cursor['revision'] ?? null) === $state->revision, 409, 'Select content in the companion before advancing it.');
                 $data = [...$data, 'action' => $cursor['type'], $cursor['type'] === 'item' ? 'item_id' : 'asset_id' => $cursor['id'], 'index' => $cursor['index'] + ($data['action'] === 'next' ? 1 : -1)];
             }

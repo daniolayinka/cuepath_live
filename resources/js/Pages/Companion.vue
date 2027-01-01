@@ -273,6 +273,7 @@ async function run(action, { refreshLibrary = true } = {}) {
 }
 async function command(action, extra = {}) {
     if (locked.value) return;
+    let succeeded = false;
     const navigating = action === "next" || action === "previous";
     await run(async () => {
         const result = await api("/studio/companion/control", "POST", {
@@ -280,10 +281,12 @@ async function command(action, extra = {}) {
             expected_revision: data.value.live.revision,
             ...extra,
         });
+        succeeded = true;
         data.value = { ...data.value, ...result };
         lastSync.value = Date.now();
         if (!navigating) message.value = action === "clear" ? "Output cleared." : "Live screen updated.";
     }, { refreshLibrary: !navigating });
+    return succeeded;
 }
 async function choose(item) {
     selection.value = item;
@@ -539,7 +542,7 @@ onBeforeUnmount(() => {
                     Next<ArrowRight />
                 </button>
             </div>
-            <CompanionSlideStrip v-if="cursor" :cursor="cursor" :live="data.live" :items="data.items" />
+            <CompanionSlideStrip v-if="data" :cursor="cursor" :live="data.live" :items="data.items" :operator="data.projector_user?.id" :locked="locked" :send="command" :error="error" />
         </section>
         <section v-if="tab === 'library'" class="companion-content">
             <div class="companion-title">
