@@ -1259,7 +1259,7 @@ test("Main monitoring and publication are independent and stopping send preserve
             (window.borrowedRecognition = window.audioController.borrowMain()),
     );
     await page
-        .getByRole("button", { name: "Send Main to OBS", exact: true })
+        .getByRole("button", { name: "Send to OBS", exact: true })
         .click();
     await page.waitForFunction(
         () =>
@@ -1274,7 +1274,7 @@ test("Main monitoring and publication are independent and stopping send preserve
     assert.equal(starts, 1);
     assert.equal(await page.evaluate(() => window.audioPublications), 1);
     await page
-        .getByRole("button", { name: "Stop sending Main", exact: true })
+        .getByRole("button", { name: "Stop send", exact: true })
         .click();
     await page.waitForFunction(() => !window.audioLive.value.audio.main_active);
     assert.equal(stops, 1);
@@ -1307,15 +1307,12 @@ test("Main monitoring and publication are independent and stopping send preserve
         await window.audioController.disconnect();
         window.audioLive.value = {
             ...window.audioLive.value,
-            audio: { ...window.audioLive.value.audio, main_sent: true },
+            audio: { ...window.audioLive.value.audio, main_sent: true, programme_muted: false },
         };
     });
     await page.waitForTimeout(50);
     await page.evaluate(() => window.audioController.connect("card"));
-    assert.equal(starts, 1, "Reconnecting with saved send intent stays local");
-    await page
-        .getByRole("button", { name: "Start Main delivery", exact: true })
-        .click();
+    // Reconnecting the selected device restores an existing programme send.
     await page.waitForFunction(
         () => window.audioController.state.mainPublishing,
     );
@@ -1377,9 +1374,11 @@ test("projector fullscreen confirmation focuses the action and supports Escape, 
     await page.evaluate(() => window.state.launcher = true);
     const outputs = page.getByRole("button", { name: /Outputs/ });
     await outputs.click();
-    const opened = page.waitForEvent("popup");
-    await page.getByRole("button", { name: "Open projector" }).click();
-    const projector = await opened;
+    await page.locator("summary").filter({ hasText: /^Projector ·/ }).click();
+    const [projector] = await Promise.all([
+        page.waitForEvent("popup"),
+        page.getByRole("button", { name: "Open projector" }).click(),
+    ]);
     try {
         await projector.waitForFunction(() => window.state);
         await projector.evaluate(() => {
@@ -1601,7 +1600,13 @@ test("live feed audio follows output mute while Studio monitoring stays independ
         const participant = { identity: "feed-owner" };
         const [audioTrack] = destination.stream.getAudioTracks();
         const [videoTrack] = video.getVideoTracks();
-        room.handlers.track({ kind: "audio", mediaStreamTrack: audioTrack }, null, participant);
+        room.handlers.track({
+            kind: "audio",
+            mediaStreamTrack: audioTrack,
+            attach(element) { element.srcObject = new MediaStream([audioTrack]); },
+            detach(element) { element.srcObject = null; },
+            setVolume(volume) { window.feedVolume = volume; },
+        }, null, participant);
         room.handlers.track({
             kind: "video",
             mediaStreamTrack: videoTrack,
@@ -1624,31 +1629,22 @@ test("live feed audio follows output mute while Studio monitoring stays independ
     });
     const player = page.locator(".live-picture-receiver video");
     assert.equal(await player.evaluate(el => el.srcObject.getVideoTracks()[0] === window.feedVideo.getVideoTracks()[0]), true);
-    assert.equal(
-        await player.evaluate((el) => el.srcObject.getAudioTracks().length),
-        1,
-    );
-    assert.equal(await player.evaluate((el) => el.muted), true);
+    assert.equal(await player.evaluate(el => el.srcObject.getAudioTracks().length), 0);
+    assert.equal(await player.evaluate(el => el.muted), true);
+    const audio = page.locator(".live-picture-receiver audio");
+    assert.equal(await audio.evaluate(el => el.srcObject.getAudioTracks().length), 1);
+    assert.equal(await page.evaluate(() => window.feedVolume), 0);
     await page.evaluate(() => (window.state.stage.quiet = false));
-    await page.waitForFunction(
-        () =>
-            document.querySelector(".live-picture-receiver video")?.muted ===
-            false,
-    );
+    await page.waitForFunction(() => window.feedVolume === 1);
     await page.evaluate(() => (window.state.stage.background.muted = true));
-    await page.waitForFunction(
-        () =>
-            document.querySelector(".live-picture-receiver video")?.muted ===
-            true,
-    );
-    await page.evaluate(() => (window.state.stage.localMonitor = true));
-    await page.waitForFunction(
-        () =>
-            document.querySelector(".live-picture-receiver video")?.muted ===
-            false,
-    );
+    await page.waitForFunction(() => window.feedVolume === 0);
+    await page.evaluate(() => {
+        window.state.stage.output = false;
+        window.state.stage.localMonitor = true;
+    });
+    await page.waitForFunction(() => document.querySelector(".live-picture-receiver audio")?.muted === false);
     await page.evaluate(() => (window.state.stage.background.source_audio_muted = true));
-    await page.waitForFunction(() => document.querySelector(".live-picture-receiver video")?.muted === true);
+    await page.waitForFunction(() => document.querySelector(".live-picture-receiver audio")?.muted === true);
     await page.evaluate(() => {
         window.state.stage = null;
         window.feedVideo.getTracks().forEach((t) => t.stop());
