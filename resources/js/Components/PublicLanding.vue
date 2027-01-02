@@ -401,7 +401,7 @@ const highlights = computed(() => [
                 id="phone-companion"
                 ref="companionSection"
                 class="companion-section section"
-                aria-label="Phone Companion"
+                aria-label="CuePath Remote"
                 aria-roledescription="carousel"
                 :style="{ '--companion-photo': companionPhotoLoaded ? 'url(' + activeCompanion.photo + ')' : 'none' }"
             >

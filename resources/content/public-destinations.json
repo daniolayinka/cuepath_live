@@ -183,7 +183,7 @@
       },
       {
         "title": "Record or stream directly with Studio Live",
-        "text": "Where enabled, record the finished picture and sound to your device or stream directly to YouTube (beta). Facebook streaming is coming soon."
+        "text": "Save the finished picture and sound to your device, or stream your programme directly to YouTube (beta). Facebook streaming is coming soon."
       }
     ],
     "anchor": "feature-studio-live"
@@ -207,11 +207,11 @@
     "anchor": "feature-output"
   },
   "features/phone-companion": {
-    "title": "Phone Companion",
+    "title": "CuePath Remote",
     "group": "Work together",
     "intro": "Control slides from your phone while you move around the room.",
     "image": "/marketing/landing/companion-library.webp",
-    "alt": "Phone Companion library on a phone-sized screen",
+    "alt": "CuePath Remote library on a phone-sized screen",
     "sections": [
       {
         "title": "Prepare the phone",
@@ -309,7 +309,7 @@
       },
       {
         "title": "Move around the room",
-        "text": "Advance slides from Phone Companion. Use a quotation or reviewed caption when a discussion point needs to remain on screen."
+        "text": "Advance slides from CuePath Remote. Use a quotation or reviewed caption when a discussion point needs to remain on screen."
       }
     ],
     "anchor": "use-case-workshops"
@@ -335,7 +335,7 @@
       },
       {
         "title": "Record or stream directly with Studio Live",
-        "text": "Where enabled, record the finished picture and sound to your device or stream directly to YouTube (beta). Facebook streaming is coming soon."
+        "text": "Save the finished picture and sound to your device, or stream your programme directly to YouTube (beta). Facebook streaming is coming soon."
       }
     ],
     "anchor": "use-case-concerts-and-livestreams"

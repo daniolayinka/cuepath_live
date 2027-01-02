@@ -35,7 +35,7 @@ class PublicContentSeeder extends Seeder
             'indexable' => false, 'follow_links' => false, 'auth_images' => []]);
         $faqs = [
             ['Does editing change what the audience sees?', 'No. Prepare and check your next cue in Preview. The audience keeps seeing the current cue until you select Send Live.'],
-            ['Can I control slides from my phone?', 'Yes. Sign in to the phone companion, pair it with your workspace operator and use the slide controls to move through the presentation.'],
+            ['Can I control slides from my phone?', 'Yes. Sign in to CuePath Remote, pair it with your workspace operator and use the slide controls to move through the presentation.'],
             ['What is included in the Free plan?', 'Bible presentation is free. Search for passages in your chosen Bible translation. Bookmark passages and preview the next verse. Present verses full screen, on either side or in the lower quarter. You can clear the live output at any time.'],
             ['Which documents can I present?', 'PDF and PPTX files become presentation pages. DOCX text becomes readable landscape pages with adjustable text size. PowerPoint animations are rendered as static pages.'],
             ['Does the projector carry sound?', 'No. The projector view shows the picture only. For sound in OBS, add your private live output URL as a Browser Source. It carries enabled media audio and any main audio you explicitly send to OBS.'],

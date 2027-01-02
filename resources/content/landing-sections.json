@@ -619,12 +619,12 @@
     },
     {
         "key": "companion",
-        "title": "Phone companion",
+        "title": "CuePath Remote",
         "copy": [
             {
                 "key": "companion_1",
                 "label": "Eyebrow",
-                "default": "The phone companion"
+                "default": "CuePath Remote"
             },
             {
                 "key": "companion_2",
@@ -658,13 +658,13 @@
             },
             {
                 "key": "companion_6",
-                "label": "Companion link label",
-                "default": "Open the companion"
+                "label": "Remote link label",
+                "default": "Open CuePath Remote"
             },
             {
                 "key": "companion_7",
                 "label": "Plan availability note",
-                "default": "Companion access depends on your plan."
+                "default": "Remote access depends on your plan."
             },
             {
                 "key": "companion_8",
@@ -812,8 +812,8 @@
             },
             {
                 "key": "paid_feature_companion",
-                "label": "Paid benefit: Phone companion",
-                "default": "Phone companion — Control slides from your phone, whether you’re in the room or across the ocean."
+                "label": "Paid benefit: CuePath Remote",
+                "default": "CuePath Remote — Control slides from your phone, whether you’re in the room or across the ocean."
             },
             {
                 "key": "paid_feature_live_inputs",

@@ -157,7 +157,7 @@ const price = computed(() =>
             <FeatureGlossary />
             <section class="companion-section public-container section-space">
                 <div>
-                    <p class="public-kicker">THE PHONE COMPANION</p>
+                    <p class="public-kicker">CUEPATH REMOTE</p>
                     <h2>Your next cue.<br />Within reach.</h2>
                     <p class="section-intro">
                         Keep the live screen in view while you move around the
@@ -165,14 +165,14 @@ const price = computed(() =>
                         quick announcement from your phone.
                     </p>
                     <a :href="appUrl + '/companion'" class="public-text-link"
-                        >Open the companion <ArrowRight :size="17"
+                        >Open CuePath Remote <ArrowRight :size="17"
                     /></a>
                     <p class="companion-note">Included with Paid Studio.</p>
                 </div>
                 <figure class="real-companion">
                     <img
                         :src="'/marketing/companion-real.jpg'"
-                        alt="Actual CuePath mobile companion showing the connected output, live document screen and presentation controls"
+                        alt="CuePath Remote showing the connected output, live document screen and presentation controls"
                         width="390"
                         height="844"
                         loading="lazy"

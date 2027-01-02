@@ -15,6 +15,10 @@ class LandingContent
     public const HOME_META_DESCRIPTION = 'Switch cameras, mix audio and bring graphics, captions and media on screen as the event unfolds. Show your live output on a projector or bring it into OBS and other compatible production tools through a single URL.';
 
     private const PREVIOUS_HOME_COPY = [
+        'companion_1' => 'The phone companion',
+        'companion_6' => 'Open the companion',
+        'companion_7' => 'Companion access depends on your plan.',
+        'paid_feature_companion' => 'Phone companion — Control slides from your phone, whether you’re in the room or across the ocean.',
         'camera_body' => 'With optional Studio Live, preview a remote camera or capture-card feed before switching to it. Use Studio’s audio controls to balance your microphone or sound card with a video clip. Listen checks the sound locally. A separate control sends your main audio to OBS.',
         'companion_3' => 'See which slide your audience is watching and what comes next. Move forward or back from your phone as you present.',
         'companion_4' => 'Find saved content in your library',
