@@ -1237,10 +1237,10 @@ test("Main monitoring and publication are independent and stopping send preserve
         window.state.audioHarness = true;
     }, live);
     await page
-        .getByLabel("Main audio input", { exact: true })
+        .getByLabel("Direct Audio input", { exact: true })
         .selectOption("card");
     await page
-        .getByRole("button", { name: "Connect Main", exact: true })
+        .getByRole("button", { name: "Connect Direct Audio", exact: true })
         .click();
     await page.waitForFunction(
         () => window.audioController.state.mainStatus === "ready",
@@ -1250,7 +1250,7 @@ test("Main monitoring and publication are independent and stopping send preserve
     await page
         .getByRole("button", { name: "Close audio setup", exact: true })
         .click();
-    await page.getByRole("button", { name: "Main", exact: true }).click();
+    await page.getByRole("button", { name: "Direct Audio", exact: true }).click();
     await page.waitForFunction(
         () => window.audioController.state.listeningTo === "main",
     );
@@ -1259,7 +1259,7 @@ test("Main monitoring and publication are independent and stopping send preserve
             (window.borrowedRecognition = window.audioController.borrowMain()),
     );
     await page
-        .getByRole("button", { name: "Send to OBS", exact: true })
+        .getByRole("button", { name: "Stream Audio", exact: true, pressed: false })
         .click();
     await page.waitForFunction(
         () =>
@@ -1274,7 +1274,7 @@ test("Main monitoring and publication are independent and stopping send preserve
     assert.equal(starts, 1);
     assert.equal(await page.evaluate(() => window.audioPublications), 1);
     await page
-        .getByRole("button", { name: "Stop send", exact: true })
+        .getByRole("button", { name: "Stream Audio", exact: true, pressed: true })
         .click();
     await page.waitForFunction(() => !window.audioLive.value.audio.main_active);
     assert.equal(stops, 1);
