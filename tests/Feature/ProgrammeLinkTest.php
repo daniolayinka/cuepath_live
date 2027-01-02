@@ -17,7 +17,7 @@ class ProgrammeLinkTest extends TestCase
     {
         parent::setUp();
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
-        $this->actingAs(User::factory()->create(['name' => 'Newtribesonline']));
+        $this->actingAs(User::factory()->create(['name' => 'New Tribes Assembly', 'email' => 'NewtribesOnline@example.test']));
     }
 
     public function test_receivers_share_a_cancellable_countdown_before_manual_shutdown(): void
@@ -53,7 +53,8 @@ class ProgrammeLinkTest extends TestCase
         $this->patchJson('/studio/output/access', [...$control, 'action' => 'reopen'])->assertOk();
         $this->getJson($endpoint)->assertOk();
         $this->assertSame($url, ProgrammeLink::address($state->refresh()));
-        $this->postJson('/studio/output/regenerate')->assertOk();
+        $replacement = $this->postJson('/studio/output/regenerate')->assertOk()->json('url');
+        $this->assertMatchesRegularExpression('~/newtribesonline-[a-z2-9]{6}$~', $replacement);
         $this->assertDatabaseHas('programme_link_names', ['alias' => basename($url)]);
         $this->get($url)->assertNotFound();
         $this->getJson($endpoint)->assertNotFound();

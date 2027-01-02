@@ -18,7 +18,11 @@ class ProgrammeLink
                 $locked = StudioState::lockForUpdate()->findOrFail($state->id);
                 $generation = hash('sha256', $locked->output_token);
                 if (! $locked->programme_alias || $locked->alias_generation !== $generation) {
-                    $prefix = substr(Str::slug(User::findOrFail($locked->user_id)->name), 0, 80) ?: 'studio';
+                    $email = User::findOrFail($locked->user_id)->email;
+                    $prefix = substr(Str::slug(Str::beforeLast($email, '@')), 0, 80);
+                    if ($prefix === '') {
+                        $prefix = 'studio';
+                    }
                     $alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
                     do {
                         $suffix = '';
