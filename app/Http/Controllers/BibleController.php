@@ -20,6 +20,18 @@ class BibleController extends Controller
         return response()->json($bible->translations());
     }
 
+    public function prepareEditions(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'translation' => ['required', Rule::in(BibleApi::codes())],
+            'second_translation' => ['present', 'nullable', 'different:translation', Rule::in(BibleApi::codes())],
+        ]);
+        $editions = array_values(array_filter([$data['translation'], $data['second_translation']]));
+        StudioState::forUser()->update(['prepared_bible_editions' => $editions]);
+
+        return response()->json(['editions' => $editions]);
+    }
+
     public function books(Request $request, BibleApi $bible): JsonResponse
     {
         $data = $request->validate(['translation' => ['required', Rule::in(BibleApi::codes())]]);

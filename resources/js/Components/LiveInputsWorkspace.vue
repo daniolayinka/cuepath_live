@@ -1,4 +1,5 @@
 <script setup>
+import OpenInCompanion from "./OpenInCompanion.vue";
 import { nextTick, ref, computed, markRaw, onMounted, onBeforeUnmount, watch } from "vue";
 import PhoneCameraInvite from "./PhoneCameraInvite.vue";
 import CaptureDeviceSelect from "./CaptureDeviceSelect.vue";
@@ -790,6 +791,7 @@ onBeforeUnmount(() => {
         </p>
     </aside>
     <section v-show="active" class="editor panel live-input-editor">
+        <OpenInCompanion />
         <div v-if="adding || !selected" class="panel-heading">
             <h2>
                 {{

@@ -18,7 +18,7 @@ class BibleWorkflowTest extends TestCase
     {
         parent::setUp();
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
-        config(['services.bible.base_url' => 'https://bible.helloao.org/api']);
+        config(['services.bible.base_url' => 'https://bible.helloao.org/api', 'services.bible.youversion_key' => null]);
         Http::preventStrayRequests();
         Event::fake([LiveStateChanged::class]);
     }
@@ -85,6 +85,59 @@ class BibleWorkflowTest extends TestCase
         Http::assertSent(fn ($request) => ! $request->hasHeader('api-key'));
         $this->getJson('/studio/bible/books?translation=NIV')->assertUnprocessable();
         $this->getJson('/studio/bible/books?translation=OTHER')->assertUnprocessable();
+    }
+
+    public function test_companion_can_browse_then_send_a_verse_to_its_output(): void
+    {
+        $this->owner();
+        $this->fakeSource();
+        $state = $this->getJson('/studio/companion/state')->assertOk()->assertJsonPath('can_use_bible', true);
+        $take = [
+            'action' => 'bible', 'translation' => 'BSB', 'book' => 'JHN', 'chapter' => 'JHN.3',
+            'verse' => 2, 'expected_revision' => $state->json('live.revision'),
+            'expected_operator' => $state->json('projector_user.id'),
+        ];
+        $this->getJson('/studio/bible/chapter?translation=BSB&book=JHN&chapter=JHN.3')->assertOk();
+        $this->postJson('/studio/companion/control', $take)->assertOk()
+            ->assertJsonPath('live.snapshot.reference', 'John 3:2 · BSB')
+            ->assertJsonPath('live.snapshot.body', '2 Fixture verse 2. Read-only source words.');
+        $this->postJson('/studio/companion/control', $take)->assertConflict();
+        config(['billing.bible_enabled' => false]);
+        $this->getJson('/studio/companion/state')->assertOk()->assertJsonPath('can_use_bible', false);
+        $this->postJson('/studio/companion/control', $take)->assertForbidden();
+    }
+
+    public function test_remote_sends_the_prepared_editions_in_order_only_when_both_have_the_verse(): void
+    {
+        $this->owner();
+        $this->fakeSource(omitKjvSecond: true);
+        $operator = auth()->user();
+        $state = StudioState::forUser($operator);
+        $state->update(['snapshot' => ['kind' => 'excerpt', 'body' => 'Current speaker']]);
+        $pair = ['translation' => 'BSB', 'second_translation' => 'KJV'];
+        $this->putJson('/studio/bible/editions', $pair)->assertOk()->assertJsonPath('editions', ['BSB', 'KJV']);
+        $code = $this->postJson('/studio/companion/code')->assertOk()->json('code');
+        $member = User::factory()->create(['account_owner_id' => $operator->id]);
+        $this->actingAs($member)->postJson('/studio/companion/pair', ['code' => $code])->assertOk();
+        $this->getJson('/studio/companion/state?include_library=0')->assertOk()
+            ->assertJsonPath('prepared_bible_editions', ['BSB', 'KJV'])->assertJsonPath('live.snapshot.body', 'Current speaker');
+        $take = [...$pair, 'action' => 'bible', 'expected_operator' => $operator->id, 'expected_revision' => $state->revision,
+            'book' => 'JHN', 'chapter' => 'JHN.3', 'verse' => 2];
+        $this->postJson('/studio/companion/control', $take)->assertUnprocessable()->assertSee('Right column (KJV)');
+        $this->postJson('/studio/companion/control', [...$take, 'second_translation' => null])->assertConflict();
+        $this->assertSame('Current speaker', $state->fresh()->snapshot['body']);
+        $this->assertSame($state->revision, $state->fresh()->revision);
+        $this->postJson('/studio/companion/control', [...$take, 'verse' => 1])->assertOk()
+            ->assertJsonPath('live.snapshot.columns.0.reference', 'John 3:1 · BSB')
+            ->assertJsonPath('live.snapshot.columns.1.reference', 'John 3:1 · KJV');
+        $this->assertNull(StudioState::forUser($member)->snapshot);
+        $reversed = ['translation' => 'KJV', 'second_translation' => 'BSB'];
+        $this->actingAs($operator)->putJson('/studio/bible/editions', $reversed)->assertOk();
+        $take = [...$take, 'verse' => 1, 'expected_revision' => $state->fresh()->revision];
+        $this->actingAs($member)->postJson('/studio/companion/control', $take)->assertConflict();
+        $this->postJson('/studio/companion/control', [...$take, ...$reversed])->assertOk()
+            ->assertJsonPath('live.snapshot.columns.0.reference', 'John 3:1 · KJV')
+            ->assertJsonPath('live.snapshot.columns.1.reference', 'John 3:1 · BSB');
     }
 
     public function test_chapters_are_served_from_cache_for_six_months_then_refetched(): void

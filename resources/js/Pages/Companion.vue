@@ -1,6 +1,11 @@
 <script setup>
+import RemoteCuePreview from "../Components/RemoteCuePreview.vue";
+import RemoteTickerControls from "../Components/RemoteTickerControls.vue";
+import RemoteAssetPreview from "../Components/RemoteAssetPreview.vue";
+import RemoteAssetUpload from "../Components/RemoteAssetUpload.vue";
 import ContentLibraryEditor from "../Components/ContentLibraryEditor.vue";
-import { measureTicker } from "../lib/ticker";
+import { tickerPlaybackFields } from "../lib/ticker";
+import CompanionBible from "../Components/CompanionBible.vue";
 import CompanionSlideStrip from "../Components/CompanionSlideStrip.vue";
 import ProjectorLauncher from "../Components/ProjectorLauncher.vue";
 import CompanionStudioSettings from "../Components/CompanionStudioSettings.vue";
@@ -13,13 +18,11 @@ import {
     ArrowLeft,
     ArrowRight,
     Send,
-    Upload,
     RefreshCw,
 } from "lucide-vue-next";
 import BrandLogo from "../Components/BrandLogo.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
 import { api } from "../lib/api";
-import { optimiseImage } from "../lib/image-upload";
 defineProps({ tvUrl: String, castReceiverId: String });
 const data = ref(null),
     error = ref(""),
@@ -27,6 +30,18 @@ const data = ref(null),
     message = ref(""),
     busy = ref(false),
     tab = ref("control");
+const liveHeading = ref(null);
+const companionTheme = ref("dark");
+onMounted(() => {
+    try {
+        const saved = localStorage.getItem("cuepath.companion.theme");
+        if (["light", "aurora"].includes(saved)) companionTheme.value = saved;
+    } catch {}
+});
+function chooseTheme(value) {
+    companionTheme.value = value;
+    try { localStorage.setItem("cuepath.companion.theme", value); } catch {}
+}
 const studioSettings = ref(null);
 const projectorLauncher = ref(null);
 const phone = ref(false);
@@ -34,7 +49,13 @@ onMounted(() => {
     phone.value = navigator.userAgentData?.mobile ??
         /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent);
 });
-const category = ref("song"),
+const landing = new URLSearchParams(location.search);
+const libraryCategory = landing.get("library");
+let landingPending = landing.has("library");
+if (landingPending) tab.value = "library";
+const selectedGroupId = ref("");
+const categories = ["song", "excerpt", "lower_third", "bible", "ticker", "media", "documents"];
+const category = ref(categories.includes(libraryCategory) ? libraryCategory : "song"),
     query = ref(""),
     selection = ref(null),
     selectionIndex = ref(0);
@@ -42,6 +63,7 @@ const tickerEditor = ref(null);
 const tickerMemory = ref({});
 const tickerSession = ref({ saving: false });
 const tickerGroups = computed(() => data.value?.ticker_groups || []);
+const selectedTicker = computed(() => tickerGroups.value.find(group => group.id === selectedGroupId.value));
 const matchingTickers = computed(() => {
     const search = query.value.trim().toLowerCase();
     return tickerGroups.value.filter(group =>
@@ -53,32 +75,33 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 function tickerSaved(group) {
     data.value.ticker_groups = [group, ...tickerGroups.value.filter(item => item.id !== group.id)];
     tickerMemory.value = {};
+    selectedGroupId.value = group.id;
     message.value = "Ticker group saved.";
 }
 function tickerRemoved(id) {
     data.value.ticker_groups = tickerGroups.value.filter(group => group.id !== id);
 }
-function sendTicker(group) {
+function sendTicker(group, message) {
     if (group?.messages.length) return command("ticker", {
-        group_id: group.id, group_revision: group.revision, text_width: measureTicker(group),
+        group_id: group.id, group_revision: group.revision, ...tickerPlaybackFields(group, message),
     });
 }
 const now = ref(Date.now()),
     lastSync = ref(0),
     online = ref(navigator.onLine),
-    selectionCard = ref(null),
-    uploadInput = ref(null),
-    progress = ref(0);
+    selectionCard = ref(null);
 let timer,
     pendingSync = null,
     stopped = false,
-    uploadRequest,
     librarySyncedAt = 0,
     mutationVersion = 0;
+const outputChanged = ref(false);
 const stale = computed(
-    () => !online.value || !data.value || now.value - lastSync.value > 8000,
+    () => !online.value || !!syncError.value || !data.value || now.value - lastSync.value > 8000,
 );
-const locked = computed(() => busy.value || stale.value);
+const outputLabel = computed(() => (data.value?.paired ? "Paired" : "Your output") + " · " + (data.value?.target_name || "…"));
+const connectionLabel = computed(() => stale.value ? (data.value ? "Connection lost. Live controls paused." : "Connecting…") : "Connected");
+const locked = computed(() => busy.value || stale.value || outputChanged.value);
 const cursor = computed(() =>
     data.value?.cursor &&
     data.value.cursor.revision === data.value?.live?.revision
@@ -86,59 +109,114 @@ const cursor = computed(() =>
         : null,
 );
 const assetCategories = {
-    media: { kinds: ["image", "video", "slideshow"], accept: ".jpg,.jpeg,.png,.webp,.mp4,.webm", action: "Upload media",
-        help: "Choose a JPG, PNG or WebP image, or an MP4 or WebM video." },
-    documents: { kinds: ["pdf", "slides", "docx", "presentation"], accept: ".pdf,.pptx,.docx", action: "Upload document",
-        help: "Choose a PDF, PPTX or DOCX up to 20 MB. DOCX uploads become landscape text pages without images or Word formatting." },
+    media: ["image", "video", "slideshow"],
+    documents: ["pdf", "slides", "docx", "presentation"],
 };
 const assetCategory = computed(() => assetCategories[category.value]);
+const groups = computed(() => {
+    if (!assetCategory.value) return [];
+    const byGroup = new Map((data.value?.groups || [])
+        .filter(group => category.value === "documents" ? group.kind === "file" : assetCategory.value.includes(group.kind))
+        .map(group => [group.id, { ...group, items: [] }]));
+    for (const asset of data.value?.assets || []) {
+        const group = byGroup.get(asset.group_id);
+        if (group && (group.kind === asset.kind || (group.kind === "file" && assetCategory.value.includes(asset.kind))))
+            group.items.push(asset);
+    }
+    return [...byGroup.values()];
+});
+const selectedGroup = computed(() => groups.value.find(group => group.id === selectedGroupId.value));
+const bibleLocation = ref(null);
+const studioHref = computed(() => {
+    if (tab.value !== "library" && !cursor.value && !selection.value && !selectedGroupId.value && !bibleLocation.value) return "/";
+    let section = category.value;
+    let item = selection.value;
+    let group = selectedGroupId.value;
+    let index = selectionIndex.value;
+    const live = tab.value === "control" ? cursor.value : null;
+    if (live?.type === "item") {
+        item = data.value.items?.find(entry => entry.id === live.id);
+        section = item?.kind ?? data.value.live.snapshot?.kind;
+        index = live.index;
+        group = null;
+    } else if (live?.type === "media") {
+        const id = live.image_ids?.[live.index] ?? live.id;
+        item = data.value.assets?.find(entry => entry.id === id);
+        section = assetCategories.documents.includes(item?.kind) ? "documents" : "media";
+        group = item?.group_id;
+        index = live.image_ids ? 0 : live.index;
+    }
+    const params = new URLSearchParams({ from: "companion", section: ({ documents: "file", media: "video" })[section] ?? section });
+    if (group) params.set("group", group);
+    if (item) {
+        params.set("item", item.id);
+        params.set("index", index);
+    }
+    if (section === "bible" && bibleLocation.value) {
+        for (const [key, value] of Object.entries(bibleLocation.value)) params.set(key, value);
+    }
+    return "/?" + params;
+});
+const remoteUpload = ref(null), assetPreviewDialog = ref(null);
+const uploadKind = computed(() => category.value === "documents" ? "file" : category.value === "media" ? "image" : null);
+const uploadAllowed = computed(() => uploadKind.value === "file" ? data.value?.can_upload_pdf : uploadKind.value === "image" && data.value?.can_upload_image);
+const uploadDestination = computed(() => tab.value === "library" && selectedGroup.value?.kind === uploadKind.value ? selectedGroup.value : null);
+function rememberUpload(asset) {
+    if (!data.value?.assets) return;
+    data.value.assets = [asset, ...data.value.assets.filter(entry => entry.id !== asset.id)];
+}
+function openUploadGroup(group) {
+    tab.value = "library";
+    category.value = group.kind === "file" ? "documents" : "media";
+    selectedGroupId.value = group.id;
+}
+function previewUpload(asset, opener) {
+    openUploadGroup({ id: asset.group_id, kind: asset.kind === "pdf" ? "file" : "image" });
+    rememberUpload(asset);
+    selection.value = asset;
+    selectionIndex.value = 0;
+    assetPreviewDialog.value.open(asset, 0, opener);
+}
+async function reloadUpload(id) {
+    if (pendingSync) await pendingSync;
+    if (await sync(true)) return data.value?.assets?.find(asset => asset.id === id);
+}
+const selectedImageIndex = computed(() => selectedGroup.value?.items.findIndex(item => item.id === selection.value?.id) ?? -1);
 const sections = computed(() => {
     const search = query.value.trim().toLowerCase();
     const matches = title => title.toLowerCase().includes(search);
-    if (!assetCategory.value) {
-        const items = (data.value?.items || []).filter(item => item.kind === category.value && matches(item.title));
-        return items.length ? [{ id: category.value, items }] : [];
-    }
-    const groups = new Map((data.value?.groups || [])
-        .filter(group => category.value === "documents" ? group.kind === "file" : ["image", "video", "slideshow"].includes(group.kind))
-        .map(group => [group.id, { ...group, items: [] }]));
-    for (const asset of data.value?.assets || []) {
-        if (!assetCategory.value.kinds.includes(asset.kind)) continue;
-        const group = groups.get(asset.group_id);
-        if (group && (matches(group.name) || matches(asset.title))) group.items.push(asset);
-    }
-    return [...groups.values()].filter(group => group.items.length || matches(group.name));
+    if (assetCategory.value)
+        return groups.value.filter(group => matches(group.name) || group.items.some(item => matches(item.title)));
+    const items = (data.value?.items || []).filter(item => item.kind === category.value && (matches(item.title) ||
+        (item.kind === "lower_third" && item.people?.some(person => matches(person.name) || matches(person.subtitle || "")))));
+    return items.length ? [{ id: category.value, items }] : [];
 });
-const uploadDialog = ref(null);
-const pendingFile = ref(null);
-const uploadName = ref("");
-const destination = ref("");
-const newGroupName = ref("");
-const uploadKind = computed(() => category.value === "documents" ? "file" :
-    pendingFile.value?.type.startsWith("image/") ? "image" : "video");
-const destinations = computed(() => (data.value?.groups || []).filter(group =>
-    group.kind === uploadKind.value || (uploadKind.value === "image" && group.kind === "slideshow")));
-function prepareUpload(event) {
-    const file = event.target.files[0];
-    event.target.value = "";
-    if (!file) return;
-    pendingFile.value = file;
-    uploadName.value = file.name.slice(0, 160);
-    destination.value = "";
-    newGroupName.value = "";
-    error.value = "";
-    uploadDialog.value.showModal();
+function chooseGroup(group) {
+    selectedGroupId.value = group.id;
+    choose(group.items[0] || null);
 }
 const libraryGlyphs = {
     song: "song", excerpt: "excerpt", lower_third: "lower_third",
     video: "video", pdf: "file", docx: "file", slides: "file", presentation: "file",
 };
+const graphicPreview = computed(() => {
+    const item = selection.value;
+    if (!item || !["lower_third", "song", "excerpt"].includes(item.kind)) return null;
+    if (item.kind === "lower_third") return { ...item.config, ...item.people?.[selectionIndex.value], kind: item.kind };
+    const index = selectionIndex.value;
+    const slide = item.kind === "excerpt" ? item.excerpts?.[index] : {
+        body: index ? item.sections?.[index - 1]?.text : item.title,
+        reference: index ? "" : item.artist,
+    };
+    return slide ? { ...item.config, ...slide, kind: item.kind } : null;
+});
 const selectionPreview = computed(() => {
     const asset = selection.value;
     if (!asset || ["song", "excerpt", "lower_third"].includes(asset.kind))
         return null;
     const result = {
         ...asset,
+        opaque: true,
         url:
             asset.source === "r2"
                 ? `/studio/media/assets/${asset.id}/file`
@@ -169,17 +247,6 @@ const selectionPreview = computed(() => {
     }
     return result;
 });
-async function resizeDocument(event) {
-    if (!selection.value || busy.value) return;
-    const id = selection.value.id;
-    await run(async () => {
-        selection.value = await api(`/studio/documents/${id}/size`, "PATCH", {
-            font_size: Number(event.target.value),
-        });
-        selectionIndex.value = 0;
-        message.value = "Text pages resized. Review and send to Live to apply.";
-    });
-}
 const selectionSlides = computed(() => {
     const item = selection.value;
     if (!item) return [];
@@ -207,11 +274,43 @@ const selectionSlides = computed(() => {
     );
 });
 function sync(refreshLibrary = false) {
-    if (stopped || document.hidden || busy.value) return;
+    if (stopped || !online.value || document.hidden || busy.value) return;
     pendingSync ??= fetchState(refreshLibrary).finally(() => { pendingSync = null; });
     return pendingSync;
 }
+function applyLibraryLanding() {
+    if (category.value !== libraryCategory) return;
+    if ((category.value === "bible" && !data.value.can_use_bible) ||
+        (category.value === "ticker" && !data.value.can_use_ticker)) {
+        category.value = "song";
+        return;
+    }
+    const groupId = landing.get("group");
+    const itemId = landing.get("item");
+    if (category.value === "ticker") {
+        selectedGroupId.value = tickerGroups.value.find(group => String(group.id) === groupId)?.id ?? "";
+        return;
+    }
+    const group = groups.value.find(entry => String(entry.id) === groupId);
+    if (group) selectedGroupId.value = group.id;
+    const items = assetCategory.value ? group?.items : data.value.items?.filter(item => item.kind === category.value);
+    const item = items?.find(entry => String(entry.id) === itemId);
+    if (item) {
+        choose(item);
+        const index = Number(landing.get("index"));
+        if (Number.isInteger(index) && index >= 0 && index < selectionSlides.value.length) selectionIndex.value = index;
+    } else if (group) chooseGroup(group);
+}
 const refreshing = ref(false);
+const productionLabels = { camera: "Active camera", recording: "Recording", stream: "Stream", studio: "Studio connection" };
+function productionReading(signal) {
+    const reading = data.value?.production_status?.[signal];
+    if (!reading?.at) return "Unavailable";
+    if (stale.value || now.value - reading.at > 20000) {
+        return reading.label + " · Last confirmed " + new Date(reading.at).toLocaleTimeString();
+    }
+    return reading.label;
+}
 async function refreshLiveScreen() {
     if (refreshing.value || busy.value) return;
     refreshing.value = true;
@@ -232,7 +331,7 @@ async function fetchState(refreshLibrary) {
     try {
         const includeLibrary =
             refreshLibrary ||
-            !data.value ||
+            !data.value || !librarySyncedAt || !lastSync.value || !!syncError.value ||
             (tab.value === "library" && Date.now() - librarySyncedAt > 30000);
         const result = await api(
             `/studio/companion/state?include_library=${includeLibrary ? 1 : 0}`,
@@ -243,8 +342,16 @@ async function fetchState(refreshLibrary) {
             },
         );
         if (!stopped && version === mutationVersion) {
+            if (data.value && (data.value.projector_user?.id !== result.projector_user?.id || data.value.paired !== result.paired)) {
+                outputChanged.value = true;
+                librarySyncedAt = 0;
+            }
             syncError.value = "";
             data.value = { ...data.value, ...result };
+            if (landingPending && includeLibrary) {
+                landingPending = false;
+                applyLibraryLanding();
+            }
             if (includeLibrary) librarySyncedAt = Date.now();
             lastSync.value = Date.now();
             return true;
@@ -278,19 +385,38 @@ async function command(action, extra = {}) {
     await run(async () => {
         const result = await api("/studio/companion/control", "POST", {
             action,
+            expected_operator: data.value.projector_user?.id,
             expected_revision: data.value.live.revision,
             ...extra,
         });
         succeeded = true;
         data.value = { ...data.value, ...result };
-        lastSync.value = Date.now();
+        if (online.value && !document.hidden && lastSync.value) lastSync.value = Date.now();
+        if (tab.value === "library" && ["item", "media", "bible", "ticker", "lower_third"].includes(action)) {
+            tab.value = "control";
+            await nextTick();
+            liveHeading.value?.focus({ preventScroll: true });
+            liveHeading.value?.scrollIntoView({ block: "nearest" });
+        }
         if (!navigating) message.value = action === "clear" ? "Output cleared." : "Live screen updated.";
     }, { refreshLibrary: !navigating });
     return succeeded;
 }
+function correctedItem(saved) {
+    data.value.items = data.value.items.map(item => item.id === saved.id ? saved : item);
+    selection.value = saved;
+}
+async function reloadItem(id) {
+    if (pendingSync) await pendingSync;
+    if (!(await sync(true))) return null;
+    return data.value.items.find(item => item.id === id);
+}
 async function choose(item) {
     selection.value = item;
-    selectionIndex.value = 0;
+    const search = query.value.trim().toLowerCase();
+    selectionIndex.value = item?.kind === "lower_third" && search
+        ? Math.max(0, item.people?.findIndex(person => [person.name, person.subtitle].some(text => text?.toLowerCase().includes(search))) ?? 0)
+        : 0;
     await nextTick();
     selectionCard.value?.scrollIntoView({ block: "start", behavior: "auto" });
 }
@@ -298,9 +424,12 @@ function sendSelected() {
     const item = selection.value;
     if (!item) return;
     const media = !!assetCategory.value;
-    return command(media ? "media" : "item", {
+    const action = item.kind === "lower_third" ? "lower_third" : media ? "media" : "item";
+    return command(action, {
         [media ? "asset_id" : "item_id"]: item.id,
+        [media ? "asset_version" : "item_version"]: item.version,
         index: selectionIndex.value,
+        ...(selectedGroup.value?.kind === "image" ? { image_group_id: selectedGroup.value.id } : {}),
     });
 }
 async function disconnect() {
@@ -312,111 +441,12 @@ async function disconnect() {
 async function revoke(id) {
     await run(() => api(`/studio/companion/pair/${id}`, "DELETE"));
 }
-async function upload() {
-    let file = pendingFile.value;
-    if (!file) return;
-    await run(async () => {
-        if (category.value === "documents") {
-            if (!/\.(pdf|pptx|docx)$/i.test(file.name)) throw Error("Choose a PDF, PPTX or DOCX document.");
-            if (file.size > 20 * 1024 * 1024)
-                throw Error("Choose a document under 20 MB.");
-        } else if (!["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"].includes(file.type)) {
-            throw Error("Choose a JPG, PNG or WebP image, or an MP4 or WebM video.");
-        }
-        const title = uploadName.value.trim();
-        if (!title || !destination.value) throw Error("Enter a name and choose a group.");
-        if (destination.value === "new") {
-            const group = await api("/studio/media/groups", "POST", { name: newGroupName.value.trim(), kind: uploadKind.value });
-            destination.value = group.id;
-            data.value.groups = [...(data.value.groups || []), group];
-        }
-        const groupId = destination.value;
-        if (category.value === "documents") {
-            const body = new FormData();
-            body.append("document", file);
-            body.append("title", title);
-            body.append("group_id", groupId);
-            const asset = await api("/studio/documents", "POST", body);
-            selection.value = asset;
-            selectionIndex.value = 0;
-            category.value = "documents";
-            tab.value = "library";
-        } else {
-            file = await optimiseImage(file);
-            const mime = file.type;
-            const signed = await api("/studio/media/uploads", "POST", {
-                title, group_id: groupId,
-                content_type: mime,
-                size: file.size,
-            });
-            try {
-                await new Promise((resolve, reject) => {
-                    const xhr = (uploadRequest = new XMLHttpRequest());
-                    xhr.open("PUT", signed.url);
-                    xhr.timeout = 30 * 60 * 1000;
-                    for (const [name, value] of Object.entries(
-                        signed.headers || {},
-                    ))
-                        xhr.setRequestHeader(
-                            name,
-                            Array.isArray(value)
-                                ? value.join(",")
-                                : String(value),
-                        );
-                    xhr.upload.onprogress = (e) => {
-                        if (e.lengthComputable)
-                            progress.value = Math.round(
-                                (e.loaded / e.total) * 100,
-                            );
-                    };
-                    xhr.onload = () =>
-                        xhr.status >= 200 && xhr.status < 300
-                            ? resolve()
-                            : reject(
-                                  Error(
-                                      "Upload was rejected. Retry or check storage configuration.",
-                                  ),
-                              );
-                    xhr.onerror = () =>
-                        reject(
-                            Error(
-                                "The upload connection failed. Please retry.",
-                            ),
-                        );
-                    xhr.ontimeout = () =>
-                        reject(Error("Upload timed out. Please retry."));
-                    xhr.onabort = () => reject(Error("Upload cancelled."));
-                    xhr.send(file);
-                });
-                const asset = await api(
-                    `/studio/media/assets/${signed.asset.id}/complete`,
-                    "POST",
-                    {},
-                );
-                selection.value = asset;
-                selectionIndex.value = 0;
-                category.value = "media";
-                tab.value = "library";
-            } catch (e) {
-                await api(
-                    `/studio/media/assets/${signed.asset.id}`,
-                    "DELETE",
-                ).catch(() => {});
-                throw e;
-            } finally {
-                uploadRequest = null;
-                progress.value = 0;
-            }
-        }
-        uploadDialog.value.close();
-        pendingFile.value = null;
-        query.value = "";
-        message.value = "Upload ready. Review it, then send to Live.";
-    });
-}
 function connectivity() {
+    mutationVersion++;
     online.value = navigator.onLine;
-    if (online.value) sync();
+    lastSync.value = 0;
+    librarySyncedAt = 0;
+    if (online.value) sync(true);
 }
 onMounted(() => {
     sync();
@@ -424,27 +454,28 @@ onMounted(() => {
         now.value = Date.now();
         sync();
     }, 1500);
+    document.addEventListener("visibilitychange", connectivity);
     window.addEventListener("online", connectivity);
     window.addEventListener("offline", connectivity);
 });
 onBeforeUnmount(() => {
     stopped = true;
     clearInterval(timer);
-    uploadRequest?.abort();
+    document.removeEventListener("visibilitychange", connectivity);
     window.removeEventListener("online", connectivity);
     window.removeEventListener("offline", connectivity);
 });
 </script>
 <template>
-    <main class="companion-page">
-        <Head title="Phone companion · CuePath" />
+    <main class="companion-page" :data-companion-theme="companionTheme">
+        <Head title="CuePath Remote" />
         <header class="companion-header">
             <a href="/" class="companion-brand"
                 ><BrandLogo /><strong
-                    >CuePath <small>Companion</small></strong
+                    >CuePath <small>Remote</small></strong
                 ></a>
             <div class="companion-header-actions">
-                <a href="/">Open Studio</a>
+                <a :href="studioHref">Open in Studio</a>
             </div>
         </header>
         <div class="companion-dialogs">
@@ -455,10 +486,9 @@ onBeforeUnmount(() => {
         <div class="companion-status">
             <span :class="{ offline: stale }"
                 >●
-                {{ stale ? "Connecting / controls paused" : "Connected" }}</span
+                {{ connectionLabel }}</span
             ><span
-                >{{ data?.paired ? "Paired" : "Your output" }} ·
-                {{ data?.target_name || "…" }}</span
+                >{{ outputLabel }}</span
             >
         </div>
         <div v-if="data?.paired" class="companion-pair">
@@ -468,7 +498,11 @@ onBeforeUnmount(() => {
             <span>Operator connected until {{ new Date(pairing.connected_until).toLocaleTimeString() }}</span>
             <button :disabled="busy" @click="revoke(pairing.id)">Revoke access</button>
         </div>
-        <nav class="companion-tabs" aria-label="Companion tools">
+        <div v-if="outputChanged" class="companion-pair" role="status">
+            Output changed to {{ data.target_name }}. Review this output before sending.
+            <button :disabled="stale || busy || !librarySyncedAt" @click="outputChanged = false">Use this output</button>
+        </div>
+        <nav class="companion-tabs" aria-label="Remote tools">
             <button
                 v-for="name in ['control', 'library', 'connect']"
                 :key="name"
@@ -491,9 +525,17 @@ onBeforeUnmount(() => {
         <p v-if="message && tab !== 'control'" class="companion-message" role="status">
             {{ message }}
         </p>
+        <RemoteAssetUpload ref="remoteUpload" :destination="uploadDestination" :may-upload="!!uploadAllowed"
+            :target="data?.projector_user?.id" :output-name="data?.target_name" :paired="!!data?.paired"
+            :max-bytes="data?.max_upload_bytes" :connected="!stale"
+            @ready="rememberUpload" @preview="previewUpload" @destination="openUploadGroup" />
+        <RemoteAssetPreview ref="assetPreviewDialog" :target="data?.projector_user?.id" :output-name="data?.target_name"
+            :paired="!!data?.paired" :connected="!stale" :locked="locked" :revision="data?.live?.revision"
+            :send="command" :reload="reloadUpload" :send-error="error" @page="selectionIndex = $event"
+            @sent="liveHeading?.focus({ preventScroll: true })" />
         <section v-if="tab === 'control'" class="companion-content companion-control">
             <div class="companion-title">
-                <h1>Live screen</h1>
+                <h1 ref="liveHeading" tabindex="-1">Live screen</h1>
                 <span v-if="message" class="cue-feedback" role="status">{{ message }}</span>
                 <button class="companion-text" :disabled="busy || refreshing" @click="refreshLiveScreen">
                     <RefreshCw :size="16" />{{ refreshing ? "Refreshing…" : "Refresh" }}
@@ -518,6 +560,8 @@ onBeforeUnmount(() => {
                         : "Select content from Library to start slide control."
                 }}
             </p>
+            <button v-if="data?.live?.snapshot?.kind === 'lower_third'" class="companion-clear"
+                :disabled="locked" @click="command('clear_lower_third')">Clear lower third</button>
             <button
                 class="companion-clear"
                 :disabled="locked"
@@ -526,6 +570,7 @@ onBeforeUnmount(() => {
                 Clear live screen
             </button>
             </div>
+            <RemoteTickerControls v-if="data?.can_use_ticker" :ticker="data.live.ticker" :now="now" :locked="locked" :command="command" />
             <div class="companion-controls">
                 <button
                     :disabled="locked || !cursor || cursor.index === 0"
@@ -542,90 +587,84 @@ onBeforeUnmount(() => {
                     Next<ArrowRight />
                 </button>
             </div>
-            <CompanionSlideStrip v-if="data" :cursor="cursor" :live="data.live" :items="data.items" :operator="data.projector_user?.id" :locked="locked" :send="command" :error="error" />
+            <details class="production-status">
+                <summary>Production status</summary>
+                <dl><div v-for="(label, signal) in productionLabels" :key="signal">
+                    <dt>{{ label }}</dt>
+                    <dd>{{ productionReading(signal) }}</dd>
+                </div></dl>
+            </details>
+            <CompanionSlideStrip v-if="data" :output-label="outputLabel" :connection-label="connectionLabel" :cursor="cursor" :assets="data.assets" :live="data.live" :items="data.items" :notes="data.presenter_notes" :operator="data.projector_user?.id" :locked="locked" :send="command" :error="error" />
         </section>
         <section v-if="tab === 'library'" class="companion-content">
             <div class="companion-title">
                 <h1>Your library</h1>
                 <button v-if="category === 'ticker' && data?.can_use_ticker && !tickerMemory.draft"
-                    class="companion-upload" @click="tickerEditor.open()">Create group</button>
-                <button v-if="assetCategory"
-                    :disabled="busy"
-                    class="companion-upload"
-                    @click="uploadInput.click()"
-                >
-                    <Upload :size="17" />{{ assetCategory.action }}
-                </button>
+                    class="companion-upload" @click="tickerEditor.open()">Create ticker</button>
+                <a class="companion-upload" :href="studioHref">Open in Studio</a>
             </div>
-            <input
-                type="file"
-                ref="uploadInput"
-                hidden
-                v-if="assetCategory"
-                :accept="assetCategory.accept"
-                @change="prepareUpload"
-            />
-            <dialog ref="uploadDialog" class="upload-dialog" aria-labelledby="upload-title" @cancel="busy && $event.preventDefault()" @close="pendingFile = null">
-                <form v-if="pendingFile" @submit.prevent="upload">
-                    <h2 id="upload-title">{{ assetCategory.action }}</h2>
-                    <fieldset :disabled="busy">
-                        <label>Library name<input autofocus required maxlength="160" v-model="uploadName"></label>
-                        <label>Group<select required v-model="destination">
-                            <option value="" disabled>Choose a group</option>
-                            <option v-for="group in destinations" :key="group.id" :value="group.id">{{ group.name }}</option>
-                            <option value="new">Create a group…</option>
-                        </select></label>
-                        <label v-if="destination === 'new'">New group name<input required maxlength="160" v-model="newGroupName"></label>
-                        <button type="submit" class="companion-upload" :disabled="!uploadName.trim() || !destination || (destination === 'new' && !newGroupName.trim())">Upload</button>
-                        <button type="button" class="companion-upload" @click="uploadDialog.close()">Cancel</button>
-                    </fieldset>
-                    <p v-if="busy" role="status">{{ progress ? `Uploading ${progress}%` : "Preparing upload…" }}</p>
-                    <p v-if="error" role="alert">{{ error }}</p>
-                </form>
-            </dialog>
-            <p v-if="assetCategory" class="companion-help">{{ assetCategory.help }}</p>
             <label
-                >Content<select v-model="category" @change="selection = null">
+                >Content<select v-model="category" @change="selectedGroupId = ''; selection = null">
+                    <option v-if="data?.can_use_bible" value="bible">Bible</option>
                     <option value="song">Songs</option>
                     <option value="excerpt">Excerpts</option>
-                    <option value="lower_third">Lower thirds</option>
+                    <option v-if="data?.can_use_lower_third" value="lower_third">Lower thirds</option>
                     <option v-if="data?.can_use_ticker" value="ticker">Tickers</option>
                     <option value="media">Media</option>
                     <option value="documents">Documents</option>
                 </select></label
-            ><label
+            ><label v-if="category !== 'bible'"
                 >Search<input
                     type="search"
                     v-model="query"
                     placeholder="Search your library"
             /></label>
-            <button v-if="data?.can_use_ticker && data.live?.ticker" class="companion-upload"
-                :disabled="locked" @click="command('stop_ticker')">Stop ticker · {{ data.live.ticker.name }}</button>
-            <template v-if="category === 'ticker'">
+            <RemoteTickerControls v-if="category === 'ticker' && data?.can_use_ticker" :ticker="data.live.ticker" :now="now" :locked="locked" :command="command" />
+            <CompanionBible @location="bibleLocation = $event" v-if="category === 'bible' && data?.can_use_bible" :locked="locked" :config="data.bible_config"
+                :editions="data.prepared_bible_editions" :operator="data.projector_user?.id" :revision="data.live.revision"
+                :output-label="outputLabel" :status="connectionLabel" :send-error="error" :command="command" />
+            <template v-else-if="category === 'ticker'">
                 <div v-show="!tickerMemory.draft" class="companion-library ticker-library">
-                    <details v-for="group in matchingTickers" :key="group.id + Boolean(query.trim())"
-                        :open="query.trim() ? true : undefined">
-                        <summary class="library-group-name">{{ group.name }} ({{ group.messages.length }})</summary>
-                        <div class="library-group-items">
-                            <ol v-if="group.messages.length" aria-label="Ticker messages">
-                                <li v-for="entry in group.messages" :key="entry.id">{{ entry.body }}</li>
-                            </ol>
-                            <div class="connect-actions">
-                                <button class="companion-upload" @click="tickerEditor.open(group)">Edit group</button>
-                                <button class="companion-primary" :disabled="locked || !group.messages.length"
-                                    @click="sendTicker(group)"><Send :size="18" />Send ticker to Live</button>
-                            </div>
+                    <div class="library-group-items">
+                        <button v-for="group in matchingTickers" :key="group.id" :class="{ chosen: group.id === selectedGroupId }"
+                            @click="selectedGroupId = group.id">{{ group.name }} ({{ group.messages.length }})</button>
+                    </div>
+                    <article v-if="selectedTicker" class="companion-selection">
+                        <div class="ticker-heading">
+                            <h2>{{ selectedTicker.name }}</h2>
+                            <button class="companion-primary" :disabled="locked || !selectedTicker.messages.length"
+                                @click="sendTicker(selectedTicker)"><Send :size="15" />Send all</button>
                         </div>
-                    </details>
+                        <ol aria-label="Ticker messages">
+                            <li v-for="(entry, index) in selectedTicker.messages" :key="entry.id">
+                                <div class="ticker-message-row"><span>{{ entry.body }}</span>
+                                    <button type="button" :disabled="locked" :aria-label="`Send ticker message ${index + 1} to Live`"
+                                        title="Send message to Live" @click="sendTicker(selectedTicker, entry)"><Send :size="16" /></button>
+                                </div>
+                            </li>
+                        </ol>
+                        <div class="connect-actions">
+                            <button class="companion-upload" @click="tickerEditor.open(selectedTicker)">Edit ticker</button>
+                        </div>
+                    </article>
                     <p v-if="!matchingTickers.length">{{ query.trim() ? 'No matching ticker groups.' : 'No saved ticker groups.' }}</p>
                 </div>
                 <ContentLibraryEditor v-show="tickerMemory.draft" ref="tickerEditor" kind="ticker"
                     :memory="tickerMemory" :session="tickerSession" :commit="tickerSaved" :remove="tickerRemoved" />
             </template>
             <div v-else class="companion-library">
-                <component v-for="section in sections" :key="section.id + Boolean(query.trim())"
-                    :is="section.name ? 'details' : 'div'" :open="section.name && query.trim() ? true : undefined">
-                <summary v-if="section.name" class="library-group-name">{{ section.name }} ({{ section.items.length }})</summary>
+                <div v-if="assetCategory" class="library-group-items">
+                    <button v-for="group in sections" :key="group.id" :class="{ chosen: group.id === selectedGroupId }"
+                        @click="chooseGroup(group)">{{ group.name }} ({{ group.items.length }})</button>
+                </div>
+                <button v-if="uploadDestination && uploadAllowed" class="companion-upload" type="button"
+                    :disabled="stale || remoteUpload?.uploadBusy" @click="remoteUpload.pick(uploadDestination, $event.currentTarget)">
+                    {{ uploadKind === 'file' ? 'Upload PDF' : 'Upload image' }}
+                </button>
+                <p v-if="uploadKind && uploadAllowed && !groups.some(group => group.kind === uploadKind)">
+                    <a :href="studioHref">{{ uploadKind === 'file' ? 'Create a file group in Studio' : 'Create an image group in Studio' }}</a>
+                </p>
+                <div v-for="section in (assetCategory ? [] : sections)" :key="section.id">
                 <div class="library-group-items">
                 <button
                     v-for="item in section.items"
@@ -647,25 +686,36 @@ onBeforeUnmount(() => {
                     }}</small>
                 </button>
                 </div>
-                </component>
+                </div>
                 <p v-if="!sections.length">
                     No matching {{ assetCategory ? category : "items" }}.
                 </p>
             </div>
             <article
-                v-if="selection"
+                v-if="selection || selectedGroup"
                 ref="selectionCard"
                 class="companion-selection"
             >
-                <h2>{{ selection.title }}</h2>
-                <label
-                    >Slide / page<select v-model.number="selectionIndex">
+                <h2>{{ selectedGroup?.name || selection.title }}</h2>
+                <p v-if="!selection">This group has no ready items.</p>
+                <template v-else>
+                <div v-if="selectedGroup?.kind === 'image'" class="companion-controls">
+                    <button :disabled="selectedImageIndex <= 0" @click="choose(selectedGroup.items[selectedImageIndex - 1])">Previous image</button>
+                    <button :disabled="selectedImageIndex + 1 >= selectedGroup.items.length" @click="choose(selectedGroup.items[selectedImageIndex + 1])">Next image</button>
+                </div>
+                <label v-else-if="selectedGroup?.items.length > 1">File<select :value="selection.id"
+                    @change="choose(selectedGroup.items.find(item => item.id === $event.target.value))">
+                    <option v-for="item in selectedGroup.items" :key="item.id" :value="item.id">{{ item.title }}</option>
+                </select></label>
+                <p v-if="selection.kind === 'slideshow'">{{ selectionSlides.length }} slides · {{ selection.metadata.interval }} seconds per slide</p>
+                <label v-if="selectionSlides.length > 1"
+                    >{{ selection.kind === 'lower_third' ? 'Speaker' : 'Slide / page' }}<select v-model.number="selectionIndex">
                         <option
                             v-for="(_, index) in selectionSlides"
                             :key="index"
                             :value="index"
                         >
-                            {{ index + 1 }} / {{ selectionSlides.length }}
+                            {{ selection.kind === "lower_third" ? selectionSlides[index] : (index + 1) + " / " + selectionSlides.length }}
                         </option>
                     </select></label
                 >
@@ -678,32 +728,22 @@ onBeforeUnmount(() => {
                     fit
                     checker
                 />
-                <pre v-else>{{ selectionSlides[selectionIndex] }}</pre>
-                <label v-if="selection.kind === 'docx'"
-                    >Presentation text size<select
-                        :value="selection.metadata.font_size"
-                        :disabled="busy"
-                        @change="resizeDocument"
+                <GraphicStage v-else-if="graphicPreview" :snapshot="graphicPreview" revision="preview" fit reduced />
+                <div class="selection-actions">
+                    <RemoteCuePreview v-if="graphicPreview && selectionSlides.length" :item="selection" :index="selectionIndex" :studio-href="studioHref" :connected="!stale"
+                        :target="(data.paired ? 'Paired · ' : 'Your output · ') + data.target_name" :operator="data.projector_user.id"
+                        :live="data.live" :locked="locked" :error="error" :send="command" :reload="reloadItem" @saved="correctedItem" />
+                    <button v-else-if="['image', 'pdf'].includes(selection.kind)" class="companion-upload" type="button"
+                        aria-haspopup="dialog" @click="assetPreviewDialog.open(selection, selectionIndex, $event.currentTarget)">Preview</button>
+                    <button type="button"
+                        class="companion-primary"
+                        :disabled="locked || !selectionSlides.length"
+                        @click="sendSelected"
                     >
-                        <option
-                            v-for="size in [32, 40, 52, 64, 76, 88]"
-                            :key="size"
-                            :value="size"
-                        >
-                            {{ size }} px
-                        </option>
-                    </select></label
-                >
-                <button
-                    class="companion-primary"
-                    :disabled="locked || !selectionSlides.length"
-                    @click="sendSelected"
-                >
-                    <Send :size="18" />Send to Live
-                </button>
-                <p class="companion-help">
-                    After sending, use the Control tab for Previous and Next.
-                </p>
+                        <Send :size="15" />Send Live
+                    </button>
+                </div>
+                </template>
             </article>
         </section>
         <section v-if="tab === 'connect'" class="companion-content companion-connect">
@@ -730,6 +770,11 @@ onBeforeUnmount(() => {
                     <CompanionTv :url="tvUrl" :projector="data.projector_url" :receiver-id="castReceiverId" />
                 </section>
                 <section>
+                    <label>Remote appearance
+                        <select :value="companionTheme" @change="chooseTheme($event.target.value)">
+                            <option value="dark">Dark</option><option value="light">Light</option><option value="aurora">Aurora</option>
+                        </select>
+                    </label>
                     <h2>Studio settings</h2>
                     <p>Manage your workspace logo and programme appearance.</p>
                     <button :disabled="data.paired" @click="studioSettings.show()">Open Studio settings</button>
@@ -743,8 +788,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .companion-page {
     min-height: 100dvh;
-    background: #0a1732;
-    color: #e5e9ff;
+    background: var(--cp-page,#0a1732);
+    color: var(--cp-ink,#e5e9ff);
     font-family: Arial, sans-serif;
     padding-bottom: 40px;
 }
@@ -754,8 +799,8 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    border-bottom: 1px solid #2b4273;
-    background: #0f2147;
+    border-bottom: 1px solid var(--cp-border,#2b4273);
+    background: var(--cp-surface,#0f2147);
 }
 .companion-page a {
     color: inherit;
@@ -772,7 +817,7 @@ onBeforeUnmount(() => {
 .companion-brand small {
     display: block;
     font-size: 11px;
-    color: #aab9e3;
+    color: var(--cp-muted,#aab9e3);
     font-weight: 400;
     margin-top: 4px;
 }
@@ -797,24 +842,26 @@ onBeforeUnmount(() => {
     justify-content: space-between;
     gap: 16px;
     font-size: 11px;
-    color: #b5c3e6;
+    color: var(--cp-muted,#b5c3e6);
 }
 .companion-status > span:first-child {
-    color: #b5c83b;
+    color: var(--cp-ok,#b5c83b);
 }
 .companion-status > span.offline {
-    color: #ffb2aa;
+    color: var(--cp-danger,#ffb2aa);
 }
 .companion-tabs {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     max-width: 720px;
     margin: auto;
-    border-bottom: 1px solid #2b4273;
+    border-bottom: 1px solid var(--cp-border,#2b4273);
 }
 .companion-tabs button {
+    min-width:0;
+    overflow-wrap:anywhere;
     background: transparent;
-    color: #aab9e3;
+    color: var(--cp-muted,#aab9e3);
     border: 0;
     border-bottom: 3px solid transparent;
     border-radius: 0;
@@ -823,9 +870,9 @@ onBeforeUnmount(() => {
     font-size: 13px;
 }
 .companion-tabs button.active {
-    color: white;
+    color: var(--cp-ink,white);
     border-bottom-color: #9db202;
-    background: #162b56;
+    background: var(--cp-soft,#162b56);
 }
 .companion-content {
     max-width: 720px;
@@ -850,20 +897,21 @@ onBeforeUnmount(() => {
     font-size: 18px;
     margin: 22px 0 14px;
 }
-.companion-page .graphic-stage {
+.companion-page :deep(.graphic-stage) {
     aspect-ratio: 16/9;
     width: 100%;
-    border: 1px solid #2b4273;
+    border: 1px solid var(--cp-border,#2b4273);
     border-radius: 9px;
     overflow: hidden;
 }
 .page-count {
     text-align: center;
-    color: #b5c3e6;
+    color: var(--cp-muted,#b5c3e6);
     font-size: 13px;
     padding: 8px 0;
 }
-.companion-page button {
+.companion-page button,
+.bible-picker :deep(button) {
     cursor: pointer;
     min-height: 46px;
     display: inline-flex;
@@ -874,14 +922,17 @@ onBeforeUnmount(() => {
     border-radius: 8px;
     touch-action: manipulation;
 }
-.companion-page button:disabled {
+.companion-page button:disabled,
+.bible-picker :deep(button:disabled) {
     opacity: 0.4;
     cursor: default;
 }
 .companion-page button:focus-visible,
+.bible-picker :deep(button:focus-visible),
 .companion-page a:focus-visible,
 .companion-page input:focus-visible,
 .companion-page select:focus-visible,
+.bible-picker :deep(select:focus-visible),
 .companion-page textarea:focus-visible {
     outline: 3px solid #9db202;
     outline-offset: 3px;
@@ -893,9 +944,9 @@ onBeforeUnmount(() => {
 }
 .companion-controls button {
     min-height: 48px;
-    background: #1c3261;
+    background: var(--cp-soft,#1c3261);
     border: 1px solid #8791c7;
-    color: white;
+    color: var(--cp-ink,white);
     font-weight: 700;
     font-size: 16px;
 }
@@ -908,13 +959,13 @@ onBeforeUnmount(() => {
     width: 100%;
     margin-top: 20px;
     border: 1px solid #b5636a;
-    color: #ffd3d3;
-    background: #40263e;
+    color: var(--cp-danger,#ffd3d3);
+    background: var(--cp-warning,#40263e);
     padding: 12px;
 }
 .companion-help {
     font-size: 13px;
-    color: #b5c3e6;
+    color: var(--cp-muted,#b5c3e6);
     line-height: 1.6;
     margin: 16px 0;
 }
@@ -926,7 +977,7 @@ onBeforeUnmount(() => {
 .companion-text {
     background: transparent;
     border: 0;
-    color: #b5c3e6;
+    color: var(--cp-muted,#b5c3e6);
     font-size: 12px !important;
 }
 .companion-error,
@@ -934,23 +985,33 @@ onBeforeUnmount(() => {
     max-width: 684px;
     margin: 14px auto;
     padding: 13px 18px;
-    background: #442b3f;
+    background: var(--cp-warning,#442b3f);
     border: 1px solid #ba6777;
     font-size: 13px;
     line-height: 1.5;
     border-radius: 8px;
 }
 .companion-message {
-    background: #183a3a;
+    background: var(--cp-okbg,#183a3a);
     border-color: #507b63;
 }
 .companion-upload {
-    color: #e5e9ff;
-    border: 1px solid #5673a4;
-    background: #1c3261;
+    color: var(--cp-ink,#e5e9ff);
+    border: 1px solid var(--cp-border,#5673a4);
+    background: var(--cp-soft,#1c3261);
     padding: 10px 16px;
 }
-.companion-page label {
+.companion-page :deep(.search-results[id^="companion-"]) {
+    background: var(--cp-surface, #0b1b3c);
+    color: var(--cp-ink, #e5e9ff);
+    border-color: var(--cp-border, #5673a4);
+    overscroll-behavior: contain;
+}
+.companion-page :deep(.search-results[id^="companion-"] button),
+.companion-page :deep(.search-results[id^="companion-"] p) { color: inherit; }
+.companion-page :deep(.search-results[id^="companion-"] button.active) { background: var(--cp-soft, #1c3261); }
+.companion-page label,
+.bible-picker :deep(label) {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -960,11 +1021,12 @@ onBeforeUnmount(() => {
 }
 .companion-page input,
 .companion-page select,
+.bible-picker :deep(select),
 .companion-page textarea {
     font: inherit;
-    background: #0b1b3c;
-    color: #e5e9ff;
-    border: 1px solid #5673a4;
+    background: var(--cp-surface,#0b1b3c);
+    color: var(--cp-ink,#e5e9ff);
+    border: 1px solid var(--cp-border,#5673a4);
     border-radius: 8px;
     padding: 13px;
     width: 100%;
@@ -984,13 +1046,13 @@ onBeforeUnmount(() => {
     overflow: auto;
 }
 .companion-library .library-group-items > button {
-    background: #0f2147;
-    border: 1px solid #2b4273;
+    background: var(--cp-surface,#0f2147);
+    border: 1px solid var(--cp-border,#2b4273);
     padding: 15px;
     text-align: left;
     align-items: flex-start;
     flex-direction: column;
-    color: #e5e9ff;
+    color: var(--cp-ink,#e5e9ff);
 }
 .companion-item-title {
     display: flex;
@@ -1001,17 +1063,29 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
 }
 .companion-library button.chosen {
-    background: #253a6c;
+    background: var(--cp-soft,#253a6c);
     border-color: #9db202;
 }
 .companion-library small {
-    color: #aab9e3;
+    color: var(--cp-muted,#aab9e3);
     font-size: 11px;
     text-transform: capitalize;
 }
 .companion-selection {
-    border-top: 1px solid #2b4273;
+    border-top: 1px solid var(--cp-border,#2b4273);
     margin-top: 25px;
+}
+.selection-actions, .bible-picker :deep(.selection-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-block-start: 16px;
+}
+.selection-actions > .companion-primary, .bible-picker :deep(.selection-actions > .companion-primary) {
+    width: auto;
+    margin: 0;
+    margin-inline-start: auto;
 }
 .companion-selection pre {
     font:
@@ -1021,17 +1095,25 @@ onBeforeUnmount(() => {
     max-height: 220px;
     overflow: auto;
     padding: 18px;
-    background: #13264e;
+    background: var(--cp-soft,#13264e);
     border-radius: 8px;
 }
-.companion-primary {
-    width: 100%;
-    padding: 16px;
+.companion-primary,
+.bible-picker :deep(.companion-primary) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: fit-content;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 13px;
     background: #9db202;
     color: #101c34;
     border: 1px solid #9db202;
     font-weight: 700 !important;
-    margin-top: 18px;
+    margin-block: 0;
 }
 .companion-pair {
     display: flex;
@@ -1043,13 +1125,13 @@ onBeforeUnmount(() => {
 }
 .companion-pair button {
     border: 1px solid #b5636a;
-    color: #ffd3d3;
-    background: #40263e;
+    color: var(--cp-danger,#ffd3d3);
+    background: var(--cp-warning,#40263e);
     padding: 8px 12px;
 }
 .companion-page hr {
     border: 0;
-    border-top: 1px solid #2b4273;
+    border-top: 1px solid var(--cp-border,#2b4273);
     margin: 30px 0;
 }
 @media (min-width: 800px) {
@@ -1073,48 +1155,78 @@ onBeforeUnmount(() => {
 
 .companion-header-actions {display:flex;align-items:center;gap:14px;font-size:14px;}
 .companion-dialogs :deep(.projector-actions) {
-    --ui-border:#53688e; --ui-surface:#102247; --ui-panel:#0a1732; --ui-soft:#263755; --ui-ink:#e5e9ff;
+    --ui-border:var(--cp-border,#53688e); --ui-surface:var(--cp-surface,#102247); --ui-panel:var(--cp-page,#0a1732); --ui-soft:#263755; --ui-ink:var(--cp-ink,#e5e9ff);
 }
-.companion-dialogs :deep(button) {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 12px;color:#e5e9ff;background:#1c3261;border:1px solid #53688e;border-radius:5px;cursor:pointer;}
+.companion-dialogs :deep(button) {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 12px;color:var(--cp-ink,#e5e9ff);background:var(--cp-soft,#1c3261);border:1px solid var(--cp-border,#53688e);border-radius:5px;cursor:pointer;}
 .companion-dialogs :deep(button.primary) {color:#101c34;background:#adc113;}
 .companion-dialogs :deep(button:disabled) {opacity:.5;}
-.companion-dialogs :deep(button:focus-visible) {outline:3px solid #b5c83b;outline-offset:2px;}
-.companion-dialogs :deep(.tv-controls input) {padding:8px;background:#0a1732;color:white;border:1px solid #53688e;border-radius:4px;}
-.companion-dialogs :deep(.fullscreen-dialog) {background:#102247;color:#e5e9ff;}
+.companion-dialogs :deep(button:focus-visible) {outline:3px solid var(--cp-ok,#b5c83b);outline-offset:2px;}
+.companion-dialogs :deep(.tv-controls input) {padding:8px;background:var(--cp-page,#0a1732);color:var(--cp-ink,white);border:1px solid var(--cp-border,#53688e);border-radius:4px;}
+.companion-dialogs :deep(.fullscreen-dialog) {background:var(--cp-surface,#102247);color:var(--cp-ink,#e5e9ff);}
 .companion-header {padding-block:8px;}
 .companion-control {padding-block:8px;}
 .companion-control .companion-title {margin-bottom:4px;}
 .companion-control > .graphic-stage {width:min(100%, 63dvh);margin-inline:auto;}
 .companion-control .page-count {margin:0;padding:4px;}
 .companion-cue-status {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block:4px;}
+.ticker-message-row {display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere;}
+.companion-cue-status {flex-wrap:wrap;}
+.companion-cue-status .page-count {margin-inline-end:auto;}
 .companion-cue-status .companion-clear {width:auto;margin:0;background:transparent;border-color:transparent;}
 .companion-page:has(.companion-control) .companion-message {padding-block:5px;margin-block:4px;}
 
 .companion-page:has(.companion-control) {padding-bottom:8px;}
 .connect-destinations {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:12px;}
 .connect-destinations section {min-width:0;}
-.connect-destinations > section {padding:14px;border:1px solid #405680;border-radius:8px;background:#102247;}
+.connect-destinations > section {padding:14px;border:1px solid var(--cp-border,#405680);border-radius:8px;background:var(--cp-surface,#102247);}
 .connect-destinations h2 {margin:0 0 6px;}
 .connect-destinations p {font-size:14px;line-height:1.45;margin-bottom:10px;}
 .connect-actions {display:flex;align-items:start;flex-wrap:wrap;gap:8px;}
 .connect-destinations a {text-decoration:underline;}
-.connect-destinations :deep(button) {border:1px solid #53688e;border-radius:5px;background:#1c3261;color:white;min-height:44px;padding:6px 12px;}
+.connect-destinations :deep(button) {border:1px solid var(--cp-border,#53688e);border-radius:5px;background:var(--cp-soft,#1c3261);color:var(--cp-ink,white);min-height:44px;padding:6px 12px;}
 .connect-actions > :first-child:is(button), .connect-actions > :first-child :deep(button) {background:#adc113;color:#101c34;}
-.connect-destinations :deep(input) {color:white;background:#0a1732;padding:6px;border:1px solid #53688e;}
+/* Keep shared secondary button interactions in the active Remote palette. */
+.companion-page :deep(button.secondary:is(:hover, :focus-visible, :active):not(:disabled)) {
+    background: var(--remote-action-hover, color-mix(in srgb, var(--cp-soft, #1c3261) 90%, var(--cp-ink, white)));
+    color: var(--remote-action-ink, var(--cp-ink, white));
+}
+.connect-actions > :first-child {
+    --remote-action-hover: #bed330;
+    --remote-action-ink: #101c34;
+}
+.connect-destinations :deep(button:focus-visible) {
+    outline: 2px solid var(--cp-ink, white);
+    outline-offset: 2px;
+}
+.connect-destinations :deep(input) {color:var(--cp-ink,white);background:var(--cp-page,#0a1732);padding:6px;border:1px solid var(--cp-border,#53688e);}
 .companion-dialogs {height:0;}
-.cue-feedback {flex:1;min-width:0;color:#b5c3e6;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.upload-dialog {margin:auto;width:min(26rem,92vw);max-height:90dvh;overflow:auto;padding:18px;color:#e5e9ff;background:#102247;border:1px solid #53688e;border-radius:8px;}
-.upload-dialog::backdrop {background:#0009;}
-.upload-dialog fieldset {display:grid;gap:10px;border:0;padding:0;}
+.cue-feedback {flex:1;min-width:0;color:var(--cp-muted,#b5c3e6);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .ticker-library .connect-actions { flex-wrap: wrap; }
-.ticker-library ol { list-style: decimal; padding-inline-start: 24px; overflow-wrap: anywhere; }
+.production-status { margin:12px 0; border-block:1px solid var(--cp-border,#405680); }
+.production-status summary { padding:12px 0; cursor:pointer; font-weight:600; }
+.production-status dl { margin:0 0 12px; }
+.production-status dl div { display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
+.production-status dd { margin:0; text-align:end; overflow-wrap:anywhere; }
+.ticker-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.ticker-heading h2 { min-width:0; overflow-wrap:anywhere; }
+.ticker-heading .companion-primary { width:auto; flex:none; margin:0; }
+.ticker-library ol { display:grid; gap:8px; list-style:none; padding:0; margin:12px 0; }
+.ticker-library li { padding:8px 12px; border:1px solid var(--cp-border,#405680); border-radius:8px; background:var(--cp-surface,#102247); }
+.ticker-message-row button { flex:none; width:44px; height:44px; display:grid; place-items:center; }
 .library-group-name { cursor: pointer; padding: 12px 4px; font-weight: 700; }
 .library-group-name:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .library-group-items { display: grid; gap: 9px; }
-.companion-library details { border-block-end: 1px solid #405680; }
+.companion-library details { border-block-end: 1px solid var(--cp-border,#405680); }
 .companion-library details[open] > .library-group-items:not(:empty) {
-    border-inline-start: 2px solid #5673a4;
+    border-inline-start: 2px solid var(--cp-border,#5673a4);
     margin: 0 0 12px 8px;
     padding-inline-start: 12px;
 }
+.companion-page[data-companion-theme="light"], .companion-page[data-companion-theme="aurora"] {
+    --cp-page:#eff1f8; --cp-surface:#fff; --cp-soft:#e0e6f7; --cp-ink:#12224b; --cp-muted:#445679;
+    --cp-danger:#872437; --cp-warning:#f9e6ea; --cp-okbg:#ddf3e7; --cp-ok:#516600; --cp-border:#899bb9; color-scheme:light;
+}
+.companion-page[data-companion-theme="aurora"] {--cp-page:#e8efd8;--cp-soft:#e1eac6;--cp-surface:#fafcf4;--cp-border:#87976e;}
+.companion-page:not([data-companion-theme="dark"]) .companion-brand :deep(.brand-logo-color) {display:block;}
+.companion-page:not([data-companion-theme="dark"]) .companion-brand :deep(.brand-logo-white) {display:none;}
 </style>

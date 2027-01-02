@@ -415,12 +415,13 @@ class StudioWorkflowTest extends TestCase
         $this->postJson('/studio/live', $this->graphic())->assertUnauthorized();
         $this->get('/login')->assertInertia(fn (AssertableInertia $page) => $page->component('Auth')->where('setup', true)->etc());
         $credentials = ['name' => 'Studio Owner', 'email' => 'owner@example.test', 'password' => 'Long-local-password!', 'password_confirmation' => 'Long-local-password!'];
-        $this->post('/setup', $credentials)->assertRedirect('/');
+        $this->post('/setup', $credentials)->assertRedirect('/companion');
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseCount('studio_states', 1);
         $this->post('/setup', [...$credentials, 'email' => 'second@example.test'])->assertForbidden();
         $this->post('/logout')->assertRedirect('/login');
-        $this->post('/login', ['email' => 'owner@example.test', 'password' => 'Long-local-password!'])->assertRedirect('/');
+        $this->get('/')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'owner@example.test', 'password' => 'Long-local-password!'])->assertRedirect('/companion');
     }
 
     public function test_preview_edits_and_deletion_never_mutate_the_published_snapshot(): void
@@ -496,6 +497,27 @@ class StudioWorkflowTest extends TestCase
         $this->postJson('/studio/logos', ['logo' => UploadedFile::fake()->create('script.svg', 1, 'image/svg+xml')])->assertUnprocessable();
     }
 
+    public function test_personal_photo_upload_and_removal_are_independent_of_workspace_logos(): void
+    {
+        Storage::fake('local');
+        $state = $this->owner();
+        $owner = auth()->user();
+        $member = User::factory()->create(['account_owner_id' => $owner->id, 'google_photo_url' => 'https://lh3.googleusercontent.com/example']);
+        $branding = $state->branding;
+        $this->actingAs($member)->post('/profile/photo', ['photo' => UploadedFile::fake()->image('portrait.jpg')])
+            ->assertOk()->assertJsonPath('has_uploaded_photo', true);
+        $path = $member->fresh()->profile_photo_path;
+        Storage::disk('local')->assertExists($path);
+        $this->actingAs($member->fresh())->get('/profile/photo')->assertOk();
+        $this->actingAs($owner)->get('/profile/photo')->assertNotFound();
+        $this->assertNull($owner->fresh()->profilePhotoUrl());
+        $this->actingAs($member)->deleteJson('/profile/photo')->assertOk()
+            ->assertJsonPath('profile_photo_url', $member->google_photo_url)->assertJsonPath('has_uploaded_photo', false);
+        Storage::disk('local')->assertMissing($path);
+        $this->assertSame($branding, $state->fresh()->branding);
+        $this->assertDatabaseCount('logo_assets', 0);
+    }
+
     public function test_workspace_logo_is_shared_by_songs_and_lower_thirds_until_explicitly_cleared(): void
     {
         $state = $this->owner();
@@ -511,6 +533,7 @@ class StudioWorkflowTest extends TestCase
         $this->patchJson('/studio/branding', ['logo_id' => $second->id])->assertOk()->assertJsonPath('branding.logo_id', $second->id);
         $this->assertSame($onAir, $state->fresh()->snapshot);
         $this->assertEquals([...$before, 'logo_id' => $second->id], $state->fresh()->branding);
+        $this->patchJson('/studio/branding', ['target' => 'profile', 'logo_id' => $first->id])->assertUnprocessable();
         foreach ([$song, [...$song, 'title' => 'Another song'], $this->graphic()] as $graphic) {
             $this->postJson('/studio/live', $graphic)->assertOk()->assertJsonPath('snapshot.logo_url', $second->url);
         }

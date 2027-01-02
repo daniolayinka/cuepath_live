@@ -92,6 +92,8 @@ try {
                 ...(pictureDelayMs ? ["-bsf:v", `setts=pts=PTS+${shift}/TB:dts=DTS+${shift}/TB`] : []),
                 "-movflags",
                 "+delay_moov+default_base_moof+frag_keyframe",
+                "-frag_duration",
+                "1000000",
                 "-flush_packets",
                 "1",
                 "-f",
@@ -195,7 +197,32 @@ try {
         await stream
             .getVideoTracks()[0]
             .applyConstraints({ frameRate: { min: 5, ideal: 30, max: 30 } });
-        const recorder = new MediaRecorder(stream, {
+        let recordingMain, recordingFeed;
+        let capture = stream;
+        if (localRecording) {
+            const audio = new AudioContext();
+            await audio.resume();
+            const programme = audio.createMediaStreamDestination();
+            const tabSound = audio.createMediaStreamSource(stream);
+            tabSound.connect(programme);
+            function createInput() {
+                const gain = audio.createGain();
+                gain.connect(programme);
+                let source, currentTrack;
+                return (track, volume = 1) => {
+                    gain.gain.value = volume;
+                    if (track === currentTrack) return;
+                    source?.disconnect();
+                    currentTrack = track;
+                    source = track ? audio.createMediaStreamSource(new MediaStream([track])) : null;
+                    source?.connect(gain);
+                };
+            }
+            recordingMain = createInput();
+            recordingFeed = createInput();
+            capture = new MediaStream([...stream.getVideoTracks(), ...programme.stream.getAudioTracks()]);
+        }
+        const recorder = new MediaRecorder(capture, {
             mimeType: captureMime,
             videoBitsPerSecond: 3500000,
             audioBitsPerSecond: 128000,
@@ -238,7 +265,7 @@ try {
                 writing.then(() => window.completeLocalRecording());
         }
         recorder.start(localRecording ? 1000 : 500);
-        window.dispatchEvent(new Event("cuepath:programme-capture-ready"));
+        window.dispatchEvent(new CustomEvent("cuepath:programme-capture-ready", { detail: { recordingMain, recordingFeed } }));
     }, { localRecording, captureMime });
 } catch {
     // Never log the private receiver URL or browser exception text.

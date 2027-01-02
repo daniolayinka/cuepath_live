@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\StudioState;
 use App\Models\User;
+use App\ProgrammeBuffer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class ProgrammeStreamTest extends TestCase
@@ -167,6 +169,36 @@ class ProgrammeStreamTest extends TestCase
         $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), 'liveBroadcasts?') && $r['status']['privacyStatus'] === 'private' && $r['contentDetails']['enableAutoStart']));
         Http::assertSent(fn ($r) => str_contains($r->url(), 'liveBroadcasts/bind') && str_contains($r->url(), 'streamId=stream'));
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/StartWebEgress') && str_ends_with($r['stream_outputs'][0]['urls'][0], '/provider-key'));
+    }
+
+    public function test_stream_polling_cannot_block_youtube_connection_or_recording_stop(): void
+    {
+        config(['services.google.client_id' => 'client', 'services.google.client_secret' => 'secret']);
+        $this->actingAs(User::factory()->create(['paid_until' => now()->addWeek(), 'studio_live_until' => now()->addWeek()]));
+
+        for ($i = 0; $i < 40; $i++) {
+            $this->getJson('/studio/output/stream')->assertOk();
+        }
+        $this->getJson('/studio/output/stream')->assertTooManyRequests();
+        $this->get('/studio/youtube/connect')->assertRedirect();
+        $this->deleteJson('/studio/output/record/'.Str::uuid())->assertNoContent();
+        Http::assertNothingSent();
+    }
+
+    public function test_recorder_receives_immediate_programme_while_viewer_buffer_warms(): void
+    {
+        config(['inertia.ssr.enabled' => false]);
+        $state = StudioState::forUser(User::factory()->create());
+        $url = '/output/'.$state->output_token;
+        $warming = ['seconds' => 0, 'run' => null];
+        $buffer = $this->mock(ProgrammeBuffer::class);
+        $buffer->shouldReceive('enabled')->andReturn(true);
+        $buffer->shouldReceive('status')->once()->andReturn($warming);
+
+        $this->get($url.'?renderer=1')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('autoBuffer', false)->where('initialBuffer', null)->has('initial.revision'));
+        $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('autoBuffer', true)->where('initialBuffer.seconds', 0));
     }
 
     public function test_local_recording_checks_access_and_capacity_without_starting_a_renderer(): void

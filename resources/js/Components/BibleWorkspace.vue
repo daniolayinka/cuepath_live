@@ -1,4 +1,5 @@
 <script setup>
+import OpenInCompanion from "./OpenInCompanion.vue";
 import BibleAttribution from "./BibleAttribution.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
@@ -10,6 +11,8 @@ import { api } from "../lib/api";
 import { bibleSlides, verseLabel } from "../lib/bibleSlides";
 import { trackBibleView } from "../lib/bibleTracking";
 const props = defineProps({
+    landing: Object,
+    preparedEditions: Array,
     branding: Object,
     logos: Array,
     busy: Boolean,
@@ -330,8 +333,43 @@ function invalidatePreview() {
     slideIndex.value = 0;
     emit("preview", null);
 }
+let landingPassage = props.landing;
+let savedEditions = JSON.stringify(props.preparedEditions || []);
+let savingEditions = false;
+const editionSyncError = ref("");
+async function syncEditions() {
+    if (savingEditions || !props.active || !translation.value) return;
+    savingEditions = true;
+    try {
+        while (props.active) {
+            const left = translation.value;
+            const right = second.value || null;
+            const key = JSON.stringify(right ? [left, right] : [left]);
+            if (!edition(left) || (right && !edition(right)) || left === right || key === savedEditions) break;
+            await api("/studio/bible/editions", "PUT", { translation: left, second_translation: right });
+            savedEditions = key;
+        }
+        editionSyncError.value = "";
+    } catch {
+        editionSyncError.value = "Bible editions could not sync to Remote.";
+    } finally {
+        savingEditions = false;
+    }
+}
+watch([translation, second, () => props.active], syncEditions);
+
 async function loadTranslations() {
     const remembered = JSON.parse(JSON.stringify(props.memory));
+    if (props.preparedEditions?.length) {
+        remembered.translation = props.preparedEditions[0];
+        remembered.second_translation = props.preparedEditions[1] || "";
+    }
+    if (landingPassage?.translation && landingPassage.book && landingPassage.chapter) {
+        const verse = Number(landingPassage.verse);
+        Object.assign(remembered, { translation: landingPassage.translation, book: landingPassage.book,
+            chapter: landingPassage.chapter, selected: [verse], anchor: verse, slideIndex: 0, verseInput: "" });
+    }
+    if (landingPassage?.second_translation) remembered.second_translation = landingPassage.second_translation;
     const generation = ++navigationGeneration;
     loading.value = true;
     error.value = "";
@@ -344,6 +382,14 @@ async function loadTranslations() {
             throw new Error(
                 "The supported Bible translations are temporarily unavailable. Please retry.",
             );
+        if (remembered.second_translation) {
+            const missing = [remembered.translation, remembered.second_translation].find(code => !edition(code));
+            if (missing) {
+                translation.value = remembered.translation;
+                second.value = remembered.second_translation;
+                throw new Error(`The prepared Bible edition ${missing} is unavailable. Retry or choose an available edition.`);
+            }
+        }
         translation.value = result.some(
             (v) => v.code === remembered.translation,
         )
@@ -355,6 +401,7 @@ async function loadTranslations() {
             ? remembered.second_translation
             : "";
         await loadBooks(remembered);
+        landingPassage = null;
     } catch (e) {
         if (generation === navigationGeneration) {
             error.value = e.message;
@@ -847,6 +894,8 @@ onUnmounted(() => {
             </p>
         </aside>
         <section class="editor panel bible-editor">
+            <p v-if="editionSyncError" role="alert">{{ editionSyncError }} <button @click="syncEditions">Retry</button></p>
+            <OpenInCompanion :resource-status="loading ? 'Bible loading' : retryNavigation ? 'Bible load failed' : ''" library="bible" :context="{ translation, second_translation: second || undefined, book, chapter, verse: currentReference?.selected[0] }" />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">PREPARE</p>

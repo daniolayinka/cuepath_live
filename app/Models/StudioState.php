@@ -21,7 +21,7 @@ class StudioState extends Model
 
     protected function casts(): array
     {
-        return ['programme_stream' => 'encrypted:array', 'logo_overlay' => 'array', 'audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+        return ['prepared_bible_editions' => 'array', 'programme_stream' => 'encrypted:array', 'logo_overlay' => 'array', 'audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
     }
 
     protected static function booted(): void

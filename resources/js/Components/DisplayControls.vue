@@ -79,17 +79,17 @@ function update(key, value) {
                                     type="color"
                                     :value="modelValue[field]"
                                     :aria-label="`${title} colour`"
-                                    @change="update(field, $event.target.value)"
+                                    @input="update(field, $event.target.value)"
                                 /><input
                                     :value="modelValue[field]"
                                     maxlength="7"
                                     :aria-label="`${title} hex colour`"
-                                    @change="update(field, $event.target.value)"
+                                    @input="update(field, $event.target.value)"
                                 /></div
                         ></label>
                     </div>
                     <label v-if="showLogo"
-                        >Workspace logo<select
+                        >Presentation logo<select
                             :disabled="workspaceLogoDisabled"
                             :value="branding.logo_id ?? ''"
                             @change="

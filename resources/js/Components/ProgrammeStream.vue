@@ -74,7 +74,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
     <div class="programme-stream">
-        <StudioPopover :label="trigger" button-class="primary stream-trigger" align-end heading @opened="refresh">
+        <StudioPopover :label="trigger" button-class="secondary stream-trigger" align-end heading @opened="refresh">
             <template #trigger>
                 <Radio :size="17" aria-hidden="true" />{{ trigger }}
                 <span v-if="trigger === 'Streaming'" class="sending-dot" aria-hidden="true"></span>
