@@ -90,6 +90,9 @@ class LandingContent
             foreach ($section['copy'] as $field) {
                 $key = $field['key'];
                 $saved = $data['landing_copy'][$key] ?? null;
+                if ($key === 'camera_body' && $saved === str_replace('With optional Studio Live', 'With Studio Live', self::PREVIOUS_HOME_COPY['camera_body'])) {
+                    $saved = null;
+                }
                 if ($saved === null || (isset(self::PREVIOUS_HOME_COPY[$key]) && $saved === self::PREVIOUS_HOME_COPY[$key])) {
                     $data['landing_copy'][$key] = $field['default'];
                 }

@@ -139,7 +139,7 @@
   "features/audio": {
     "title": "Audio control",
     "group": "Run the production",
-    "intro": "At soundcheck, listen to the microphone or sound card locally before deciding whether to route Main to production.",
+    "intro": "At soundcheck, listen to the microphone or sound card locally before sending the programme mix.",
     "image": null,
     "alt": null,
     "sections": [
@@ -149,18 +149,18 @@
       },
       {
         "title": "Check the local route",
-        "text": "Under Monitor, select Main. Check the input’s routing label before sending audio to production.",
+        "text": "Under Monitor, select Main to listen locally. Adjust the Main level while you listen.",
         "figures": [
           {
             "image": "audio-monitor",
-            "alt": "Audio controls showing the selected Main monitor and its separate send button",
-            "caption": "Simulated input · Monitor is set to Main. The input still says Local only. Send to OBS is a separate step."
+            "alt": "Monitor choices with Main selected beside Off, Preview and Live",
+            "caption": "Simulated input · Main is selected for local listening. Select Off to stop monitoring."
           }
         ]
       },
       {
-        "title": "Finish listening",
-        "text": "Select Off under Monitor to stop local listening. Use Send to OBS separately when you intend to route Main to production."
+        "title": "Send the programme mix",
+        "text": "Check the levels and mute settings for Main and Live media. Under Programme audio, select Send to OBS to include the unmuted sources in the programme output and recording. Select Stop send to stop sending the mix."
       }
     ],
     "anchor": "feature-audio",

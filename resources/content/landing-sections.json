@@ -546,7 +546,7 @@
             {
                 "key": "camera_body",
                 "label": "Camera and audio description",
-                "default": "With Studio Live, preview a remote camera or capture-card feed before switching to it. Use Studio’s audio controls to balance your microphone or sound card with a video clip. Listen checks the sound locally. A separate control sends your main audio to OBS."
+                "default": "With Studio Live, preview a remote camera or capture-card feed before switching to it. Use Studio’s audio controls to balance your microphone or sound card with a video clip. Monitor lets you listen locally. Under Programme audio, Send to OBS sends the unmuted Main and Live media mix to the programme output and recording."
             },
             {
                 "key": "camera_caption",
