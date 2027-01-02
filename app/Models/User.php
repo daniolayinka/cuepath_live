@@ -11,7 +11,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token', 'youtube_connection'])]
+#[Hidden(['password', 'remember_token', 'youtube_connection', 'google_photo_url', 'profile_photo_path'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
@@ -23,6 +23,13 @@ class User extends Authenticatable implements MustVerifyEmail
      * @return array<string, string>
      */
     protected $attributes = ['is_active' => true, 'staff_access_version' => 0];
+
+    public function profilePhotoUrl(): ?string
+    {
+        return $this->profile_photo_path
+            ? route('profile.photo', ['v' => basename($this->profile_photo_path)], absolute: false)
+            : $this->google_photo_url;
+    }
 
     public function workspaceId(): int
     {

@@ -72,6 +72,11 @@ class WorkspaceAccess
         return $this->paid($user) && (! config('billing.enforce') || in_array($feature, $this->plan($user)['features'], true));
     }
 
+    public function landingRoute(User $user): string
+    {
+        return $this->allows($user, 'companion') ? 'companion' : 'studio';
+    }
+
     public function requireFeature(User $user, string $feature): void
     {
         abort_unless($this->allows($user, $feature), 403, $feature === 'bible' && ! config('billing.bible_enabled') ? 'Bible access is not available yet.' : 'This feature requires an active paid plan.');

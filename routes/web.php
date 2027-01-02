@@ -20,6 +20,7 @@ use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\JourneyHandoffController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\OutputController;
+use App\Http\Controllers\ProfilePhotoController;
 use App\Http\Controllers\ProgrammeRecordingController;
 use App\Http\Controllers\ProgrammeStreamController;
 use App\Http\Controllers\ProjectorController;
@@ -157,6 +158,9 @@ Route::middleware('guest')->group(function () {
     Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->middleware('throttle:10,1')->name('google.callback');
 });
 Route::middleware('auth')->group(function () {
+    Route::get('/profile/photo', [ProfilePhotoController::class, 'show'])->name('profile.photo');
+    Route::post('/profile/photo', [ProfilePhotoController::class, 'store'])->middleware('throttle:10,1');
+    Route::delete('/profile/photo', [ProfilePhotoController::class, 'destroy']);
     Route::get('/verify-email', [CustomerAuthController::class, 'verification'])->name('verification.notice');
     Route::get('/verify-email/{id}/{hash}', [CustomerAuthController::class, 'verify'])->middleware(['signed:relative', 'throttle:verification-links'])->name('verification.verify');
     Route::post('/email/verification-notification', [CustomerAuthController::class, 'resend'])->middleware('throttle:verification-emails')->name('verification.send');
@@ -191,6 +195,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
         Route::post('/pair', [CompanionController::class, 'pair'])->middleware('throttle:6,1');
         Route::delete('/pair', [CompanionController::class, 'disconnect']);
         Route::delete('/pair/{pairing}', [CompanionController::class, 'revoke'])->whereUuid('pairing');
+        Route::patch('/items/{item}/entry', [CompanionController::class, 'correct'])->whereNumber('item');
         Route::post('/control', [CompanionController::class, 'control'])->middleware('throttle:180,1');
     });
     Route::get('/studio/word-slides/branding', [WordSlidesController::class, 'branding'])->name('studio.word-branding');
@@ -257,6 +262,7 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
         Route::delete('/entries/{transcriptEntry}', [TranscriptController::class, 'remove']);
     });
     Route::prefix('studio/bible')->middleware('throttle:120,1')->group(function () {
+        Route::put('/editions', [BibleController::class, 'prepareEditions']);
         Route::get('/translations', [BibleController::class, 'translations']);
         Route::get('/books', [BibleController::class, 'books']);
         Route::get('/chapter', [BibleController::class, 'chapter']);
@@ -276,11 +282,13 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
     Route::put('/studio/branding/overlay', [StudioController::class, 'setLogoOverlay']);
     Route::patch('/studio/branding', [StudioController::class, 'selectLogo']);
     Route::put('/studio/branding', [StudioController::class, 'branding']);
-    Route::match(['post', 'delete'], '/studio/output/record/{session}', ProgrammeRecordingController::class)->whereUuid('session')->middleware('throttle:12,1');
-    Route::get('/studio/youtube/connect', [YouTubeConnectionController::class, 'connect'])->middleware('throttle:10,1')->name('youtube.connect');
+    Route::post('/studio/output/record/{session}', ProgrammeRecordingController::class)->whereUuid('session')->middleware('throttle:12,1,record-start:');
+    Route::delete('/studio/output/record/{session}', ProgrammeRecordingController::class)->whereUuid('session')->middleware('throttle:12,1,record-stop:');
+    Route::get('/studio/youtube/connect', [YouTubeConnectionController::class, 'connect'])->middleware('throttle:10,1,youtube-connect:')->name('youtube.connect');
     Route::get('/studio/youtube/connected', [YouTubeConnectionController::class, 'connected'])->name('youtube.connected');
-    Route::get('/studio/youtube/callback', [YouTubeConnectionController::class, 'callback'])->middleware('throttle:10,1')->name('youtube.callback');
-    Route::match(['get', 'post', 'delete'], '/studio/output/stream', ProgrammeStreamController::class)->middleware('throttle:40,1');
+    Route::get('/studio/youtube/callback', [YouTubeConnectionController::class, 'callback'])->middleware('throttle:10,1,youtube-callback:')->name('youtube.callback');
+    Route::get('/studio/output/stream', ProgrammeStreamController::class)->middleware('throttle:40,1,stream-status:');
+    Route::match(['post', 'delete'], '/studio/output/stream', ProgrammeStreamController::class)->middleware('throttle:40,1,stream-control:');
     Route::post('/studio/output/regenerate', [StudioController::class, 'regenerate'])->middleware('throttle:10,1');
 });
 

@@ -9,6 +9,7 @@ use App\Models\LogoAsset;
 use App\Models\StudioState;
 use App\Models\User;
 use App\PreviewComposition;
+use App\RemoteProductionStatus;
 use App\SongLyrics;
 use App\StudioAudioTransport;
 use App\WorkspaceAccess;
@@ -28,11 +29,15 @@ class StudioController extends Controller
     {
         $state = StudioState::forUser();
 
-        return Inertia::render('Studio', [...$this->libraryData($request->user()), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'tvUrl' => route('companion.tv'), 'tvPairUrl' => route('studio.display.pair'), 'castReceiverId' => config('services.cast.receiver_id'), 'localRecordingEnabled' => (bool) config('programme-stream.local_recording'), 'settings' => OutputController::reverbSettings()]);
+        return Inertia::render('Studio', [...$this->libraryData($request->user()), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'tvUrl' => route('companion.tv'), 'preparedBibleEditions' => $state->prepared_bible_editions, 'tvPairUrl' => route('studio.display.pair'), 'castReceiverId' => config('services.cast.receiver_id'), 'localRecordingEnabled' => (bool) config('programme-stream.local_recording'), 'settings' => OutputController::reverbSettings()]);
     }
 
     public function library(Request $request): JsonResponse
     {
+        if ($request->boolean('studio_presence')) {
+            RemoteProductionStatus::observe($request->user()->id, 'studio', 'Connected');
+        }
+
         return response()->json([...$this->libraryData($request->user()), 'worshipBackground' => StudioState::worshipAppearance($request->user(), [])['background'] ?? null, 'liveInputsAllowed' => app(WorkspaceAccess::class)->allows($request->user(), 'live_inputs')]);
     }
 
@@ -65,7 +70,7 @@ class StudioController extends Controller
     private function libraryData(User $user): array
     {
         if (! app(WorkspaceAccess::class)->paid($user)) {
-            return ['canSelectLogo' => false, 'workspaceAvatarUrl' => LogoAsset::workspaceSelection($user)?->url, 'audioTransportAvailable' => false, 'songBookmarks' => [], 'items' => [], 'logos' => []];
+            return ['canSelectLogo' => false, 'audioTransportAvailable' => false, 'songBookmarks' => [], 'items' => [], 'logos' => []];
         }
 
         return [
@@ -267,10 +272,12 @@ class StudioController extends Controller
     public function selectLogo(Request $request): JsonResponse
     {
         $ownerId = $request->user()->workspaceId();
-        $data = $request->validate(['logo_id' => ['present', 'nullable', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', $ownerId)]]);
+        $data = $request->validate(['target' => ['sometimes', Rule::in(['presentation'])], 'logo_id' => ['present', 'nullable', 'integer', Rule::exists('logo_assets', 'id')->where('user_id', $ownerId)]]);
         $branding = DB::transaction(function () use ($ownerId, $data) {
             $state = StudioState::forUser(User::findOrFail($ownerId), lock: true);
-            $state->branding = [...$state->branding, 'logo_id' => $data['logo_id']];
+            $branding = $state->branding ?? StudioState::defaultBranding();
+            $branding['logo_id'] = $data['logo_id'];
+            $state->branding = $branding;
             $state->save();
 
             return $state->branding;
@@ -294,7 +301,8 @@ class StudioController extends Controller
             $state = StudioState::forUser(lock: true);
             $shared = StudioState::forUser(User::findOrFail(auth()->user()->workspaceId()), lock: true);
             if (isset($data['name'])) {
-                $shared->branding = [...($shared->branding ?? StudioState::defaultBranding()), ...collect($data)->except(['fade_ms', 'reduced_motion'])->all()];
+                $branding = $shared->branding ?? StudioState::defaultBranding();
+                $shared->branding = [...$branding, ...collect($data)->except(['fade_ms', 'reduced_motion'])->all()];
                 $shared->save();
             }
             $state->branding = $shared->branding;

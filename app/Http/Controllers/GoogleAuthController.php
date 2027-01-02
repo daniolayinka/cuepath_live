@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\CustomerJourney;
 use App\Models\User;
 use App\StaffAccess;
+use App\WorkspaceAccess;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -96,6 +97,12 @@ class GoogleAuthController extends Controller
         if (! $user->is_active) {
             return $this->failed('This account is inactive. Contact your workspace owner.');
         }
+        $picture = $profile['picture'] ?? null;
+        $user->google_photo_url = is_string($picture) && filter_var($picture, FILTER_VALIDATE_URL)
+            && parse_url($picture, PHP_URL_SCHEME) === 'https' ? $picture : null;
+        if ($user->isDirty('google_photo_url')) {
+            $user->save();
+        }
         Auth::login($user);
         $request->session()->regenerate();
         $request->session()->put('auth_version', (int) $request->user()->session_version);
@@ -115,7 +122,7 @@ class GoogleAuthController extends Controller
             return redirect()->intended(route('billing'));
         }
 
-        return redirect()->route(StaffAccess::allows($user, 'admin.access') ? 'admin.index' : ($user->onboarding_required ? 'onboarding' : 'studio'));
+        return redirect()->route(StaffAccess::allows($user, 'admin.access') ? 'admin.index' : ($user->onboarding_required ? 'onboarding' : app(WorkspaceAccess::class)->landingRoute($user)));
     }
 
     private function failed(string $message): RedirectResponse
