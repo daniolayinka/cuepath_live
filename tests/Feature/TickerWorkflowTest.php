@@ -7,6 +7,7 @@ use App\Models\StudioState;
 use App\Models\TickerGroup;
 use App\Models\User;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class TickerWorkflowTest extends TestCase
@@ -83,6 +84,20 @@ class TickerWorkflowTest extends TestCase
         $this->assertEquals($paused['offset'], $resumed['offset']);
         $this->deleteJson('/studio/live')->assertOk()->assertJsonPath('ticker.playback_id', $published['playback_id']);
         $this->deleteJson('/studio/ticker/live')->assertOk()->assertJsonPath('ticker', null)->assertJsonPath('background.id', 'keep-video');
+    }
+
+    public function test_sending_one_saved_message_keeps_the_group_and_live_slide(): void
+    {
+        $state = StudioState::forUser($this->owner());
+        $state->update(['snapshot' => ['kind' => 'excerpt', 'body' => 'Current slide']]);
+        $body = $this->groupData();
+        $body['messages'][] = ['id' => (string) Str::uuid(), 'body' => 'Second announcement'];
+        $group = $this->postJson('/studio/ticker/groups', $body)->assertCreated()->json();
+        $take = ['group_id' => $group['id'], 'revision' => 1, 'text_width' => 320];
+        $this->postJson('/studio/ticker/live', [...$take, 'message_id' => (string) Str::uuid()])->assertUnprocessable();
+        $this->postJson('/studio/ticker/live', [...$take, 'message_id' => $group['messages'][1]['id']])->assertOk()
+            ->assertJsonPath('ticker.messages', [$group['messages'][1]])->assertJsonPath('snapshot.body', 'Current slide');
+        $this->postJson('/studio/ticker/live', $take)->assertOk()->assertJsonPath('ticker.messages', $group['messages']);
     }
 
     public function test_editing_deleting_and_stale_controls_preserve_the_published_copy(): void

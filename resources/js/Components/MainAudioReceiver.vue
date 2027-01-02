@@ -3,6 +3,8 @@ import { ref, watch, onBeforeUnmount } from "vue";
 import { api } from "../lib/api";
 const props = defineProps({
     endpoint: String,
+    recordingMain: Function,
+    audience: Boolean,
     audio: Object,
     quiet: Boolean,
     clockOffset: { type: Number, default: 0 },
@@ -11,9 +13,12 @@ const container = ref(null),
     blocked = ref(false);
 let room,
     generation = 0,
-    expiry;
+    expiry,
+    receivedTrack;
 function stop() {
     generation++;
+    receivedTrack = null;
+    props.recordingMain?.(null);
     clearTimeout(expiry);
     const old = room;
     room = null;
@@ -21,12 +26,15 @@ function stop() {
     container.value?.replaceChildren();
 }
 function mute() {
+    const muted = props.quiet || !props.audio?.main_sent ||
+        !!props.audio?.main_muted || !!props.audio?.programme_muted;
+    props.recordingMain?.(muted ? null : receivedTrack?.mediaStreamTrack);
+    if (props.audience && !props.recordingMain) {
+        receivedTrack?.setVolume(muted ? 0 : 1);
+        return;
+    }
     container.value?.querySelectorAll("audio").forEach((el) => {
-        el.muted =
-            props.quiet ||
-            !props.audio?.main_sent ||
-            !!props.audio?.main_muted ||
-            !!props.audio?.programme_muted;
+        el.muted = muted || !!props.recordingMain;
     });
 }
 async function connect() {
@@ -44,7 +52,7 @@ async function connect() {
         const credentials = await api(props.endpoint);
         const { Room, RoomEvent, Track } = await import("livekit-client");
         if (current !== generation) return;
-        const next = new Room();
+        const next = new Room({ webAudioMix: props.audience && !props.recordingMain });
         room = next;
         next.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
             if (
@@ -53,14 +61,21 @@ async function connect() {
                 participant.identity !== credentials.identity
             )
                 return;
+            receivedTrack = track;
+            if (props.audience && !props.recordingMain) mute();
             const el = track.attach();
+            if (props.recordingMain) el.muted = true;
             el.autoplay = true;
             container.value?.append(el);
             mute();
         });
-        next.on(RoomEvent.TrackUnsubscribed, (track) =>
-            track.detach().forEach((el) => el.remove()),
-        );
+        next.on(RoomEvent.TrackUnsubscribed, (track) => {
+            if (current === generation && track === receivedTrack) {
+                receivedTrack = null;
+                mute();
+            }
+            track.detach().forEach((el) => el.remove());
+        });
         next.on(RoomEvent.AudioPlaybackStatusChanged, () => {
             blocked.value = !next.canPlaybackAudio;
         });

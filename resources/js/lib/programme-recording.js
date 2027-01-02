@@ -200,10 +200,43 @@ export async function recordProgramme({ parent, signal, started }) {
                     '{"format":"cuepath-mp4-v1"}',
                 );
                 await writeFile(folder, partName(0, "mp4"), first.value);
-                started(() => api(endpoint, "DELETE"));
+                started(() =>
+                    api(endpoint, "DELETE", null, {
+                        signal: AbortSignal.timeout(15000),
+                    }),
+                );
                 let index = 1;
-                for await (const chunk of chunks)
-                    await writeFile(folder, partName(index++, "mp4"), chunk);
+                // The remuxer can split one second of video into many small pipe writes.
+                let pending = [],
+                    bytes = 0,
+                    lastWrite = performance.now();
+                try {
+                    for await (const chunk of chunks) {
+                        pending.push(chunk);
+                        bytes += chunk.byteLength;
+                        if (
+                            bytes >= 512 * 1024 ||
+                            performance.now() - lastWrite >= 1000
+                        ) {
+                            const batch = new Blob(pending);
+                            pending = [];
+                            bytes = 0;
+                            await writeFile(
+                                folder,
+                                partName(index++, "mp4"),
+                                batch,
+                            );
+                            lastWrite = performance.now();
+                        }
+                    }
+                } finally {
+                    if (bytes)
+                        await writeFile(
+                            folder,
+                            partName(index, "mp4"),
+                            new Blob(pending),
+                        );
+                }
                 return folder.name + "/" + (await finaliseRecording(folder));
             },
         );

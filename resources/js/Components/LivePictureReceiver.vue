@@ -4,14 +4,15 @@ import { api } from "../lib/api";
 const props = defineProps({
     endpoint: String,
     audience: Boolean,
+    recordingFeed: Function,
     background: Object,
     quiet: { type: Boolean, default: true },
     clockOffset: { type: Number, default: 0 },
 });
-const video = ref(null),
+const audio = ref(null), video = ref(null),
     status = ref("Connecting live picture…"),
     audioBlocked = ref(false);
-let attachedVideo, room,
+let attachedAudio, attachedVideo, room,
     generation = 0,
     expiry,
     retry,
@@ -57,16 +58,25 @@ function stop() {
     room = null;
     if (video.value) attachedVideo?.detach(video.value);
     attachedVideo = null;
+    attachedAudio?.detach(audio.value);
+    attachedAudio = null;
+    props.recordingFeed?.(null);
     old?.disconnect();
     if (video.value) video.value.srcObject = null;
 }
 const silent = computed(() => props.quiet || !!props.background?.muted || !!props.background?.source_audio_muted);
 function sound() {
-    if (!video.value) return;
-    video.value.muted = silent.value;
-    video.value.volume = props.background?.volume ?? 1;
-    if (!video.value.muted)
-        video.value
+    if (!audio.value) return;
+    const volume = props.background?.volume ?? 1;
+    props.recordingFeed?.(silent.value ? null : attachedAudio?.mediaStreamTrack, volume);
+    if (props.audience && !props.recordingFeed) {
+        attachedAudio?.setVolume(silent.value ? 0 : volume);
+        return;
+    }
+    audio.value.volume = volume;
+    audio.value.muted = silent.value || !!props.recordingFeed;
+    if (attachedAudio && !audio.value.muted)
+        audio.value
             .play()
             .then(() => (audioBlocked.value = false))
             .catch(() => (audioBlocked.value = true));
@@ -105,7 +115,7 @@ async function connect() {
         const credentials = await api(props.endpoint);
         const { Room, RoomEvent, Track } = await import("livekit-client");
         if (current !== generation) return;
-        const next = new Room({ adaptiveStream: true });
+        const next = new Room({ adaptiveStream: true, webAudioMix: props.audience && !props.recordingFeed });
         room = next;
         next.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
             if (
@@ -119,10 +129,10 @@ async function connect() {
                 attachedVideo = track;
                 track.attach(video.value);
             } else {
-                const stream = video.value.srcObject || new MediaStream();
-                stream.getAudioTracks().forEach(old => stream.removeTrack(old));
-                stream.addTrack(track.mediaStreamTrack);
-                video.value.srcObject = stream;
+                attachedAudio?.detach(audio.value);
+                attachedAudio = track;
+                if (props.audience && !props.recordingFeed) sound();
+                track.attach(audio.value);
             }
             sound();
             video.value.play().catch(() => {});
@@ -138,8 +148,11 @@ async function connect() {
         next.on(RoomEvent.TrackUnsubscribed, (track) => {
             if (current !== generation) return;
             if (track.kind === Track.Kind.Audio) {
-                const stream = video.value?.srcObject;
-                stream?.getAudioTracks().forEach((t) => stream.removeTrack(t));
+                if (attachedAudio === track) {
+                    track.detach(audio.value);
+                    attachedAudio = null;
+                    sound();
+                }
                 return;
             }
             if (current === generation) {
@@ -154,6 +167,9 @@ async function connect() {
                 status.value = "Live picture disconnected · retrying…";
                 retry = setTimeout(connect, 3000);
             }
+        });
+        next.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+            if (current === generation && props.audience && !props.recordingFeed) audioBlocked.value = !next.canPlaybackAudio;
         });
         await next.connect(credentials.url, credentials.token, {
             autoSubscribe: true,
@@ -185,14 +201,16 @@ onBeforeUnmount(() => {
     <div class="live-picture-receiver">
         <video
             ref="video"
+            :data-playback-id="background?.playback_id"
             autoplay
-            :muted="silent"
+            muted
             @playing="!video?.requestVideoFrameCallback && pictureReady()"
             playsinline
             :style="{
                 objectFit: background?.fit === 'cover' ? 'cover' : 'contain',
             }"
         ></video>
+        <audio ref="audio" autoplay :muted="silent || audience || !!recordingFeed" />
         <canvas
             ref="still"
             v-show="holding"
@@ -207,7 +225,7 @@ onBeforeUnmount(() => {
         <button
             v-if="audioBlocked && !silent"
             class="enable-feed-audio"
-            @click="sound"
+            @click="audience ? room?.startAudio() : sound()"
         >
             Enable feed sound
         </button>

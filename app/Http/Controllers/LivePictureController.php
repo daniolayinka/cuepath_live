@@ -49,7 +49,7 @@ class LivePictureController extends Controller
                 $previous = [clone $s, $state->background['id']];
             }
             $audioAvailable = $d['audio_enabled'] ?? false;
-            $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'audio_available' => $audioAvailable, 'source_audio_muted' => $d['source_audio_muted'] ?? true, 'muted' => ! $audioAvailable, 'volume' => 1, 'status' => 'live'];
+            $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'audio_available' => $audioAvailable, 'source_audio_muted' => $d['source_audio_muted'] ?? true, 'muted' => ! $audioAvailable, 'volume' => 1, 'status' => 'live', 'confirmed_at' => now()->getTimestampMs()];
             $state->prepared_media = null;
             $state->revision++;
             $state->save();
@@ -82,7 +82,7 @@ class LivePictureController extends Controller
                 && $background['input_generation'] === $session->generation && $background['status'] === 'interrupted'
                 && in_array($d['input_id'], $session->prepared_inputs ?? [], true), 409, 'The on-air source has changed.');
             abort_unless($transport->verify($session, $d['input_id']), 409, 'Waiting for picture delivery.');
-            $state->background = [...$background, 'status' => 'live'];
+            $state->background = [...$background, 'status' => 'live', 'confirmed_at' => now()->getTimestampMs()];
             $state->revision++;
             $state->save();
 
@@ -99,7 +99,7 @@ class LivePictureController extends Controller
             $s = $owner->locked($d['client_id'], $d['generation']);
             $state = StudioState::forUser(lock: true);
             if (($state->background['kind'] ?? null) === 'live_input' && ($state->background['id'] ?? null) === $d['input_id'] && ($state->background['input_generation'] ?? null) === $s->generation && (! isset($d['playback_id']) || $state->background['playback_id'] === $d['playback_id'])) {
-                $state->background = [...$state->background, 'status' => 'interrupted'];
+                $state->background = [...$state->background, 'status' => 'interrupted', 'confirmed_at' => now()->getTimestampMs()];
                 $state->revision++;
                 $state->save();
             }

@@ -47,10 +47,17 @@ class GoogleAuthTest extends TestCase
     public function test_google_creates_verified_customers_and_reuses_the_provider_subject(): void
     {
         config(['billing.trial_signups' => true]);
-        $this->fakeProfile();
+        $profile = ['sub' => 'google-123', 'email' => 'customer@gmail.com', 'email_verified' => true, 'name' => 'Google customer'];
+        Http::fake([
+            'oauth2.googleapis.com/token' => Http::response(['access_token' => 'test-access']),
+            'openidconnect.googleapis.com/v1/userinfo' => Http::sequence()
+                ->push([...$profile, 'picture' => 'https://lh3.googleusercontent.com/example'])
+                ->push([...$profile, 'email' => 'renamed@gmail.com', 'picture' => 'https://lh3.googleusercontent.com/updated']),
+        ]);
         $this->withSession(['google_oauth' => $this->pending()])->get('/auth/google/callback?state='.str_repeat('s', 64).'&code=valid')->assertRedirect('/onboarding');
         $user = User::where('google_id', 'google-123')->firstOrFail();
         $this->assertAuthenticatedAs($user);
+        $this->assertSame('https://lh3.googleusercontent.com/example', $user->profilePhotoUrl());
         $this->assertTrue($user->trial_eligible);
         $this->assertNull($user->trial_started_at);
         $this->assertTrue($user->onboarding_required);
@@ -58,9 +65,12 @@ class GoogleAuthTest extends TestCase
         $this->assertNull($user->account_owner_id);
         $this->assertFalse(session()->has('google_oauth'));
         $this->post('/logout');
-        $this->fakeProfile(['email' => 'renamed@gmail.com']);
+        $user->profile_photo_path = 'profile-photos/custom.png';
+        $user->save();
         $this->withSession(['google_oauth' => $this->pending()])->get('/auth/google/callback?state='.str_repeat('s', 64).'&code=valid')->assertRedirect('/onboarding');
         $this->assertSame(1, User::count());
+        $this->assertSame('https://lh3.googleusercontent.com/updated', $user->fresh()->google_photo_url);
+        $this->assertStringStartsWith('/profile/photo?', $user->fresh()->profilePhotoUrl());
         $this->assertAuthenticatedAs($user);
         Http::assertSent(fn ($request) => $request->url() === 'https://oauth2.googleapis.com/token' && $request['code_verifier'] === str_repeat('v', 96));
     }

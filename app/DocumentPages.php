@@ -37,6 +37,22 @@ class DocumentPages
             }
             $xpath = new DOMXPath($doc);
             $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+            $styleXml = $zip->getFromName('word/styles.xml');
+            $styles = null;
+            if ($styleXml !== false) {
+                $styleDoc = new DOMDocument;
+                if (preg_match('/<!DOCTYPE|<!ENTITY/i', $styleXml) || ! @$styleDoc->loadXML($styleXml, LIBXML_NONET)) {
+                    $this->invalid();
+                }
+                $styles = new DOMXPath($styleDoc);
+                $styles->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+            }
+            $noteStyles = WordNoteStyles::fromStyles($styles);
+            foreach ($xpath->query('//w:p/w:sdt[w:sdtPr/w:tag[@w:val="CuePathStyleLabel"]]') as $label) {
+                if (WordNoteStyles::markedNote($label->textContent) === null) {
+                    $label->parentNode->removeChild($label);
+                }
+            }
             $paragraphs = [];
             foreach ($xpath->query('//w:body//w:p') as $paragraph) {
                 $text = '';
@@ -44,6 +60,9 @@ class DocumentPages
                     $text .= match ($node->localName) {
                         'br' => "\n", 'tab' => '    ', default => $node->textContent,
                     };
+                }
+                if (WordNoteStyles::markedNote($text) !== null || isset($noteStyles[$xpath->evaluate('string(w:pPr/w:pStyle/@w:val)', $paragraph)])) {
+                    throw ValidationException::withMessages(['document' => 'This document has private presenter notes. Use Create slides from DOCX in Studio Files to preserve them.']);
                 }
                 $paragraphs[] = $text;
             }

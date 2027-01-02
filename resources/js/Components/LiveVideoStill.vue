@@ -1,7 +1,13 @@
 <script setup>
 import { ref, watch } from "vue";
 
-const props = defineProps({ stage: HTMLElement, background: Object });
+import MediaLayer from "./MediaLayer.vue";
+
+const props = defineProps({ stage: HTMLElement, background: Object, fit: String, position: Number });
+// Embedded YouTube frames are cross-origin. Cue its muted player at the take position.
+const pausedEmbed = props.background.source === "youtube"
+    ? { ...props.background, position: props.position, playing: false, muted: true }
+    : null;
 const canvas = ref(null);
 
 watch([canvas, () => props.stage], ([surface, stage], _, onCleanup) => {
@@ -29,10 +35,8 @@ watch([canvas, () => props.stage], ([surface, stage], _, onCleanup) => {
 </script>
 
 <template>
-    <img v-if="background.source === 'youtube' && background.metadata?.video_id"
-        :src="`https://i.ytimg.com/vi/${encodeURIComponent(background.metadata.video_id)}/hqdefault.jpg`"
-        class="video-still" :style="{ objectFit: background.fit }" alt="" />
-    <canvas v-else ref="canvas" class="video-still" :style="{ objectFit: background.fit }" aria-hidden="true" />
+    <MediaLayer v-if="pausedEmbed" :background="{ ...pausedEmbed, fit }" quiet inert />
+    <canvas v-else ref="canvas" class="video-still" :style="{ objectFit: fit }" aria-hidden="true" />
 </template>
 
 <style scoped>

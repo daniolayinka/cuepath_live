@@ -127,6 +127,10 @@ class ProgrammeEgress
         if (in_array($s['status'], ['ended', 'failed'], true)) {
             unset($s['key'], $s['url']);
         }
+        if ($job && $status !== null && in_array($s['status'], ['sending', 'ended', 'failed'], true)) {
+            $labels = ['sending' => 'Sending to ingest', 'ended' => 'Stream ended', 'failed' => 'Stream failed'];
+            RemoteProductionStatus::observe($state->user_id, 'stream', $labels[$s['status']]);
+        }
         if ($state->programme_stream !== $s) {
             $state->update(['programme_stream' => $s, 'programme_stream_active' => ! in_array($s['status'], ['ended', 'failed'], true)]);
         }

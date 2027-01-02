@@ -40,7 +40,7 @@ async function selectGroup(page, title) {
 }
 async function createGroup(page, title, kind, words) {
     await library(page)
-        .getByRole("button", { name: "Editor", exact: true })
+        .getByRole("button", { name: "Create", exact: true })
         .click();
     await library(page)
         .getByRole("button", { name: "Create group", exact: true })
@@ -65,9 +65,7 @@ async function createGroup(page, title, kind, words) {
     await groupEditor(page)
         .getByRole("button", { name: "Save group", exact: true })
         .click();
-    await expect(groupEditor(page).getByRole("status")).toHaveText(
-        "Group saved.",
-    );
+    await expect(library(page).getByRole("button", { name: "All groups", exact: true })).toHaveAttribute("aria-pressed", "true");
     await selectGroup(page, title);
 }
 async function editGroup(page, title) {
@@ -80,9 +78,7 @@ async function saveGroup(page, title) {
     await groupEditor(page)
         .getByRole("button", { name: "Save group", exact: true })
         .click();
-    await expect(groupEditor(page).getByRole("status")).toHaveText(
-        "Group saved.",
-    );
+    await expect(library(page).getByRole("button", { name: "All groups", exact: true })).toHaveAttribute("aria-pressed", "true");
     await selectGroup(page, title);
 }
 
@@ -120,7 +116,7 @@ test("workspaces retain independent drafts and row sends after editor reordering
     );
     await tab(page, "Excerpts").click();
     await library(page)
-        .getByRole("button", { name: "Editor", exact: true })
+        .getByRole("button", { name: "Create", exact: true })
         .click();
     await library(page)
         .getByRole("button", { name: "Create group", exact: true })
@@ -136,7 +132,7 @@ test("workspaces retain independent drafts and row sends after editor reordering
         .fill("Keep this unfinished excerpt.");
     await tab(page, "Songs").click();
     await library(page)
-        .getByRole("button", { name: "Editor", exact: true })
+        .getByRole("button", { name: "Create", exact: true })
         .click();
     await library(page)
         .getByRole("button", { name: "Create song", exact: true })
@@ -459,7 +455,7 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
             .evaluate((el) => !!el.closest(".editor-scroll")),
     ).toBe(false);
     await library(page)
-        .getByRole("button", { name: "Editor", exact: true })
+        .getByRole("button", { name: "Create", exact: true })
         .click();
     await library(page)
         .getByRole("button", { name: "Create song", exact: true })
@@ -469,9 +465,7 @@ test("excerpts and song slides reorder without replacing Live; the navigation st
         .getByLabel("Lyrics", { exact: true })
         .fill("First lyric slide.\n\nSecond lyric slide.");
     await page.getByRole("button", { name: "Save song", exact: true }).click();
-    await expect(
-        page.locator('.song-library-editor [role="status"]'),
-    ).toHaveText("Song saved.");
+    await expect(page.getByRole("button", { name: "All songs", exact: true })).toHaveAttribute("aria-pressed", "true");
     await library(page)
         .getByRole("button", { name: "All songs", exact: true })
         .click();

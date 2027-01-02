@@ -4,6 +4,8 @@ import Pusher from "pusher-js";
 export function useLiveFeed(url, token, settings, initial) {
     const clockOffset = ref(0);
     const reachable = ref(null);
+    const responseState = ref("checking");
+    let slowResponses = 0;
     const programmeBuffer = ref(null);
     const state = ref(initial),
         connection = ref("Connecting"),
@@ -50,7 +52,13 @@ export function useLiveFeed(url, token, settings, initial) {
                 revoke(g);
                 return;
             }
-            if (!r.ok) throw Error();
+            if (!r.ok) {
+                responseState.value = r.status === 401 || r.status === 403 ? "access" : "server-error";
+                reachable.value = false;
+                slowResponses = 0;
+                connection.value = "Reconnecting";
+                return;
+            }
             const data = await r.json();
             if (g !== generation) return;
             if (Number.isFinite(data.server_time))
@@ -59,6 +67,8 @@ export function useLiveFeed(url, token, settings, initial) {
             if (!Number.isFinite(data.server_time))
                 throw Error("Missing server acknowledgement");
             if ("programme_buffer" in data) programmeBuffer.value = data.programme_buffer;
+            slowResponses = Date.now() - sentAt >= 1500 ? slowResponses + 1 : 0;
+            responseState.value = slowResponses >= 2 ? "slow" : "connected";
             reachable.value = true;
             if (!data.unchanged) receive(data, g);
             connection.value =
@@ -69,6 +79,8 @@ export function useLiveFeed(url, token, settings, initial) {
             if (g === generation) {
                 reachable.value = false;
                 connection.value = "Reconnecting";
+                responseState.value = "unconfirmed";
+                slowResponses = 0;
             }
         } finally {
             busy = false;
@@ -76,6 +88,7 @@ export function useLiveFeed(url, token, settings, initial) {
     }
     function revoke(g) {
         if (g !== generation) return;
+        responseState.value = "expired";
         revoked.value = true;
         programmeBuffer.value = null;
         state.value = null;
@@ -84,6 +97,8 @@ export function useLiveFeed(url, token, settings, initial) {
         echo?.disconnect();
     }
     function connect() {
+        responseState.value = "checking";
+        slowResponses = 0;
         generation++;
         const g = generation;
         stopped = false;
@@ -136,5 +151,5 @@ export function useLiveFeed(url, token, settings, initial) {
         channel?.close();
         echo?.disconnect();
     });
-    return { programmeBuffer, reachable, state, connection, revoked, sync, clockOffset };
+    return { programmeBuffer, responseState, reachable, state, connection, revoked, sync, clockOffset };
 }

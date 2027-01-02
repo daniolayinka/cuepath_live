@@ -75,7 +75,7 @@ class WordSlidesController extends Controller
     {
         $this->authorizePresentation($request, $mediaAsset);
 
-        return response()->json([...$mediaAsset->toArray(), 'metadata' => $presentations->payload($mediaAsset)]);
+        return response()->json([...$mediaAsset->toArray(), 'metadata' => $presentations->payload($mediaAsset), 'presenter_notes' => $mediaAsset->presenter_notes ?? []])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, MediaAsset $mediaAsset, WordPresentation $presentations): JsonResponse
@@ -88,7 +88,10 @@ class WordSlidesController extends Controller
             ...$this->designRules(),
             'title' => ['required', 'string', 'max:200000'],
             'slides' => ['required', 'array', 'min:1'],
-            'slides.*' => ['array:id,title,layout,cover_style,blocks,image_ref'],
+            'presenter_notes' => ['sometimes', 'array'],
+            'presenter_notes.*' => ['nullable', 'string', 'max:200000'],
+            'slides.*.section_id' => ['sometimes', 'uuid'],
+            'slides.*' => ['array:id,title,layout,cover_style,blocks,image_ref,section_id'],
             'slides.*.id' => ['required', 'uuid', 'distinct'],
             'slides.*.title' => ['present', 'nullable', 'string', 'max:200000'],
             'slides.*.layout' => ['required', Rule::in(['cover', 'cover-image', 'image-background', 'content', 'image', 'content-list', 'lists'])],
@@ -126,16 +129,18 @@ class WordSlidesController extends Controller
             abort_if(count(array_filter($slide['blocks'], fn (array $block): bool => $block['type'] === 'image')) > 1, 422, 'Keep each image on its own slide with its related text.');
         }
         unset($slide);
+        $notes = array_intersect_key($data['presenter_notes'] ?? $mediaAsset->presenter_notes ?? [], array_flip(array_column($data['slides'], 'section_id')));
+        unset($data['presenter_notes']);
         $metadata = [...$mediaAsset->metadata, ...$data, 'pages' => count($data['slides']), 'revision' => (string) Str::uuid()];
         unset($metadata['logo_id'], $metadata['logo_url']);
-        DB::transaction(function () use ($mediaAsset, $metadata, $request): void {
+        DB::transaction(function () use ($mediaAsset, $metadata, $request, $notes): void {
             User::whereKey($request->user()->workspaceId())->lockForUpdate()->firstOrFail();
             $current = MediaAsset::lockForUpdate()->findOrFail($mediaAsset->id);
             abort_unless(in_array($current->status, ['review', 'ready'], true), 409, 'This presentation is no longer available.');
-            $size = strlen(json_encode($metadata, JSON_THROW_ON_ERROR)) + array_sum(array_column($metadata['assets'] ?? [], 'size'));
+            $size = strlen(json_encode($notes, JSON_THROW_ON_ERROR)) + strlen(json_encode($metadata, JSON_THROW_ON_ERROR)) + array_sum(array_column($metadata['assets'] ?? [], 'size'));
             $access = app(WorkspaceAccess::class);
             abort_if($access->usedStorage($request->user()) - $current->size + $size > $access->storageLimit($request->user()), 422, 'Your workspace storage allowance has been reached.');
-            $current->update(['title' => mb_substr($metadata['title'], 0, 160), 'status' => 'ready', 'metadata' => $metadata, 'size' => $size]);
+            $current->update(['title' => mb_substr($metadata['title'], 0, 160), 'status' => 'ready', 'presenter_notes' => $notes, 'metadata' => $metadata, 'size' => $size]);
         });
 
         return $this->show($request, $mediaAsset->fresh(), $presentations);

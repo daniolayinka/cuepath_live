@@ -15,7 +15,17 @@ class OutputController extends Controller
     {
         $state = StudioState::where('output_token', $token)->firstOrFail();
 
-        return Inertia::render('Output', ['token' => $token, 'initial' => $state->livePayload(), 'autoBuffer' => $buffer->enabled() && $request->query('delivery') !== 'immediate', 'initialBuffer' => $request->query('delivery') === 'immediate' ? null : $buffer->status($state), 'settings' => self::reverbSettings()]);
+        $useBuffer = $request->query('renderer') !== '1'
+            && $request->query('delivery') !== 'immediate'
+            && $buffer->enabled();
+
+        return Inertia::render('Output', [
+            'token' => $token,
+            'initial' => $state->livePayload(),
+            'autoBuffer' => $useBuffer,
+            'initialBuffer' => $useBuffer ? $buffer->status($state) : null,
+            'settings' => self::reverbSettings(),
+        ]);
     }
 
     public function state(string $token, Request $request, ProgrammeBuffer $buffer): JsonResponse

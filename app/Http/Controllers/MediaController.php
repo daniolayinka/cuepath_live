@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Ramsey\Uuid\Uuid;
 
 class MediaController extends Controller
 {
@@ -236,25 +237,58 @@ class MediaController extends Controller
     public function prepareUpload(Request $request, R2MediaStorage $storage): JsonResponse
     {
         abort_unless($storage->configured(), 503, 'Connect Cloudflare R2 in the server environment before uploading.');
-        $data = $request->validate(['group_id' => ['required', 'uuid'], 'title' => ['required', 'string', 'max:160'], 'content_type' => ['required', Rule::in(config('media.allowed_mimes'))], 'size' => ['required', 'integer', 'min:1', 'max:'.config('media.max_upload_bytes')]]);
+        $data = $request->validate([
+            'group_id' => ['required', 'uuid'], 'title' => ['required', 'string', 'max:160'],
+            'content_type' => ['required', Rule::in(config('media.allowed_mimes'))],
+            'size' => ['required', 'integer', 'min:1', 'max:'.config('media.max_upload_bytes')],
+            'upload_request_id' => ['sometimes', 'uuid'],
+        ]);
         $kind = str_starts_with($data['content_type'], 'video/') ? 'video' : (str_starts_with($data['content_type'], 'image/') ? 'image' : 'pdf');
+        if ($kind === 'pdf') {
+            app(WorkspaceAccess::class)->requireFeature($request->user(), 'file');
+        }
         $this->validateGroup($request, $data['group_id'], $kind);
-        $asset = DB::transaction(function () use ($data, $kind, $request): MediaAsset {
-            User::lockForUpdate()->findOrFail($request->user()->workspaceId());
+        $workspaceId = $request->user()->workspaceId();
+        $asset = DB::transaction(function () use ($data, $kind, $request, $workspaceId): MediaAsset {
+            User::lockForUpdate()->findOrFail($workspaceId);
+            $id = isset($data['upload_request_id'])
+                ? Uuid::uuid5(Uuid::NAMESPACE_URL, "cuepath/upload/{$workspaceId}/{$data['upload_request_id']}")->toString()
+                : null;
+            if ($id && ($existing = MediaAsset::find($id))) {
+                abort_unless($existing->user_id === $workspaceId && $existing->group_id === $data['group_id']
+                    && $existing->content_type === $data['content_type'] && $existing->size === (int) $data['size']
+                    && $existing->title === $data['title'] && in_array($existing->status, ['ready', 'uploading'], true),
+                    409, 'This upload changed. Choose the file again.');
+
+                return $existing;
+            }
             $access = app(WorkspaceAccess::class);
             abort_if($access->usedStorage($request->user()) + $data['size'] > $access->storageLimit($request->user()), 422, 'Your workspace media storage allowance has been reached. Remove unused assets before uploading.');
-            $asset = MediaAsset::create([...$data, 'kind' => $kind, 'source' => 'r2', 'status' => 'uploading', 'user_id' => $request->user()->workspaceId()]);
-            $asset->update(['path' => 'workspaces/'.$request->user()->workspaceId().'/media/'.$asset->id]);
+            $asset = new MediaAsset([...Arr::except($data, ['upload_request_id']), 'kind' => $kind, 'source' => 'r2', 'status' => 'uploading', 'user_id' => $workspaceId]);
+            if ($id) {
+                $asset->id = $id;
+            }
+            $asset->save();
+            $asset->update(['path' => 'workspaces/'.$workspaceId.'/media/'.$asset->id]);
 
             return $asset;
         });
+        if ($asset->status === 'ready') {
+            return response()->json(['asset' => [...$asset->toArray(), 'version' => $asset->contentVersion()]]);
+        }
+        if (! $asset->wasRecentlyCreated && $storage->verify($asset)) {
+            return response()->json(['asset' => $asset, 'transferred' => true]);
+        }
 
-        return response()->json(['asset' => $asset, ...$storage->upload($asset)], 201);
+        return response()->json(['asset' => $asset, ...$storage->upload($asset)], $asset->wasRecentlyCreated ? 201 : 200);
     }
 
     public function resumeUpload(Request $request, MediaAsset $mediaAsset, R2MediaStorage $storage): JsonResponse
     {
         $this->authorizeAsset($request, $mediaAsset);
+        if ($mediaAsset->kind === 'pdf') {
+            app(WorkspaceAccess::class)->requireFeature($request->user(), 'file');
+        }
         abort_unless($mediaAsset->source === 'r2' && $mediaAsset->status === 'uploading', 422);
 
         return response()->json(['asset' => $mediaAsset, ...$storage->upload($mediaAsset)]);
@@ -263,13 +297,16 @@ class MediaController extends Controller
     public function completeUpload(Request $request, MediaAsset $mediaAsset, R2MediaStorage $storage): JsonResponse
     {
         $this->authorizeAsset($request, $mediaAsset);
+        if ($mediaAsset->kind === 'pdf') {
+            app(WorkspaceAccess::class)->requireFeature($request->user(), 'file');
+        }
         abort_unless($mediaAsset->source === 'r2', 422);
         abort_if(in_array($mediaAsset->kind, ['docx', 'presentation'], true) || isset($mediaAsset->metadata['original_format']), 422, 'Converted documents cannot be completed through the media upload endpoint.');
         $metadata = $request->validate(['duration' => ['nullable', 'numeric', 'min:0', 'max:864000'], 'pages' => ['nullable', 'integer', 'between:1,2000']]);
         abort_unless($storage->verify($mediaAsset), 422, 'The upload is incomplete or its size/type differs. Retry the upload.');
         $mediaAsset->update(['status' => 'ready', 'metadata' => $metadata]);
 
-        return response()->json($mediaAsset);
+        return response()->json([...$mediaAsset->toArray(), 'version' => $mediaAsset->contentVersion()]);
     }
 
     public function metadata(Request $request, MediaAsset $mediaAsset): JsonResponse

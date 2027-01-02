@@ -44,6 +44,12 @@ export function tickerX(ticker, now = Date.now()) {
         ? -Number(ticker.text_width || 0) + offset
         : 1920 - offset;
 }
+export function tickerPlaybackFields(group, message) {
+    if (message) {
+        return { message_id: message.id, text_width: measureTicker({ ...group, messages: [message] }) };
+    }
+    return { text_width: measureTicker(group) };
+}
 export function measureTicker(ticker) {
     const context = document.createElement("canvas").getContext("2d");
     context.font = `400 ${ticker.config.font_size}px "${ticker.config.font_family}"`;

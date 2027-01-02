@@ -59,7 +59,7 @@ watch(
 function open(item = null) {
     if (working.value) return false;
     if (draft.value && item?.id === draft.value.id && dirty.value) return true;
-    if (dirty.value && !confirm("Discard the song draft in Editor?"))
+    if (dirty.value && !confirm("Discard this song draft?"))
         return false;
     draft.value = {
         id: item?.id || null,
@@ -79,7 +79,7 @@ function open(item = null) {
     return true;
 }
 function cancel() {
-    if (dirty.value && !confirm("Discard the song draft in Editor?")) return;
+    if (dirty.value && !confirm("Discard this song draft?")) return;
     draft.value = null;
     baseline.value = "";
     error.value = notice.value = "";
@@ -103,17 +103,10 @@ async function save() {
                   ...blankItem("song", props.branding),
                   ...fields,
               });
-        draft.value = {
-            id: item.id,
-            title: item.title,
-            artist: item.artist || "",
-            lyrics: songLyrics(item),
-            updated_at: item.updated_at,
-        };
-        baseline.value = serialise(draft.value);
         props.commit?.(item);
+        draft.value = null;
+        baseline.value = "";
         props.memory.dirty = false;
-        notice.value = "Song saved.";
     } catch (e) {
         error.value = e.message;
     } finally {

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Events\LiveStateChanged;
+use App\Models\LiveInput;
 use App\Models\StudioAudioSession;
 use App\Models\StudioState;
 use App\Models\User;
@@ -166,6 +167,21 @@ class StudioAudioControlsTest extends TestCase
         $this->patchJson('/studio/audio', ['main_muted' => true])->assertOk()->assertJsonPath('audio.main_sent', true);
         $this->patchJson('/studio/audio', ['main_sent' => false])->assertOk()->assertJsonPath('audio.main_sent', false)->assertJsonPath('audio.main_muted', true);
         $this->assertEquals($background, $this->state->fresh()->background);
+    }
+
+    public function test_operator_can_unmute_the_current_camera_while_sending_main_and_stop_the_mix(): void
+    {
+        $user = auth()->user();
+        $user->forceFill(['paid_until' => now()->addMonth(), 'studio_live_until' => now()->addMonth()])->save();
+        $input = LiveInput::create(['user_id' => $user->workspaceId(), 'name' => 'Remote guest', 'type' => 'vdo']);
+        $playback = (string) Str::uuid();
+        $this->state->update(['background' => ['id' => $input->id, 'kind' => 'live_input', 'playback_id' => $playback, 'source_audio_muted' => true, 'audio_available' => true, 'status' => 'live']]);
+        $this->patchJson('/studio/audio', ['main_sent' => true, 'programme_muted' => false])->assertOk();
+        $this->patchJson('/studio/audio', ['live_input_playback' => (string) Str::uuid(), 'clip_muted' => false])->assertConflict();
+        $this->patchJson('/studio/audio', ['live_input_playback' => $playback, 'clip_muted' => false])->assertOk()
+            ->assertJsonPath('background.source_audio_muted', false)->assertJsonPath('audio.main_sent', true);
+        $this->patchJson('/studio/audio', ['main_sent' => false, 'programme_muted' => true])->assertOk()
+            ->assertJsonPath('audio.programme_muted', true)->assertJsonPath('background.source_audio_muted', false);
     }
 
     public function test_live_input_audio_controls_do_not_replace_the_live_picture_or_main_intent(): void

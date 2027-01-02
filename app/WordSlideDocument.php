@@ -17,6 +17,8 @@ class WordSlideDocument
 
     private ZipArchive $zip;
 
+    private array $noteStyles = [];
+
     private array $styles = [];
 
     private array $relationships = [];
@@ -54,6 +56,7 @@ class WordSlideDocument
                 }
             }
             $styles = $this->xml('word/styles.xml', false);
+            $this->noteStyles = WordNoteStyles::fromStyles($styles);
             if ($styles) {
                 foreach ($styles->query('//w:style') as $style) {
                     $this->styles[$style->getAttributeNS(self::WORD, 'styleId')] = [
@@ -73,6 +76,11 @@ class WordSlideDocument
             }
             $this->readNumbering();
             $xpath = $this->xml('word/document.xml');
+            foreach ($xpath->query('//w:p/w:sdt[w:sdtPr/w:tag[@w:val="CuePathStyleLabel"]]') as $label) {
+                if (WordNoteStyles::markedNote($label->textContent) === null) {
+                    $label->parentNode->removeChild($label);
+                }
+            }
             $blocks = [];
             foreach ($xpath->query('/w:document/w:body/*') as $node) {
                 if ($node->localName === 'p') {
@@ -103,6 +111,22 @@ class WordSlideDocument
     private function paragraph(DOMElement $paragraph, DOMXPath $xpath, string $directory): array
     {
         $styleId = $xpath->evaluate('string(w:pPr/w:pStyle/@w:val)', $paragraph);
+        $text = '';
+        foreach ($xpath->query('.//w:t|.//w:br|.//w:tab', $paragraph) as $node) {
+            $text .= match ($node->localName) {
+                'br' => "\n", 'tab' => "\t", default => $node->textContent,
+            };
+        }
+        $markedNote = WordNoteStyles::markedNote($text);
+        if ($markedNote !== null || isset($this->noteStyles[$styleId])) {
+            $this->ensure(! $xpath->query('.//w:drawing|.//w:pict|.//w:object', $paragraph)->length, 'Use text only in Presenter Notes.');
+            $this->ensure($markedNote !== '', 'Write your private cue in the same paragraph after Presenter Notes:.');
+            $text = $markedNote ?? $text;
+            $this->characters += mb_strlen($text);
+            $this->ensure($this->characters <= 200000, 'Documents may contain up to 200,000 characters.');
+
+            return [['type' => 'presenter_note', 'text' => $text]];
+        }
         $style = $this->style($styleId);
         $outline = $xpath->evaluate('string(w:pPr/w:outlineLvl/@w:val)', $paragraph);
         $outline = $outline !== '' ? $outline : $style['outline'];

@@ -114,8 +114,13 @@ export function useStudioAudio(live, changed, audible) {
             await mixer.selectMain(deviceId, processing);
         } catch (e) {
             error.value = e.message;
+            return;
         } finally {
             busy.value = false;
+        }
+        const audio = live.value?.audio;
+        if (audio?.main_sent && !audio.main_reserved && !audio.main_active) {
+            await publishMain();
         }
     }
     async function stopPublication() {

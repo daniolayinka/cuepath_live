@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\DocumentPages;
 use App\Events\LiveStateChanged;
 use App\Jobs\ConvertWordSlides;
 use App\Models\LogoAsset;
@@ -19,6 +20,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -123,6 +126,35 @@ class WordPresentationWorkflowTest extends TestCase
         $this->deleteJson('/studio/media/live')->assertOk();
         $this->deleteJson('/studio/media/assets/'.$asset->id)->assertOk();
         $this->assertSame([], Storage::disk('r2')->allFiles());
+    }
+
+    public function test_starter_notes_are_private_and_shared_by_split_slides(): void
+    {
+        $path = public_path('cuepath-word-slide-starter.docx');
+        $user = User::factory()->create(['paid_until' => now()->addMonth()]);
+        $asset = $this->convert($this->begin($user, new UploadedFile($path, 'starter.docx', null, null, true)));
+        $this->assertSame('review', $asset->status);
+        $this->assertSame('From Word to slides', $asset->metadata['title']);
+        $this->assertSame(['From Word to slides', 'Give each slide one idea', 'Show the next steps'], array_column($asset->metadata['slides'], 'title'));
+        $this->assertSame('Add detail under the heading', $asset->metadata['slides'][1]['blocks'][1]['runs'][0]['text']);
+        $section = array_key_first($asset->presenter_notes);
+        $this->assertStringStartsWith('Pause here', $asset->presenter_notes[$section]);
+        $this->assertStringNotContainsString('Pause here', json_encode($asset->metadata));
+        $design = collect($asset->metadata)->only(['title', 'template', 'appearance', 'primary', 'accent'])->all();
+        $source = collect($asset->metadata['slides'])->firstWhere('section_id', $section);
+        $slides = [];
+        for ($index = 0; $index < 5; $index++) {
+            $slides[] = [...$source, 'id' => (string) Str::uuid()];
+        }
+        $this->putJson('/studio/word-slides/'.$asset->id, [...$design, 'slides' => $slides, 'presenter_notes' => [$section => 'Private cue for all five pages']])->assertOk();
+        $this->postJson('/studio/media/live', ['asset_id' => $asset->id, 'page' => 3])->assertOk();
+        $state = $this->getJson('/studio/companion/state')->assertOk()->json();
+        $this->assertSame('Private cue for all five pages', $state['presenter_notes'][$section]);
+        $this->assertSame(array_fill(0, 5, $section), array_column($state['live']['background']['metadata']['slides'], 'section_id'));
+        $this->assertStringNotContainsString('Private cue', json_encode($state['live']));
+        $this->assertStringNotContainsString('Private cue', json_encode($state['assets']));
+        $this->expectException(ValidationException::class);
+        app(DocumentPages::class)->docx($path);
     }
 
     public function test_unsupported_content_fails_without_retaining_source_or_image_files(): void

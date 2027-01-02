@@ -9,8 +9,12 @@ import TickerLayer from "./TickerLayer.vue";
 const props = defineProps({
     localInput: Object,
     audio: Object,
+    recordingMain: Function,
+    recordingFeed: Function,
     receiveMain: { type: Boolean, default: true },
     localMonitor: Boolean,
+    monitorPhoto: String,
+    monitorInitials: String,
     localTransport: Boolean,
     mainAudioEndpoint: String,
     livePictureEndpoint: String,
@@ -29,7 +33,7 @@ const props = defineProps({
     output: Boolean,
     fit: Boolean,
 });
-const emit = defineEmits(["media-metadata", "media-playback", "media-progress", "input-status"]);
+const emit = defineEmits(["photo-error", "media-metadata", "media-playback", "media-progress", "input-status"]);
 const container = ref(null),
     scale = ref(1),
     offset = ref({ x: 0, y: 0 });
@@ -61,6 +65,7 @@ const overlayStyle = computed(() => {
         props.ticker?.config?.position === vertical;
     return { [move ? (vertical === "top" ? "bottom" : "top") : vertical]: "60px", [horizontal]: "72px" };
 });
+const empty = computed(() => !props.snapshot && !props.background && !props.ticker && !overlayStyle.value && !props.localInput);
 const duration = computed(() => (props.reduced ? 0 : props.fade));
 const programmeBackground = computed(() =>
     props.localMonitor && props.background
@@ -70,7 +75,8 @@ const programmeBackground = computed(() =>
           ? {
                 ...props.background,
                 muted:
-                    !!props.background.muted || !!props.audio.programme_muted,
+                    !!props.background.muted || !!props.audio.programme_muted ||
+                    (props.output && props.audio.main_sent === false),
                 volume:
                     (props.background.volume ?? 1) *
                     (props.audio.programme_gain ?? 1),
@@ -104,8 +110,9 @@ const contentKey = computed(() =>
         />
         <div
             class="canvas"
-            :class="{ checker: checker && fit }"
+            :class="{ checker: checker && !background?.opaque && fit }"
             :style="{
+                backgroundColor: background?.opaque ? '#000' : undefined,
                 transform: `scale(${scale})`,
                 left: `${offset.x}px`,
                 top: `${offset.y}px`,
@@ -137,7 +144,8 @@ const contentKey = computed(() =>
             />
             <LivePictureReceiver
                 :audience="output"
-                v-if="background?.kind === 'live_input' && !localInput"
+                :recording-feed="recordingFeed"
+                v-if="!$slots.backdrop && background?.kind === 'live_input' && !localInput"
                 :endpoint="
                     livePictureEndpoint ||
                     (outputToken ? `/output/${outputToken}/picture` : '')
@@ -150,12 +158,14 @@ const contentKey = computed(() =>
                 }"
             />
             <LiveInputPicture
-                v-if="localInput"
+                v-if="!$slots.backdrop && localInput"
                 :input="localInput"
                 :quiet="quiet || !!localInput.audioMuted"
                 @status="emit('input-status', $event)"
             />
             <MainAudioReceiver
+                :audience="output"
+                :recording-main="recordingMain"
                 v-if="
                     receiveMain &&
                     audio?.main_active &&
@@ -184,10 +194,17 @@ const contentKey = computed(() =>
                 :reduced="reduced"
             />
             <img v-if="overlayStyle" class="studio-overlay-logo" :src="logoOverlay.url" :style="overlayStyle" alt="" />
+            <div v-if="localMonitor && !output && empty" class="clear-monitor" role="img" aria-label="Output clear">
+                <div class="clear-portrait" aria-hidden="true">
+                    <img v-if="monitorPhoto" :src="monitorPhoto" alt="" referrerpolicy="no-referrer"
+                        @error="emit('photo-error', $event.target.getAttribute('src'))" />
+                    <span v-else>{{ monitorInitials }}</span>
+                </div>
+            </div>
         </div>
         <slot v-if="!output" name="controls" />
         <div
-            v-if="!snapshot && !background && !ticker && !overlayStyle && !output && !localInput"
+            v-if="empty && !localMonitor && !output"
             class="empty-stage"
         >
             <span>OUTPUT CLEAR</span><small>Your camera stays visible</small>
@@ -196,6 +213,32 @@ const contentKey = computed(() =>
 </template>
 
 <style scoped>
+.clear-monitor {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, #eef1fbeb, #eef1fb30 68%);
+}
+.clear-portrait {
+    width: 278px;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    color: #fff;
+    background: linear-gradient(145deg, #334e86, #14284e);
+    font: 600 106px/1 system-ui, sans-serif;
+    box-shadow: 0 0 0 9px #fff, 0 0 0 13px #425b8629, 0 18px 48px #14284e38;
+}
+.clear-portrait img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .monitor-bezel {
     position: absolute;
     outline: 3px solid var(--ui-muted);

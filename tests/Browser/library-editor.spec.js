@@ -50,7 +50,7 @@ for (const [label, kind] of [
         const firstWords = `First ${kind} ${Date.now()}`;
         const create = async (suffix, words) => {
             await library
-                .getByRole("button", { name: "Editor", exact: true })
+                .getByRole("button", { name: "Create", exact: true })
                 .click();
             await library
                 .getByRole("button", { name: "Create group", exact: true })
@@ -77,7 +77,7 @@ for (const [label, kind] of [
             await editor
                 .getByRole("button", { name: "Save group", exact: true })
                 .click();
-            await expect(editor.getByRole("status")).toHaveText("Group saved.");
+            await expect(library.getByRole("button", { name: "All groups", exact: true })).toHaveAttribute("aria-pressed", "true");
         };
         const choose = async (suffix) => {
             await library
@@ -129,7 +129,7 @@ for (const [label, kind] of [
                 .filter({ hasText: `${name} second` }),
         ).toHaveCount(0);
         await library
-            .getByRole("button", { name: "Editor", exact: true })
+            .getByRole("button", { name: "Create", exact: true })
             .click();
         await expect(
             editor.getByLabel(
@@ -155,7 +155,7 @@ for (const [label, kind] of [
         await editor
             .getByRole("button", { name: "Save changes", exact: true })
             .click();
-        await expect(editor.getByRole("status")).toHaveText("Group saved.");
+        await expect(library.getByRole("button", { name: "All groups", exact: true })).toHaveAttribute("aria-pressed", "true");
         if (kind !== "ticker") {
             await expect(middle).toContainText(firstWords);
             await expect(page.locator(".live-monitor .canvas")).toContainText(

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\StudioState;
+use App\RemoteProductionStatus;
 use App\WorkspaceAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -53,11 +54,16 @@ class ProgrammeRecordingController extends Controller
             $stopping = false;
             $hasMedia = false;
             $nextStopCheck = 0;
+            $nextReport = 0;
             try {
                 $process->start();
                 foreach ($process->getIterator(Process::ITER_NON_BLOCKING) as $type => $bytes) {
                     if ($type === Process::OUT && $bytes !== '') {
                         $hasMedia = true;
+                        if (time() >= $nextReport) {
+                            RemoteProductionStatus::observe($user->id, 'recording', 'Recording');
+                            $nextReport = time() + 5;
+                        }
                         echo $bytes;
                         if (ob_get_level()) {
                             ob_flush();
@@ -90,11 +96,12 @@ class ProgrammeRecordingController extends Controller
                         usleep(50000);
                     }
                 }
-            } catch (\Exception) {
+            } catch (\Exception $error) {
                 // A truncated stream tells the editor to recover the completed chunks.
-                logger()->warning('Programme recorder interrupted', ['studio_state_id' => $state->id]);
+                logger()->warning('Programme recorder interrupted', ['studio_state_id' => $state->id, 'reason' => $error::class, 'stopping' => $stopping]);
             } finally {
                 $process->stop(2);
+                RemoteProductionStatus::observe($user->id, 'recording', 'Recorder stopped');
                 $slot->release();
                 $lock->release();
                 Cache::forget($stop);

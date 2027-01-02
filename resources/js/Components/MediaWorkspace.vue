@@ -1,4 +1,5 @@
 <script setup>
+import OpenInCompanion from "./OpenInCompanion.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import {
     computed,
@@ -38,26 +39,27 @@ import DocumentPage from "./DocumentPage.vue";
 import NativePresentation from "./NativePresentation.vue";
 import WordSlidesEditor from "./WordSlidesEditor.vue";
 const wordEditor = ref(false);
-async function openWord() {
-    showGroupTypes.value = false;
-    if (!groupId.value && !groupDraft.value) newGroup("file");
+const fileFlow = ref("");
+const fileExtensions = { pdf: ".pdf", word: ".docx", powerpoint: ".pptx" };
+const fileChoices = [
+    { id: "pdf", title: "PDF to slides", icon: FileText, note: "Present each PDF page as a slide with its original layout." },
+    { id: "powerpoint", title: "Upload PowerPoint", icon: Upload, note: "Choose a .pptx file. Preview the slides as static pages, then send a slide to Live." },
+    { id: "word", title: "Word into slides", icon: FileText, note: "Turn DOCX text into simple pages with adjustable text size." },
+    { id: "visual", title: "Convert Word to visualised slides", icon: Image, note: "Build a designed deck from Word headings, images and private presenter notes. Review it before saving." },
+];
+function selectFileFlow(id) {
+    fileFlow.value = id;
     selectedId.value = "";
-    addingItem.value = false;
-    await nextTick();
-    wordEditor.value = true;
-    emit("ready", false);
-    await nextTick();
-    const focusTarget = groupDraft.value
-        ? ".media-group-toolbar input"
-        : '.word-editor input[type="file"]';
-    workspace.value?.querySelector(focusTarget)?.focus();
-}
-function openFileUpload() {
-    showGroupTypes.value = false;
-    wordEditor.value = false;
-    if (!groupId.value && !groupDraft.value) newGroup("file");
-    selectedId.value = "";
+    error.value = "";
+    uploadFile.value = null;
+    uploadAsset.value = null;
+    wordEditor.value = id === "visual";
     addingItem.value = true;
+}
+function startFileGroup(id = "") {
+    newGroup("file");
+    selectFileFlow(id);
+    nextTick(() => workspace.value?.querySelector(".media-group-toolbar input")?.focus());
 }
 async function resolveWordGroup(documentName) {
     const creating = groupDraft.value;
@@ -74,7 +76,7 @@ async function resolveWordGroup(documentName) {
     }
 }
 
-function wordSaved(asset) {
+function wordSaved({ presenter_notes, ...asset }) {
     assets.value = [
         asset,
         ...assets.value.filter((row) => row.id !== asset.id),
@@ -91,6 +93,7 @@ function wordCancelled(id) {
     emit("preview", null);
 }
 function closeWord() {
+    fileFlow.value = "";
     wordEditor.value = false;
     emit("preview", preview.value);
 }
@@ -101,6 +104,7 @@ function wordCreated(asset) {
     addingItem.value = false;
 }
 const props = defineProps({
+    landing: Object,
     kind: String,
     previewFit: { type: String, default: "contain" },
     active: Boolean,
@@ -484,6 +488,7 @@ function groupCount(key) {
     ).length;
 }
 function newGroup(type = props.kind === "file" ? "file" : groupKind.value) {
+    fileFlow.value = "";
     wordEditor.value = false;
     renaming.value = true;
     mutationVersion++;
@@ -502,6 +507,7 @@ function newGroup(type = props.kind === "file" ? "file" : groupKind.value) {
     if (type === "slideshow") editSlideshow();
 }
 function chooseGroup(key) {
+    fileFlow.value = "";
     wordEditor.value = false;
     renaming.value = false;
     slideshowDraft.value = null;
@@ -519,6 +525,7 @@ function chooseGroup(key) {
     if (!rows.value.length && groupKind.value === "slideshow") editSlideshow();
 }
 function addItem() {
+    fileFlow.value = "";
     if (groupKind.value === "slideshow") editSlideshow();
     else addingItem.value = !addingItem.value;
 }
@@ -730,7 +737,7 @@ watch(
         if (!summary || selected.value?.kind !== "presentation") return;
         const id = selected.value.id;
         try {
-            const asset = await api(`/studio/word-slides/${id}`);
+            const { presenter_notes, ...asset } = await api(`/studio/word-slides/${id}`);
             if (selected.value?.id === id)
                 assets.value = assets.value.map((row) =>
                     row.id === id ? asset : row,
@@ -876,6 +883,7 @@ function reconcile(previous, incoming) {
               : row,
     );
 }
+let landingGroup = props.landing?.group;
 async function load(silent = false) {
     if (
         fetching ||
@@ -905,6 +913,24 @@ async function load(silent = false) {
             return;
         assets.value = reconcile(assets.value, data.assets);
         groups.value = reconcile(groups.value, data.groups || []);
+        if (landingGroup) {
+            const group = sectionGroups.value.find(entry => entry.id === landingGroup);
+            landingGroup = null;
+            if (group) {
+                chooseGroup(group.id);
+                const asset = rows.value.find(entry => entry.id === props.landing.item);
+                if (asset) {
+                    selectedId.value = asset.id;
+                    await nextTick();
+                    const index = Number(props.landing.index);
+                    if (Number.isInteger(index) && index >= 0 && index < pages.value) {
+                        page.value = index + 1;
+                        pageWindow.value = Math.floor(index / 12) * 12;
+                        if (asset.kind === "slideshow") previewPosition.value = index * asset.metadata.interval;
+                    }
+                }
+            }
+        }
         if (groupDraft.value) return;
         if (!groupId.value) {
             const restored = sectionAssets.value.find((asset) => asset.id === selectedId.value);
@@ -1054,6 +1080,13 @@ async function upload(localFile) {
             throw Error(
                 `Choose ${expectedKind === "image" ? "an" : "a"} ${expectedKind} file for this group.`,
             );
+        if (props.kind === "file") {
+            const extension = fileExtensions[fileFlow.value];
+            if (extension && !file.name.toLowerCase().endsWith(extension))
+                throw Error("Choose a " + extension + " file for this workflow.");
+            if (groupDraft.value && !groupName.value.trim())
+                groupName.value = file.name.replace(/\.[^.]+$/, "").slice(0, 160);
+        }
         await ensureGroup();
         if (file.size > maxUpload.value)
             throw Error(
@@ -1458,15 +1491,10 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     "
                 >
                     <template v-if="kind === 'file'">
-                        <button @click="openWord">
-                            <CuePathGlyph name="file" :size="16" />Create slides from DOCX
+                        <button v-for="choice in fileChoices" :key="choice.id" @click="startFileGroup(choice.id)">
+                            <component :is="choice.icon" :size="16" />{{ choice.title }}
                         </button>
-                        <button @click="openFileUpload">
-                            <Upload :size="16" />Upload files
-                        </button>
-                        <button @click="newGroup('file')">
-                            <FolderOpen :size="16" />Create group
-                        </button>
+                        <button @click="startFileGroup()"><FolderOpen :size="16" />Create group</button>
                     </template>
                     <button
                         v-for="type in kind === 'file'
@@ -1487,7 +1515,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                 class="media-file-input"
                 :accept="
                     kind === 'file'
-                        ? '.pdf,.pptx,.docx'
+                        ? (fileExtensions[fileFlow] || '.pdf,.pptx,.docx')
                         : groupKind === 'image'
                           ? '.jpg,.jpeg,.png,.webp'
                           : '.mp4,.webm'
@@ -1537,6 +1565,8 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
             </footer>
         </aside>
         <section class="editor panel">
+            <OpenInCompanion :library="kind === 'file' ? 'documents' : 'media'"
+                :context="groupDraft ? {} : { group: groupId, item: selectedId, index: page - 1 }" />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">PREPARE</p>
@@ -1672,8 +1702,23 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     }}
                 </button>
             </div>
+            <div class="editor-scroll">
+                <div v-if="kind === 'file' && addingItem" class="file-choices" role="group" aria-label="Choose a file workflow">
+                    <button v-for="choice in fileChoices" :key="choice.id" type="button"
+                        :aria-pressed="fileFlow === choice.id" :aria-label="choice.title" :disabled="working || uploading || optimising"
+                        @click="selectFileFlow(choice.id)">
+                        <component :is="choice.icon" :size="20" aria-hidden="true" />
+                        <span><strong>{{ choice.title }}</strong><small>{{ choice.note }}</small></span>
+                    </button>
+                    <button type="button" class="text-button" :aria-pressed="fileFlow === 'link'" :disabled="working || uploading || optimising" @click="selectFileFlow('link')">Add a public PDF or Google Slides link</button>
+                </div>
+                <div v-if="kind === 'file' && addingItem && fileExtensions[fileFlow]" class="file-upload-flow">
+                    <button type="button" class="secondary" :disabled="working || !cloudReady" @click="fileInput.click()">
+                        <Upload :size="16" />{{ fileFlow === 'powerpoint' ? 'Choose PowerPoint (.pptx)' : fileFlow === 'pdf' ? 'Choose PDF' : 'Choose Word document' }}
+                    </button>
+                    <p v-if="!cloudReady" class="field-help">File uploads are unavailable.</p>
+                </div>
             <WordSlidesEditor
-                class="editor-scroll"
                 v-if="wordEditor"
                 :key="selected?.id || 'new-presentation'"
                 :asset="selected?.kind === 'presentation' ? selected : null"
@@ -1686,7 +1731,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                 @preview="emit('preview', $event)"
                 @close="closeWord"
             />
-            <div v-else class="editor-scroll">
+            <div v-else>
                 <p v-if="error" class="media-notice error" role="alert">
                     {{ error }}
                 </p>
@@ -1719,7 +1764,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     <RefreshCw :size="14" />Retry upload
                 </button>
                 <div class="media-library-content">
-                    <div class="field-row" v-if="!slideshowDraft">
+                    <div class="field-row" v-if="!slideshowDraft && !(kind === 'file' && groupDraft)">
                         <h3>
                             {{
                                 groupKind === "file"
@@ -1736,7 +1781,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             <Plus :size="14" />Add item
                         </button>
                     </div>
-                    <p class="field-help" v-if="!slideshowDraft">
+                    <p class="field-help" v-if="!slideshowDraft && rows.length">
                         Click to preview. Double-click a name or press F2 to
                         rename.
                     </p>
@@ -2036,7 +2081,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                     </form>
                     <form
                         v-if="
-                            addingItem &&
+                            addingItem && (kind !== 'file' || fileFlow === 'link') &&
                             !slideshowDraft &&
                             groupKind !== 'slideshow'
                         "
@@ -2047,13 +2092,13 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             Add
                             {{
                                 groupKind === "file"
-                                    ? "a file"
+                                    ? "a public link"
                                     : groupKind === "image"
                                       ? "an image"
                                       : "a video"
                             }}
                         </h3>
-                        <div class="media-library-actions">
+                        <div v-if="kind !== 'file'" class="media-library-actions">
                             <button
                                 type="button"
                                 class="new-item"
@@ -2062,6 +2107,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             >
                                 <Upload :size="16" />Upload file
                             </button>
+
                         </div>
 
                         <label
@@ -2454,9 +2500,10 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                         </button></template
                     >
                 </section>
-                <p v-if="!selected && !slideshowDraft" class="field-help">
+                <p v-if="!selected && !slideshowDraft && !addingItem" class="field-help">
                     Select an item in the library to preview and prepare it.
                 </p>
+            </div>
             </div>
             <footer
                 v-if="
@@ -2608,6 +2655,9 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
     </div>
 </template>
 <style scoped>
+
+.editor > .panel-heading > div { min-width: 0; overflow-wrap: anywhere; }
+
 .media-group-toolbar {
     flex: none;
     padding: 16px 18px 0;
@@ -2657,6 +2707,13 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
     color: #7d8773;
     font-size: 10px;
 }
+.file-choices {display:grid;gap:8px;padding:12px;}
+.file-choices button:not(.text-button) {display:flex;align-items:center;gap:12px;padding:10px 12px;text-align:start;color:var(--ui-ink);background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:6px;}
+.file-choices button[aria-pressed="true"] {background:var(--ui-selected);}
+.file-choices svg {flex:none;}
+.file-choices small {display:block;color:var(--ui-muted);margin-top:3px;line-height:1.4;}
+.file-choices .text-button {justify-self:start;}
+.file-upload-flow {padding:0 12px 12px;}
 .media-add-form {
     background: #fafaf6;
     border: 1px solid #e4e5dc;

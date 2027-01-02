@@ -254,7 +254,7 @@ const supported =
         <component :is="modal ? 'dialog' : StudioPopover"
             ref="outputs"
             v-bind="modal ? { class: 'fullscreen-dialog', 'aria-label': 'Projector setup' } : {
-                label: 'Outputs', buttonClass: 'secondary outputs-trigger', alignEnd: true, hover: true, heading: true
+                label: 'Outputs', buttonClass: 'secondary outputs-trigger', alignEnd: true, heading: true
             }"
             @dismiss="emit('dismiss')"
         >

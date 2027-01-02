@@ -40,6 +40,7 @@ export async function createVdoLiveInput(
             old.stop();
         }
         stream.addTrack(track);
+        stream.dispatchEvent(new MediaStreamTrackEvent("addtrack", { track }));
         if (track.kind === "video") {
             track.addEventListener("mute", () => changed("interrupted"));
             track.addEventListener("ended", () => changed("interrupted"));

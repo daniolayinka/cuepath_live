@@ -1,4 +1,5 @@
 <script setup>
+import OpenInCompanion from "./OpenInCompanion.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import {
@@ -13,11 +14,13 @@ import {
     Play,
     Pause,
     Square,
+    Send,
 } from "lucide-vue-next";
 import ContentLibraryEditor from "./ContentLibraryEditor.vue";
 import { api } from "../lib/api";
-import { tickerDefaults, measureTicker, tickerFinished } from "../lib/ticker";
+import { tickerDefaults, measureTicker, tickerPlaybackFields, tickerFinished } from "../lib/ticker";
 const props = defineProps({
+    initialGroup: String,
     active: Boolean,
     live: Object,
     busy: Boolean,
@@ -49,6 +52,7 @@ function openEditor(group = null) {
     if (contentEditor.value?.open(group)) libraryView.value = "editor";
 }
 function contentSaved(group) {
+    libraryView.value = "all";
     groups.value = [
         group,
         ...groups.value.filter((saved) => saved.id !== group.id),
@@ -188,6 +192,7 @@ function move(index, delta) {
     const [message] = draft.value.messages.splice(index, 1);
     draft.value.messages.splice(target, 0, message);
 }
+let pendingGroup = props.initialGroup;
 async function load() {
     if (loading || working.value) return;
     loading = true;
@@ -196,6 +201,11 @@ async function load() {
             signal: AbortSignal.timeout(10000),
         });
         refreshError.value = "";
+        if (pendingGroup) {
+            const group = groups.value.find(entry => entry.id === pendingGroup);
+            pendingGroup = null;
+            if (group && (!dirty.value || group.id !== draft.value.id)) choose(group);
+        }
         if (!dirty.value && draft.value.id) {
             const saved = groups.value.find(
                 (group) => group.id === draft.value.id,
@@ -234,19 +244,32 @@ async function save() {
         working.value = false;
     }
 }
-async function publish(composition) {
+async function publish(composition, message) {
     if (!ready.value)
         throw Error(
             "Save a ticker group with at least one message before sending it live.",
         );
-    const result = await api("/studio/ticker/live", "POST", {
-        composition,
-        group_id: draft.value.id,
-        revision: draft.value.revision,
-        text_width: measureTicker(draft.value),
-    });
-    previewPlaying.value = false;
-    return result;
+    working.value = true;
+    try {
+        const result = await api("/studio/ticker/live", "POST", {
+            composition,
+            group_id: draft.value.id,
+            revision: draft.value.revision,
+            ...tickerPlaybackFields(draft.value, message),
+        });
+        previewPlaying.value = false;
+        return result;
+    } finally {
+        working.value = false;
+    }
+}
+async function sendMessages(message) {
+    error.value = "";
+    try {
+        emit("live", await publish(undefined, message));
+    } catch (e) {
+        error.value = e.message;
+    }
 }
 async function control(action) {
     working.value = true;
@@ -351,7 +374,7 @@ defineExpose({ publish });
                     :aria-pressed="libraryView === 'editor'"
                     @click="libraryView = 'editor'"
                 >
-                    Editor<span
+                    Create<span
                         v-if="contentEditor?.dirty"
                         class="editor-draft-dot"
                     ></span>
@@ -428,7 +451,7 @@ defineExpose({ publish });
                     {{
                         libraryView === "bookmarked"
                             ? "No bookmarks yet."
-                            : "Create a group in Editor for your announcements."
+                            : "Open the Create tab to add an announcement group."
                     }}
                 </p>
             </div>
@@ -437,6 +460,7 @@ defineExpose({ publish });
             </footer>
         </aside>
         <section class="editor panel">
+            <OpenInCompanion library="ticker" :context="{ group: draft.id }" />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">PREPARE</p>
@@ -569,17 +593,23 @@ defineExpose({ publish });
                     </p>
                 </details>
                 <section aria-label="Ticker messages">
-                    <h3>Messages · {{ draft.messages.length }}</h3>
+                    <div class="ticker-messages-heading">
+                        <h3>Messages · {{ draft.messages.length }}</h3>
+                        <button type="button" class="secondary small" :disabled="busy || !ready"
+                            @click="sendMessages()"><Send :size="14" />Send all</button>
+                    </div>
                     <article
-                        v-for="message in draft.messages"
+                        v-for="(message, index) in draft.messages"
                         :key="message.id"
                         class="ticker-message"
                     >
                         <p class="ticker-message-text">{{ message.body }}</p>
+                        <button type="button" class="icon-button" :disabled="busy || !ready"
+                            :aria-label="`Send ticker message ${index + 1} to Live`" title="Send message to Live"
+                            @click="sendMessages(message)"><Send :size="16" /></button>
                     </article>
                     <p v-if="!draft.id" class="field-help">
-                        Choose a group from the library. Create and edit
-                        messages in Editor.
+                        Choose a group from the library. Use the Create tab to add or edit messages.
                     </p>
                 </section>
                 <div class="ticker-preview-controls">
@@ -645,7 +675,13 @@ defineExpose({ publish });
 .ticker-group-name {
     padding: 12px 18px 0;
 }
+.ticker-messages-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .ticker-message {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    overflow-wrap: anywhere;
     padding: 10px;
     border: 1px solid #deded4;
     border-radius: 6px;

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import {
     Volume2,
     VolumeX,
@@ -8,19 +8,63 @@ import {
     X,
 } from "lucide-vue-next";
 const props = defineProps({
+    operatorId: { type: [Number, String], required: true },
     audio: Object,
     controller: Object,
     listen: String,
     title: String,
+    sourceMuted: Boolean,
+    liveInputPlayback: String,
     previewAvailable: Boolean,
     previewTitle: String,
     transportAvailable: Boolean,
     open: Boolean,
 });
 const emit = defineEmits(["listen", "open"]);
-const device = ref(""),
+const preferredDevice = ref(""),
     processing = ref("mixer");
+const preferenceKey = `cuepath:main-audio:${props.operatorId}`;
+try {
+    const saved = JSON.parse(localStorage.getItem(preferenceKey));
+    if (typeof saved?.deviceId === "string") preferredDevice.value = saved.deviceId;
+    if (saved?.processing === "microphone") processing.value = "microphone";
+} catch {
+    // Setup remains available when browser storage is restricted.
+}
+const device = computed({
+    get: () => props.controller.devices.value.some(d => d.deviceId === preferredDevice.value)
+        ? preferredDevice.value : "",
+    set: value => { preferredDevice.value = value; },
+});
+watch([preferredDevice, processing], ([deviceId, mode]) => {
+    try {
+        localStorage.setItem(preferenceKey, JSON.stringify({ deviceId, processing: mode }));
+    } catch {
+        // Keep the selections for this session.
+    }
+});
+watch(() => props.controller.state.mainStatus, status => {
+    if (status === "ready") {
+        preferredDevice.value = props.controller.state.mainDeviceId;
+        processing.value = props.controller.state.mainProcessing;
+    }
+}, { immediate: true });
 const a = computed(() => props.audio || {});
+const mediaAudioStatus = computed(() => {
+    if (!a.value.clip_available) return "No audio";
+    if (props.sourceMuted) return "Source muted";
+    if (a.value.clip_muted || a.value.clip_gain === 0) return "Media muted";
+    if (!a.value.main_sent) return "Local only";
+    if (a.value.programme_muted || a.value.programme_gain === 0) return "Programme muted";
+    return a.value.clip_status === "playing" ? "On air" : a.value.clip_status;
+});
+const sendingMix = computed(() => !!a.value.main_sent && !a.value.programme_muted);
+const mediaMuted = computed(() => props.sourceMuted || !!a.value.clip_muted);
+function toggleMediaMute() {
+    props.controller.settings(props.liveInputPlayback
+        ? { live_input_playback: props.liveInputPlayback, clip_muted: !mediaMuted.value }
+        : { clip_muted: !mediaMuted.value });
+}
 const local = computed(() => props.controller.state.mainStatus === "ready");
 const stateLabel = computed(() =>
     local.value
@@ -40,7 +84,14 @@ const stateLabel = computed(() =>
 function level(key, event) {
     props.controller.settings({ [key]: Number(event.target.value) / 100 });
 }
-onMounted(() => props.controller.refreshDevices().catch(() => {}));
+function refreshInputs() {
+    props.controller.refreshDevices().catch(() => {});
+}
+onMounted(() => {
+    refreshInputs();
+    navigator.mediaDevices?.addEventListener("devicechange", refreshInputs);
+});
+onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange", refreshInputs));
 </script>
 <template>
     <section class="studio-audio-panel" aria-label="Live audio controls">
@@ -106,25 +157,7 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
             >
                 <component :is="a.main_muted ? VolumeX : Volume2" :size="14" />
             </button>
-            <button
-                class="send-control"
-                :disabled="
-                    !transportAvailable ||
-                    (!local && !a.main_active && !a.main_sent)
-                "
-                :aria-label="
-                    a.main_sent ? 'Stop sending Main' : 'Send Main to OBS'
-                "
-                :title="
-                    a.main_sent
-                        ? 'Stop sending Main to OBS; keep local capture and monitoring'
-                        : 'Send Main audio to OBS'
-                "
-                :aria-pressed="!!a.main_sent"
-                @click="controller.settings({ main_sent: !a.main_sent })"
-            >
-                {{ a.main_sent ? "Stop send" : "Send to OBS" }}
-            </button>
+
         </div>
         <button
             v-if="local && a.main_sent && !controller.state.mainPublishing"
@@ -158,28 +191,22 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
                 :disabled="!a.clip_available"
                 class="mute-control"
                 :aria-label="
-                    a.clip_muted ? 'Unmute Live media' : 'Mute Live media'
+                    mediaMuted ? 'Unmute Live media' : 'Mute Live media'
                 "
                 :title="
-                    a.clip_muted
+                    mediaMuted
                         ? 'Unmute Live media for OBS'
                         : 'Mute Live media for OBS'
                 "
-                :aria-pressed="!!a.clip_muted"
-                :class="{ muted: a.clip_muted && a.clip_available }"
-                @click="controller.settings({ clip_muted: !a.clip_muted })"
+                :aria-pressed="!!mediaMuted"
+                :class="{ muted: mediaMuted && a.clip_available }"
+                @click="toggleMediaMute()"
             >
-                <component :is="a.clip_muted ? VolumeX : Volume2" :size="14" />
+                <component :is="mediaMuted ? VolumeX : Volume2" :size="14" />
             </button>
-            <span
-                class="media-route"
-                :title="
-                    a.clip_available
-                        ? 'Media audio accompanies this live source to OBS'
-                        : 'Send media Live to make its audio available'
-                "
-                >{{ a.clip_available ? "On air" : "No audio" }}</span
-            >
+            <span class="media-route" :title="sourceMuted ? 'Unmute Source audio in Live inputs to include it in the programme.' : mediaAudioStatus">
+                {{ mediaAudioStatus }}
+            </span>
         </div>
         <div v-if="a.clip_available && a.main_active" class="duck-status">
             <span>{{
@@ -194,6 +221,14 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
                 {{
                     a.main_restored ? "Use automatic reduction" : "Restore Main"
                 }}
+            </button>
+        </div>
+        <div class="programme-send">
+            <strong>Programme audio</strong>
+            <button class="send-control" :aria-pressed="sendingMix"
+                title="Send unmuted Main and Live media to the programme output and recording"
+                @click="controller.settings({ main_sent: !sendingMix, programme_muted: sendingMix })">
+                {{ sendingMix ? "Stop send" : "Send to OBS" }}
             </button>
         </div>
         <div class="listen-row">
@@ -350,6 +385,7 @@ onMounted(() => props.controller.refreshDevices().catch(() => {}));
     </section>
 </template>
 <style scoped>
+.programme-send { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .studio-audio-panel {
     flex: none;
     border: 1px solid var(--ui-divider, #a5afd0);

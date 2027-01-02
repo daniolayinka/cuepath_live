@@ -7,6 +7,7 @@ import {
     onBeforeUnmount,
     nextTick,
 } from "vue";
+import { Download } from "lucide-vue-next";
 import { api } from "../lib/api";
 import { slidePalette } from "../lib/word-slide-style";
 import { splitOverflowSlide } from "../lib/word-slide-pagination";
@@ -35,6 +36,7 @@ const checking = ref(false),
     checkPage = ref(1),
     checked = ref(false),
     overflow = ref([]);
+const presenterNotes = ref({});
 const selectedSlide = computed(() => draft.value?.slides[page.value - 1]);
 const attempts = ref(0);
 const paused = ref(false);
@@ -45,7 +47,9 @@ const recoverable = ref(null);
 let loadingDocument = false;
 function restoreEdits() {
     if (!recoverable.value || !draft.value) return;
-    Object.assign(draft.value, JSON.parse(JSON.stringify(recoverable.value)));
+    const { presenter_notes, ...edits } = JSON.parse(JSON.stringify(recoverable.value));
+    if (presenter_notes) presenterNotes.value = presenter_notes;
+    Object.assign(draft.value, edits);
     recoverable.value = null;
 }
 let fitTimer;
@@ -68,19 +72,25 @@ function setAsset(asset) {
     if (["review", "ready"].includes(asset.status)) {
         loadingDocument = true;
         draft.value = JSON.parse(JSON.stringify(asset.metadata));
+        presenterNotes.value = { ...asset.presenter_notes };
+        for (const slide of draft.value.slides) slide.section_id ??= slide.id;
         recoverable.value = props.memory?.slideEdits?.[asset.id] ?? null;
         loadingDocument = false;
         checked.value = false;
     }
 }
+const statusCheckFailed = ref(false);
 async function poll() {
     if (!current.value || disposed) return;
+    statusCheckFailed.value = false;
+    error.value = "";
     try {
         const asset = await api(`/studio/word-slides/${current.value.id}`);
         if (disposed) return;
         setAsset(asset);
         if (asset.status === "processing") timer = setTimeout(poll, 2000);
     } catch (e) {
+        statusCheckFailed.value = true;
         error.value = e.message;
     }
 }
@@ -111,11 +121,11 @@ watch(
     },
     { deep: true, flush: "sync" },
 );
-watch(draft, () => {
+watch([draft, presenterNotes], () => {
     if (loadingDocument || !draft.value || !props.memory || !current.value?.id) return;
     const { title, template, appearance, primary, accent, slides } = draft.value;
     const edits = props.memory.slideEdits ||= {};
-    edits[current.value.id] = { title, template, appearance, primary, accent, slides };
+    edits[current.value.id] = { title, template, appearance, primary, accent, slides, presenter_notes: { ...presenterNotes.value } };
 }, { deep: true, flush: "sync" });
 watch(
     [draft, page, checking],
@@ -247,6 +257,7 @@ async function save() {
             `/studio/word-slides/${current.value.id}`,
             "PUT",
             {
+                presenter_notes: presenterNotes.value,
                 ...Object.fromEntries(
                     [
                         "title",
@@ -292,47 +303,55 @@ async function save() {
             </button>
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
+        <button v-if="statusCheckFailed" class="secondary" @click="poll">Check conversion status</button>
         <p v-if="notice" role="status">{{ notice }}</p>
         <form v-if="!current" @submit.prevent="convert">
             <p v-if="!groupId" class="field-help">
                 A new group will use the document name. You can change its name
                 above.
             </p>
+            <div>
+                <a class="starter-download secondary" href="/cuepath-word-slide-starter.docx" download>
+                    <Download :size="16" aria-hidden="true" /> Download Word starter (.docx)
+                </a>
+                <p class="field-help">Replace the sample text in Word. Use Heading 1 for the cover, Heading 2 for each new slide and Heading 3 for a subheading. Start each private cue with “Presenter Notes:” and keep it in one paragraph. Keep typing your note, using commas and full stops as usual. Press Enter only when you want to start a new paragraph.</p>
+            </div>
             <label
                 >Word document<input
+                    class="word-upload"
                     type="file"
                     accept=".docx"
                     required
                     @change="file = $event.target.files[0]"
             /></label>
             <p class="field-help">
-                DOCX up to 10 MB. Embedded images up to 2 MB each; supported
-                images are optimised during conversion. Your original is removed
-                after successful conversion.
+                Upload up to 10 MB. Use embedded PNG, JPEG or WebP images up to 2 MB each.
+                Remove tables, charts and tracked changes before uploading. CuePath removes its uploaded copy after conversion.
             </p>
-            <label
-                >Template<select v-model="settings.template">
-                    <option value="editorial">Editorial</option>
-                    <option value="signal">Signal</option>
-                </select></label
-            >
-            <label
-                >Appearance<select v-model="settings.appearance">
-                    <option value="light">Light</option>
-                    <option value="dark">Dark</option>
-                </select></label
-            >
-            <label
-                >Primary colour<input
-                    type="color"
-                    v-model="settings.primary" /></label
-            ><label
-                >Accent colour<input type="color" v-model="settings.accent"
-            /></label>
-            <p class="field-help">
-                Heading 1: presentation title. Heading 2: new slide. Heading 3:
-                subheading. Wording and image order are preserved.
-            </p>
+            <details class="review-settings">
+                <summary>Slide design</summary>
+                <div class="settings-fields">
+                    <label
+                        >Layout<select v-model="settings.template">
+                            <option value="editorial">Editorial</option>
+                            <option value="signal">Signal</option>
+                        </select></label
+                    >
+                    <label
+                        >Appearance<select v-model="settings.appearance">
+                            <option value="light">Light</option>
+                            <option value="dark">Dark</option>
+                        </select></label
+                    >
+                    <label
+                        >Primary colour<input
+                            type="color"
+                            v-model="settings.primary" /></label
+                    ><label
+                        >Accent colour<input type="color" v-model="settings.accent"
+                    /></label>
+                </div>
+            </details>
             <button class="primary" :disabled="working || !file">
                 {{ working ? "Uploading…" : "Generate slides" }}
             </button>
@@ -340,8 +359,7 @@ async function save() {
         <div v-else-if="current.status === 'processing'" role="status">
             <p>Waiting for conversion. You can use other Studio sections.</p>
             <p class="field-help">
-                If this stays queued, a documents queue worker must be started
-                on the server.
+                Reopen this item in Files to check its progress.
             </p>
             <button
                 class="text-button"
@@ -392,7 +410,7 @@ async function save() {
                     /></label>
                     <div class="field-row">
                         <label
-                            >Template<select
+                            >Layout<select
                                 v-model="draft.template"
                                 :disabled="checking"
                             >
@@ -445,6 +463,9 @@ async function save() {
                 <summary>Edit slide {{ page }}</summary>
                 <div class="settings-fields">
                     <template v-if="selectedSlide">
+                        <label>Private presenter notes
+                            <textarea v-model="presenterNotes[selectedSlide.section_id]" rows="4"></textarea>
+                        </label>
                         <label
                             >Slide title<textarea
                                 v-model="selectedSlide.title"
@@ -640,6 +661,36 @@ label {
     gap: 12px;
     align-items: center;
     flex-wrap: wrap;
+}
+.starter-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    font-weight: 600;
+    text-decoration: none;
+}
+input.word-upload {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px;
+    background: var(--ui-surface);
+    cursor: pointer;
+}
+.word-upload::file-selector-button {
+    padding: 8px 12px;
+    margin-inline-end: 12px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--ui-ink);
+    color: var(--ui-surface);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
 }
 textarea {
     width: 100%;

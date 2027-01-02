@@ -42,7 +42,7 @@ class TranscriptWorkflowTest extends TestCase
     public function test_owner_setup_is_single_use_and_authentication_is_required(): void
     {
         $this->getJson('/studio/transcribe/groups')->assertUnauthorized();
-        $this->post('/setup', ['name' => 'Operator', 'email' => 'operator@example.test', 'password' => 'Strong-password-123', 'password_confirmation' => 'Strong-password-123'])->assertRedirect('/');
+        $this->post('/setup', ['name' => 'Operator', 'email' => 'operator@example.test', 'password' => 'Strong-password-123', 'password_confirmation' => 'Strong-password-123'])->assertRedirect('/companion');
         $this->assertAuthenticated();
         $this->post('/setup', ['name' => 'Another'])->assertForbidden();
         $this->assertDatabaseCount('users', 1);

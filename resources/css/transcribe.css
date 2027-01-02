@@ -461,6 +461,12 @@ label + label {
     border-bottom: 1px solid var(--line);
     gap: 20px;
 }
+.companion-shortcut-row + .content-heading {
+    padding-block: 2px 4px;
+}
+.companion-shortcut-row + .content-heading h1 {
+    margin-block: 0;
+}
 .content-heading h1 {
     margin-top: 7px;
     overflow-wrap: anywhere;

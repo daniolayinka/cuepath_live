@@ -54,7 +54,8 @@ class ConvertWordSlides implements ShouldQueue
             $document = $extractor->extract($directory.'/source.docx', $directory.'/images', ['max_images' => 2000, 'max_image_bytes' => config('word-slides.max_image_bytes')]);
             abort_if(count($document['issues']), 422, 'Review the Word document before converting: '.implode('; ', $document['issues']).'. No content has been silently omitted.');
             abort_unless(! count($document['images']) || (extension_loaded('gd') && function_exists('imagewebp')), 503, 'The server needs GD with WebP support to optimise document images.');
-            $metadata = $presentations->compose($document['blocks'], $asset->metadata, $asset->title);
+            $notes = [];
+            $metadata = $presentations->compose($document['blocks'], $asset->metadata, $asset->title, $notes);
             $metadata['revision'] = (string) Str::uuid();
             $metadata['assets'] = [];
             foreach ($document['images'] as $ref => $image) {
@@ -84,14 +85,14 @@ class ConvertWordSlides implements ShouldQueue
                 $dimensions = getimagesize($path);
                 $metadata['assets'][$ref] = ['mime' => $mime, 'size' => filesize($path), 'width' => $dimensions[0], 'height' => $dimensions[1]];
             }
-            DB::transaction(function () use ($asset, $metadata, $owner): void {
+            DB::transaction(function () use ($asset, $metadata, $owner, $notes): void {
                 User::whereKey($owner->id)->lockForUpdate()->firstOrFail();
                 $current = MediaAsset::lockForUpdate()->find($asset->id);
                 abort_unless($current && $current->status === 'processing', 409, 'Conversion was cancelled.');
-                $size = strlen(json_encode($metadata, JSON_THROW_ON_ERROR)) + array_sum(array_column($metadata['assets'], 'size'));
+                $size = strlen(json_encode($notes, JSON_THROW_ON_ERROR)) + strlen(json_encode($metadata, JSON_THROW_ON_ERROR)) + array_sum(array_column($metadata['assets'], 'size'));
                 $access = app(WorkspaceAccess::class);
                 abort_if($access->usedStorage($owner) - $current->size + $size > $access->storageLimit($owner), 422, 'Your workspace storage allowance has been reached.');
-                $current->update(['title' => mb_substr($metadata['title'], 0, 160), 'status' => 'review', 'metadata' => $metadata, 'size' => $size]);
+                $current->update(['title' => mb_substr($metadata['title'], 0, 160), 'status' => 'review', 'presenter_notes' => $notes, 'metadata' => $metadata, 'size' => $size]);
             });
         } catch (Throwable $exception) {
             $this->failed($exception);

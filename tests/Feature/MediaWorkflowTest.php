@@ -250,6 +250,33 @@ class MediaWorkflowTest extends TestCase
         $this->assertNull($state->fresh()->snapshot);
     }
 
+    public function test_remote_retry_reconciles_the_reserved_file_and_only_reuses_verified_bytes(): void
+    {
+        $state = $this->owner();
+        $state->update(['snapshot' => ['kind' => 'excerpt', 'body' => 'Already on air']]);
+        $initial = $state->fresh()->only('revision', 'snapshot', 'background', 'companion_cursor');
+        $this->mock(R2MediaStorage::class, function ($mock): void {
+            $mock->shouldReceive('configured')->andReturn(true);
+            $mock->shouldReceive('upload')->twice()->andReturn(['url' => 'https://storage.example.test/put', 'headers' => []]);
+            $mock->shouldReceive('verify')->times(3)->andReturn(false, true, true);
+        });
+        config(['media.library_limit_bytes' => 100]);
+        $payload = ['group_id' => $this->mediaGroupId('file'), 'title' => 'Programme.pdf', 'content_type' => 'application/pdf', 'size' => 100, 'upload_request_id' => (string) Str::uuid()];
+
+        $id = $this->postJson('/studio/media/uploads', $payload)->assertCreated()->json('asset.id');
+        $this->postJson('/studio/media/uploads', [...$payload, 'size' => 99])->assertConflict();
+        $this->postJson('/studio/media/uploads', $payload)->assertOk()->assertJsonPath('asset.id', $id)->assertJsonMissingPath('transferred');
+        $this->postJson('/studio/media/uploads', $payload)->assertOk()->assertJsonPath('transferred', true)->assertJsonMissingPath('url');
+        $version = $this->postJson("/studio/media/assets/$id/complete", ['pages' => 2])->assertOk()->assertJsonPath('metadata.pages', 2)->json('version');
+        $this->postJson('/studio/media/uploads', $payload)->assertOk()->assertJsonPath('asset.version', $version)
+            ->assertJsonPath('asset.id', $id)->assertJsonPath('asset.status', 'ready')->assertJsonMissingPath('url');
+        $this->assertSame(1, MediaAsset::where('group_id', $payload['group_id'])->count());
+        $this->assertSame($initial, $state->fresh()->only('revision', 'snapshot', 'background', 'companion_cursor'));
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/studio/media/uploads', $payload)->assertUnprocessable();
+        $this->postJson("/studio/media/assets/$id/complete", ['pages' => 2])->assertNotFound();
+    }
+
     public function test_metadata_and_finished_video_restart_are_validated(): void
     {
         $this->owner();

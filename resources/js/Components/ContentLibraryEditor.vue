@@ -128,10 +128,9 @@ async function save() {
             body,
         );
         // Keep the editor independent of the currently selected presentation.
-        memory.draft = clone(result);
-        memory.baseline = content(result);
-        memory.notice = "Group saved.";
         commit?.(result);
+        memory.draft = null;
+        memory.baseline = "";
     } catch (error) {
         memory.error = error.message;
     } finally {

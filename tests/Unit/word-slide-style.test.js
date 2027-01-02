@@ -141,3 +141,14 @@ test("a crowded title moves its complete body to a continuation before splitting
     assert.deepEqual(parts[0].blocks, []);
     assert.deepEqual(parts[1].blocks, [body]);
 });
+
+test("five continuation slides keep one presenter note section", () => {
+    const slides = [{ id: "cover", section_id: "private-section", title: "", layout: "content",
+        blocks: Array.from({ length: 5 }, (_, i) => ({ type: "text", runs: [{ text: String(i) }] })) }];
+    while (slides.length < 5) {
+        const index = slides.findIndex(slide => slide.blocks.length > 1);
+        slides.splice(index, 1, ...splitOverflowSlide(slides[index], String(slides.length)));
+    }
+    assert.ok(slides.every(slide => slide.section_id === "private-section"));
+    assert.equal(new Set(slides.map(slide => slide.id)).size, 5);
+});

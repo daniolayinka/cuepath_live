@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\LiveStateChanged;
+use App\Models\LiveInput;
 use App\Models\StudioAudioSession;
 use App\Models\StudioState;
 use App\Models\User;
@@ -26,6 +27,7 @@ class StudioAudioController extends Controller
         $this->access($request);
         $data = $request->validate([
             'main_sent' => 'sometimes|boolean', 'main_muted' => 'sometimes|boolean', 'main_gain' => 'sometimes|numeric|between:0,1',
+            'live_input_playback' => 'sometimes|required|uuid',
             'clip_muted' => 'sometimes|boolean', 'clip_gain' => 'sometimes|numeric|between:0,1',
             'programme_muted' => 'sometimes|boolean', 'programme_gain' => 'sometimes|numeric|between:0,1',
             'duck_level' => 'sometimes|numeric|between:0,0.99', 'restore_main' => 'sometimes|boolean',
@@ -34,6 +36,14 @@ class StudioAudioController extends Controller
             $state = StudioState::forUser($request->user(), true);
             $audio = $state->audio ?? [];
             $background = $state->background;
+            if (isset($data['live_input_playback'])) {
+                app(WorkspaceAccess::class)->requireFeature($request->user(), 'live_inputs');
+                abort_unless(($background['kind'] ?? null) === 'live_input' && ($background['playback_id'] ?? null) === $data['live_input_playback'], 409, 'Live input changed. Review the selected source.');
+                abort_unless(isset($data['clip_muted']) && LiveInput::where('user_id', $request->user()->workspaceId())->whereKey($background['id'])->exists(), 422, 'Live input unavailable.');
+                $background['source_audio_muted'] = (bool) $data['clip_muted'];
+                $background['muted'] = false;
+                unset($data['live_input_playback'], $data['clip_muted']);
+            }
             foreach ($data as $key => $value) {
                 if (in_array($key, ['clip_muted', 'clip_gain'])) {
                     abort_unless(in_array($background['kind'] ?? null, ['video', 'live_input'], true), 422, 'No clip is Live.');

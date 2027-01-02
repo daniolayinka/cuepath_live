@@ -389,8 +389,13 @@ test("Files exposes Word creation, then saves the reviewed native deck for share
         window.state.workspace = true;
     });
     await page.getByRole("button", { name: "Create", exact: true }).click();
+    await page.locator(".media-create-menu").getByRole("button", { name: "Convert Word to visualised slides", exact: true }).click();
+    await page.getByLabel("Group name", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Create a group" }).isVisible(), true);
+    await page.locator(".library").getByRole("button", { name: /Briefings/ }).click();
+    await page.getByRole("button", { name: "Add item", exact: true }).click();
     await page
-        .getByRole("button", { name: "Create slides from DOCX", exact: true })
+        .getByRole("button", { name: "Convert Word to visualised slides", exact: true })
         .click();
     await page.getByLabel("Word document", { exact: true }).setInputFiles({
         name: "briefing.docx",
@@ -565,7 +570,7 @@ test("Files Create is keyboard accessible and conversion retries reuse the newly
     await page.keyboard.press("Tab");
     assert.equal(
         await page.evaluate(() => document.activeElement.textContent.trim()),
-        "Create slides from DOCX",
+        "PDF to slides",
     );
     await page.keyboard.press("Escape");
     assert.equal(await create.getAttribute("aria-expanded"), "false");
@@ -578,22 +583,32 @@ test("Files Create is keyboard accessible and conversion retries reuse the newly
     assert.equal(await create.getAttribute("aria-expanded"), "false");
     await create.click();
     await page
-        .getByRole("button", { name: "Upload files", exact: true })
+        .locator(".media-create-menu").getByRole("button", { name: "PDF to slides", exact: true })
         .click();
     assert.equal(
         await page
-            .getByRole("button", { name: "Upload file", exact: true })
+            .getByRole("button", { name: "Choose PDF", exact: true })
             .isVisible(),
         true,
     );
     assert.equal(
         await page.locator(".media-file-input").getAttribute("accept"),
-        ".pdf,.pptx,.docx",
+        ".pdf",
     );
+    await page.getByRole("button", { name: "Upload PowerPoint", exact: true }).click();
+    await page.getByRole("button", { name: "Choose PowerPoint (.pptx)" }).waitFor();
+    assert.equal(await page.locator(".media-file-input").getAttribute("accept"), ".pptx");
+    await page.getByRole("button", { name: "Add a public PDF or Google Slides link" }).click();
+    await page.getByLabel("Public link", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Upload file", exact: true }).count(), 0);
+    await page.getByRole("button", { name: "Word into slides", exact: true }).click();
+    await page.getByRole("button", { name: "Choose Word document" }).waitFor();
+    assert.equal(await page.locator(".media-file-input").getAttribute("accept"), ".docx");
+    assert.equal(await page.getByRole("button", { name: "Choose PDF" }).count(), 0);
     assert.equal(groupWrites, 0);
     await create.click();
     await page
-        .getByRole("button", { name: "Create slides from DOCX", exact: true })
+        .locator(".media-create-menu").getByRole("button", { name: "Convert Word to visualised slides", exact: true })
         .click();
     assert.equal(
         await page.getByLabel("Word document", { exact: true }).isVisible(),
@@ -603,7 +618,7 @@ test("Files Create is keyboard accessible and conversion retries reuse the newly
     assert.equal(groupWrites, 0);
     await create.click();
     await page
-        .getByRole("button", { name: "Create slides from DOCX", exact: true })
+        .locator(".media-create-menu").getByRole("button", { name: "Convert Word to visualised slides", exact: true })
         .click();
     await page
         .getByLabel("Group name", { exact: true })
@@ -1360,9 +1375,8 @@ test("silent output keeps video muted and never requests Main audio delivery", a
 
 test("projector fullscreen confirmation focuses the action and supports Escape, Enter and click", async () => {
     await page.evaluate(() => window.state.launcher = true);
-    const outputs = page.getByRole("button", { name: "Outputs", exact: true });
+    const outputs = page.getByRole("button", { name: /Outputs/ });
     await outputs.click();
-    await page.locator("summary").filter({ hasText: /^Projector ·/ }).click();
     const opened = page.waitForEvent("popup");
     await page.getByRole("button", { name: "Open projector" }).click();
     const projector = await opened;

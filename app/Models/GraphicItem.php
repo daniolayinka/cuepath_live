@@ -20,6 +20,11 @@ class GraphicItem extends Model
         });
     }
 
+    public function contentVersion(): string
+    {
+        return hash('sha256', json_encode($this->only('id', 'kind', 'title', 'artist', 'lyrics', 'sections', 'excerpts', 'people', 'config'), JSON_THROW_ON_ERROR));
+    }
+
     protected function casts(): array
     {
         return ['import_source' => 'array', 'config' => 'array', 'sections' => 'array', 'people' => 'array', 'excerpts' => 'array'];

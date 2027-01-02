@@ -13,7 +13,13 @@ const { state, clockOffset, programmeBuffer, reachable, revoked } = useLiveFeed(
 // Allow the isolated renderer to acquire its silent tab monitor before opening any audible media.
 const waitForCapture = new URLSearchParams(location.search).get("renderer") === "1";
 const captureReady = ref(!waitForCapture);
-function startRenderer() { captureReady.value = true; }
+const recordingMain = ref(null);
+const recordingFeed = ref(null);
+function startRenderer(event) {
+    recordingMain.value = event.detail?.recordingMain ?? null;
+    recordingFeed.value = event.detail?.recordingFeed ?? null;
+    captureReady.value = true;
+}
 onMounted(() => { if (waitForCapture) window.addEventListener("cuepath:programme-capture-ready", startRenderer, { once: true }); });
 onBeforeUnmount(() => window.removeEventListener("cuepath:programme-capture-ready", startRenderer));
 const buffer = computed(() => revoked.value ? null : reachable.value === null ? props.initialBuffer : programmeBuffer.value);
@@ -30,6 +36,8 @@ document.documentElement.classList.add("obs-document");
         <div v-else-if="buffer" class="buffer-standby">Standby</div>
         <GraphicStage v-else-if="!buffer && !revoked && captureReady"
             :audio="state?.audio"
+            :recording-main="recordingMain"
+            :recording-feed="recordingFeed"
 
             :output-token="token"
             :snapshot="state?.snapshot"

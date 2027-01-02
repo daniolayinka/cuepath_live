@@ -8,7 +8,7 @@ const contentEditor = (page) =>
     library(page).getByRole("region", { name: "Group editor" });
 async function createTicker(page) {
     await library(page)
-        .getByRole("button", { name: "Editor", exact: true })
+        .getByRole("button", { name: "Create", exact: true })
         .click();
     await library(page)
         .getByRole("button", { name: "Create group", exact: true })
@@ -18,9 +18,7 @@ async function saveContent(page, name) {
     await contentEditor(page)
         .getByRole("button", { name: "Save group", exact: true })
         .click();
-    await expect(contentEditor(page).getByRole("status")).toHaveText(
-        "Group saved.",
-    );
+    await expect(library(page).getByRole("button", { name: "All groups", exact: true })).toHaveAttribute("aria-pressed", "true");
     await library(page)
         .getByRole("button", { name: "All groups", exact: true })
         .click();

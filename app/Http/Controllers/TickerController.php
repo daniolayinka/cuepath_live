@@ -104,15 +104,19 @@ class TickerController extends Controller
 
     public function publish(Request $request): JsonResponse
     {
-        $data = $request->validate(['group_id' => ['required', 'uuid'], 'revision' => ['required', 'integer'], 'text_width' => ['required', 'numeric', 'between:1,5000000']]);
-        $group = TickerGroup::findOrFail($data['group_id']);
-        $this->authorizeGroup($request, $group);
-        abort_unless($group->revision === (int) $data['revision'], 409, 'This group changed. Reopen it before sending it live.');
-        abort_unless(count($group->messages) > 0, 422, 'Add a message before sending this ticker live.');
-        $state = DB::transaction(function () use ($group, $data, $request): StudioState {
+        $data = $request->validate(['group_id' => ['required', 'uuid'], 'revision' => ['required', 'integer'], 'message_id' => ['sometimes', 'uuid'], 'text_width' => ['required', 'numeric', 'between:1,5000000']]);
+        $state = DB::transaction(function () use ($data, $request): StudioState {
             $state = StudioState::forUser(lock: true);
-            $state->ticker = $group->playbackSnapshot($data['text_width']);
-            app(PreviewComposition::class)->apply($request, $state);
+            $group = TickerGroup::lockForUpdate()->findOrFail($data['group_id']);
+            $this->authorizeGroup($request, $group);
+            abort_unless($group->revision === (int) $data['revision'], 409, 'This group changed. Reopen it before sending it live.');
+            abort_unless(count($group->messages) > 0, 422, 'Add a message before sending this ticker live.');
+            $state->ticker = $group->playbackSnapshot($data['text_width'], $data['message_id'] ?? null);
+            if (! isset($data['message_id'])) {
+                app(PreviewComposition::class)->apply($request, $state);
+            } elseif (($state->companion_cursor['revision'] ?? null) === $state->revision) {
+                $state->companion_cursor = [...$state->companion_cursor, 'revision' => $state->revision + 1];
+            }
             $state->revision++;
             $state->save();
 
@@ -129,14 +133,7 @@ class TickerController extends Controller
             $state = StudioState::forUser(lock: true);
             $ticker = $state->ticker;
             abort_unless($ticker && $ticker['playback_id'] === $data['playback_id'], 409, 'The live ticker changed. Refresh its controls.');
-            $now = (int) round(microtime(true) * 1000);
-            $distance = 1920 + $ticker['text_width'] + 96;
-            $offset = $ticker['offset'] + ($ticker['playing'] ? max(0, $now - $ticker['anchor_at']) / 1000 * $ticker['config']['speed'] : 0);
-            $offset = $ticker['config']['loop'] ? fmod($offset, $distance) : min($offset, $distance);
-            if ($data['action'] === 'play' && $offset >= $distance) {
-                $offset = 0;
-            }
-            $state->ticker = [...$ticker, 'offset' => $offset, 'anchor_at' => $now, 'playing' => $data['action'] === 'play'];
+            $state->ticker = TickerGroup::changePlayback($ticker, $data['action'] === 'play');
             $state->revision++;
             $state->save();
 

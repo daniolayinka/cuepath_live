@@ -358,9 +358,7 @@ test("long songs open the lyrics editor immediately and personal bookmarks survi
     await page
         .getByRole("button", { name: "Save changes", exact: true })
         .click();
-    await expect(
-        page.locator('.song-library-editor [role="status"]'),
-    ).toHaveText("Song saved.");
+    await expect(page.getByRole("button", { name: "All songs", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "All songs", exact: true }).click();
     await page.locator(".library-item").filter({ hasText: title }).click();
     await expect(page.locator(".song-slide")).toHaveCount(37);
@@ -403,7 +401,7 @@ test("one Save song action persists a new song title, lyrics, artist and design"
     page.on("dialog", (dialog) => dialog.accept());
     await signIn(page);
     await page.goto("/?section=song");
-    await page.getByRole("button", { name: "Editor", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page
         .getByRole("button", { name: "Create song", exact: true })
         .click();
@@ -418,9 +416,7 @@ test("one Save song action persists a new song title, lyrics, artist and design"
             .locator(".display-controls"),
     ).toHaveCount(0);
     await page.getByRole("button", { name: "Save song", exact: true }).click();
-    await expect(
-        page.locator('.song-library-editor [role="status"]'),
-    ).toHaveText("Song saved.");
+    await expect(page.getByRole("button", { name: "All songs", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "All songs", exact: true }).click();
     await page.locator(".library-item").filter({ hasText: title }).click();
     await expect(songEdit(page)).toBeVisible();
@@ -673,7 +669,7 @@ test("song slides use smaller margins and fit long lyrics into the larger text a
     await output.close();
 });
 
-test("song Editor keeps a text-only draft independent of presentation, output and reload", async ({
+test("song Create tab keeps a text-only draft independent of presentation, output and reload", async ({
     page,
 }) => {
     await signIn(page);
@@ -689,7 +685,7 @@ test("song Editor keeps a text-only draft independent of presentation, output an
         await page
             .getByRole("button", { name: "All songs", exact: true })
             .click();
-        await page.getByRole("button", { name: "Editor", exact: true }).click();
+        await page.getByRole("button", { name: "Create", exact: true }).click();
         await page
             .getByRole("button", { name: "Create song", exact: true })
             .click();
@@ -699,9 +695,7 @@ test("song Editor keeps a text-only draft independent of presentation, output an
         await page
             .getByRole("button", { name: "Save song", exact: true })
             .click();
-        await expect(
-            page.locator('.song-library-editor [role="status"]'),
-        ).toHaveText("Song saved.");
+        await expect(page.getByRole("button", { name: "All songs", exact: true })).toHaveAttribute("aria-pressed", "true");
     };
     const first = prefix + " first",
         second = prefix + " second";
@@ -738,7 +732,7 @@ test("song Editor keeps a text-only draft independent of presentation, output an
     await expect(page.locator(".live-monitor .card-body").last()).toHaveText(
         "Second song words",
     );
-    await page.getByRole("button", { name: "Editor", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByLabel("Song title", { exact: true })).toHaveValue(
         first,
     );
@@ -777,9 +771,7 @@ test("song Editor keeps a text-only draft independent of presentation, output an
     await expect(page.getByLabel("Lyrics", { exact: true })).toBeDisabled();
     releaseSave();
 
-    await expect(
-        page.locator('.song-library-editor [role="status"]'),
-    ).toHaveText("Song saved.");
+    await expect(page.getByRole("button", { name: "All songs", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(
         page.locator(".monitor:not(.live-monitor) .card-body").last(),
     ).toHaveText("Second song words");
@@ -819,9 +811,7 @@ test("song Editor keeps a text-only draft independent of presentation, output an
     await page
         .getByRole("button", { name: "Save changes", exact: true })
         .click();
-    await expect(
-        page.locator('.song-library-editor [role="status"]'),
-    ).toHaveText("Song saved.");
+    await expect(page.getByRole("button", { name: "All songs", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(
         page.locator(".monitor:not(.live-monitor) .card-body").last(),
     ).toHaveText("Revised first verse\nAnother line");
@@ -829,7 +819,7 @@ test("song Editor keeps a text-only draft independent of presentation, output an
         "Second song words",
     );
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    await page.getByRole("button", { name: "Editor", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page
         .getByRole("button", { name: "Create song", exact: true })
         .click();
@@ -855,7 +845,7 @@ test("song Editor keeps a text-only draft independent of presentation, output an
         )
         .toBe(true);
     await expect(
-        page.getByRole("button", { name: "Editor", exact: true }),
+        page.getByRole("button", { name: "Create", exact: true }),
     ).toBeVisible();
 });
 
@@ -864,7 +854,7 @@ test("appearance autosaves and dark mode persists without changing the graphic",
 }) => {
     await signIn(page);
     await page.goto("/?section=song");
-    await page.getByRole("button", { name: "Editor", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page
         .getByRole("button", { name: "Create song", exact: true })
         .click();
@@ -872,9 +862,7 @@ test("appearance autosaves and dark mode persists without changing the graphic",
     await page.getByLabel("Song title", { exact: true }).fill(title);
     await page.getByLabel("Lyrics", { exact: true }).fill("A verse to display");
     await page.getByRole("button", { name: "Save song", exact: true }).click();
-    await expect(
-        page.locator('.song-library-editor [role="status"]'),
-    ).toHaveText("Song saved.");
+    await expect(page.getByRole("button", { name: "All songs", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "All songs", exact: true }).click();
     await expect(
         page.getByRole("button", { name: "Create song", exact: true }),

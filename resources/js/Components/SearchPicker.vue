@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-vue-next";
 const props = defineProps({
     options: Array,
     editable: Boolean,
+    menuTarget: { type: String, default: "body" },
     filterOptions: { type: Boolean, default: true },
     search: { type: String, default: "" },
     id: String,
@@ -192,7 +193,7 @@ onUnmounted(() => {
             />
             <ChevronDown :size="14" aria-hidden="true" />
         </div>
-        <Teleport to="body">
+        <Teleport :to="menuTarget">
             <div
                 v-if="open"
                 :id="`${id}-options`"

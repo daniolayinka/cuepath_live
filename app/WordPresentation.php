@@ -12,25 +12,34 @@ class WordPresentation
     public function branding(User $user): array
     {
         $branding = StudioState::where('user_id', $user->workspaceId())->value('branding') ?? StudioState::defaultBranding();
+
         return ['primary' => $branding['background'], 'accent' => $branding['accent'], 'account_name' => $branding['name']];
     }
 
     /** @param list<array> $blocks */
-    public function compose(array $blocks, array $design, string $fallbackTitle): array
+    public function compose(array $blocks, array $design, string $fallbackTitle, array &$notes = []): array
     {
         $title = $fallbackTitle;
         $slides = [];
         $current = null;
         $numbering = [];
         $foundTitle = false;
-        $flush = function () use (&$slides, &$current): void {
+        $section = (string) Str::uuid();
+        $notes = [];
+        $flush = function () use (&$slides, &$current, &$section): void {
             if ($current && ($current['title'] !== '' || count($current['blocks']))) {
                 $current['layout'] = $this->layout($current);
+                $current['section_id'] = $section;
                 $slides[] = $current;
             }
             $current = null;
         };
         foreach ($blocks as $block) {
+            if ($block['type'] === 'presenter_note') {
+                $notes[$section] = isset($notes[$section]) ? $notes[$section]."\n\n".$block['text'] : $block['text'];
+
+                continue;
+            }
             if ($block['type'] === 'break') {
                 $flush();
 
@@ -54,6 +63,7 @@ class WordPresentation
             $headingTitle = $block['type'] === 'text' ? trim(($block['list']['label'] ?? '').' '.implode('', array_column($block['runs'], 'text'))) : '';
             if ($block['type'] === 'text' && ($block['heading'] ?? null) === 1 && ! $foundTitle) {
                 $flush();
+                $section = (string) Str::uuid();
                 $title = $headingTitle;
                 $foundTitle = true;
                 $current = $this->slide($title, true);
@@ -62,6 +72,7 @@ class WordPresentation
             }
             if ($block['type'] === 'text' && ($block['heading'] ?? null) === 2) {
                 $flush();
+                $section = (string) Str::uuid();
                 $current = $this->slide($headingTitle);
 
                 continue;
@@ -85,6 +96,7 @@ class WordPresentation
         $flush();
         abort_unless(count($slides), 422, 'The document contains no presentation content.');
 
+        abort_if(array_diff(array_keys($notes), array_column($slides, 'section_id')), 422, 'Place presenter notes after the heading or content of the slide they belong to.');
         unset($design['logo_id'], $design['logo_url']);
 
         return [...$design, 'title' => $title, 'slides' => $slides, 'pages' => count($slides)];
