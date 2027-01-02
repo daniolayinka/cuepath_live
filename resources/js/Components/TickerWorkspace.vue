@@ -1,5 +1,6 @@
 <script setup>
 import OpenInCompanion from "./OpenInCompanion.vue";
+import ProductionControls from "./ProductionControls.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import {
@@ -340,6 +341,7 @@ defineExpose({ publish });
 <template>
     <div class="ticker-workspace">
         <aside class="library panel">
+            <OpenInCompanion library="ticker" :context="{ group: draft.id }" />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">YOUR LIBRARY</p>
@@ -460,7 +462,7 @@ defineExpose({ publish });
             </footer>
         </aside>
         <section class="editor panel">
-            <OpenInCompanion library="ticker" :context="{ group: draft.id }" />
+            <ProductionControls />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">PREPARE</p>

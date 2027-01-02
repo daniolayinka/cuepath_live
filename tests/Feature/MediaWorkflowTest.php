@@ -51,6 +51,20 @@ class MediaWorkflowTest extends TestCase
         $this->assertEqualsWithDelta(20, $unmuted['position'] - ($unmuted['anchor_at'] - $background['anchor_at']) / 1000, 0.01);
     }
 
+    public function test_saved_video_mute_applies_only_to_that_video_on_its_next_take(): void
+    {
+        $state = $this->owner();
+        $clip = $this->postJson('/studio/media/assets', $this->link())->json('id');
+        $other = $this->postJson('/studio/media/assets', [...$this->link(), 'title' => 'Other clip'])->json('id');
+        $this->postJson('/studio/media/live', ['asset_id' => $clip, 'playing' => true])->assertOk()->assertJsonPath('background.muted', false);
+        $this->patchJson("/studio/media/assets/$clip/metadata", ['mute_on_take' => true])->assertOk()->assertJsonPath('metadata.mute_on_take', true);
+        $this->assertFalse($state->fresh()->background['muted']);
+        $this->postJson('/studio/media/live', ['asset_id' => $clip, 'playing' => true])->assertOk()
+            ->assertJsonPath('background.muted', true)->assertJsonPath('background.playing', true)
+            ->assertJsonPath('audio.main_muted', false)->assertJsonPath('audio.ducking', false);
+        $this->postJson('/studio/media/live', ['asset_id' => $other])->assertOk()->assertJsonPath('background.muted', false);
+    }
+
     public function test_new_image_and_youtube_links_are_ready_to_preview_in_the_create_response(): void
     {
         $state = $this->owner();

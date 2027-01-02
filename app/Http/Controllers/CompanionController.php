@@ -11,6 +11,8 @@ use App\Models\MediaGroup;
 use App\Models\StudioState;
 use App\Models\TickerGroup;
 use App\Models\User;
+use App\ProgrammeEgress;
+use App\ProgrammeLink;
 use App\RemoteProductionStatus;
 use App\SongLyrics;
 use App\WorkspaceAccess;
@@ -101,13 +103,14 @@ class CompanionController extends Controller
         $target = $this->target($request);
         $state = StudioState::forUser($target);
 
+        ProgrammeLink::presence($state);
         $payload = [
-            'target_name' => $target->name, 'paired' => (bool) $request->session()->get('companion_pairing'),
+            'output_access' => ProgrammeLink::status($state), 'target_name' => $target->name, 'paired' => (bool) $request->session()->get('companion_pairing'),
             'prepared_bible_editions' => $state->prepared_bible_editions,
             'live' => $state->livePayload(), 'cursor' => $this->activeCursor($state),
             'projector_user' => ['id' => $target->id, 'workspace_id' => $target->workspaceId()],
             'projector_token' => $state->output_token,
-            'output_url' => route('output', $state->output_token), 'projector_url' => route('projector', $state->output_token),
+            'output_url' => ProgrammeLink::address($state), 'projector_url' => route('projector', $state->output_token),
             'pairings' => DB::table('companion_pairings')->where('target_user_id', $request->user()->id)->whereNull('revoked_at')->where('connected_until', '>', now())->get(['id', 'connected_until']),
         ];
         $payload['production_status'] = RemoteProductionStatus::forOutput($state, $payload['live']['background'] ?? null);
@@ -212,6 +215,76 @@ class CompanionController extends Controller
         return response()->view('companion-tv', compact('code', 'secret'))->header('Cache-Control', 'private, no-store');
     }
 
+    public function outputAccess(Request $request): JsonResponse
+    {
+        $remote = $request->routeIs('companion.output.access');
+        $target = $remote ? $this->target($request) : $request->user();
+        $state = StudioState::forUser($target);
+        if ($request->isMethod('get')) {
+            ProgrammeLink::presence($state);
+
+            return response()->json(ProgrammeLink::status($state))->header('Cache-Control', 'no-store');
+        }
+        $input = $request->validate([
+            'deadline' => 'nullable|integer', 'operator' => 'required|integer', 'action' => 'required|in:countdown,cancel,close,reopen',
+            'stream' => 'present|nullable|uuid', 'recording' => 'present|nullable|uuid',
+            'stop_stream' => 'required|boolean', 'stop_recording' => 'required|boolean',
+        ]);
+        DB::transaction(function () use ($input, $request, $remote, $target, &$state) {
+            if ($remote) {
+                abort_unless($this->target($request, true)->is($target), 409);
+            }
+            $state = StudioState::forUser($target, lock: true);
+            $status = ProgrammeLink::status($state);
+            abort_unless((int) $input['operator'] === $target->id, 409, 'The output changed.');
+            $deadline = (int) $state->output_closing_at;
+            if ($input['action'] === 'cancel') {
+                if ($deadline && $deadline === ($input['deadline'] ?? null)) {
+                    $state->update(['output_closing_at' => null]);
+                }
+
+                return;
+            }
+            abort_unless($input['stream'] === $status['stream'] && $input['recording'] === $status['recording'], 409, 'The output changed. Review it again.');
+            $now = now()->getTimestampMs();
+            if ($input['action'] === 'countdown') {
+                abort_if($status['closed'] || $deadline > $now - 5000, 409, 'Review the current output before starting another countdown.');
+                $state->update(['output_closing_at' => $now + 5000]);
+
+                return;
+            }
+            $close = $input['action'] === 'close';
+            if ($close && ($deadline || isset($input['deadline']))) {
+                abort_unless($deadline === ($input['deadline'] ?? null) && $now >= $deadline && $now < $deadline + 5000, 409, 'The countdown changed. Review the output again.');
+            }
+            if ($close) {
+                $state->snapshot = null;
+                $state->background = null;
+                $state->ticker = null;
+                $state->prepared_media = null;
+                $state->companion_cursor = null;
+                if ($state->logo_overlay) {
+                    $state->logo_overlay = [...$state->logo_overlay, 'enabled' => false];
+                }
+                $state->revision++;
+            }
+            $state->update(['output_closing_at' => null, 'outputs_closed' => $close, 'outputs_until' => now()->addMinutes(15)]);
+            if ($close && $input['recording'] && $input['stop_recording']) {
+                Cache::put('programme-record-stop-'.$target->id.'-'.$input['recording'], true, 120);
+            }
+        });
+        try {
+            event(new LiveStateChanged($state->output_token, ['output_access_changed' => true]));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+        if ($input['action'] === 'close' && $input['stream'] && $input['stop_stream']) {
+            app(ProgrammeEgress::class)->control($state, 'stop', ['expected_generation' => $input['stream']]);
+        }
+
+        return response()->json([...ProgrammeLink::status($state->refresh()), 'deadline' => $state->output_closing_at, 'server_time' => now()->getTimestampMs()]);
+    }
+
     public function pairDisplay(Request $request): JsonResponse
     {
         return $this->claimDisplay($request, $this->target($request));
@@ -239,8 +312,9 @@ class CompanionController extends Controller
         $secret = $request->header('X-CuePath-Display', '');
         abort_unless(is_string($secret) && preg_match('/^[a-zA-Z0-9]{48}$/D', $secret), 422);
         $token = Cache::get('tv-display:'.$secret);
+        $state = $token ? StudioState::where('output_token', $token)->first() : null;
 
-        return response()->json(['projector' => $token ? route('projector', ['token' => $token, 'display' => 1]) : null])->header('Cache-Control', 'private, no-store');
+        return response()->json(['projector' => $state ? ProgrammeLink::address($state) : null])->header('Cache-Control', 'private, no-store');
     }
 
     public function code(Request $request): JsonResponse
@@ -453,7 +527,7 @@ class CompanionController extends Controller
                 }
                 $count = $asset->kind === 'slideshow' ? count($metadata['slides']) : ($metadata['pages'] ?? 1);
                 abort_unless($index >= 0 && $index < $count, 422, 'No more pages in this document.');
-                $state->background = [...$asset->only('id', 'title', 'kind', 'source', 'url'), 'metadata' => $metadata, 'page' => $index + 1, 'playback_id' => (string) Str::uuid(), 'playing' => in_array($asset->kind, ['video', 'slideshow'], true), 'position' => $asset->kind === 'slideshow' ? $index * $metadata['interval'] : 0, 'anchor_at' => now()->getTimestampMs(), 'loop' => $asset->kind === 'slideshow' && ($metadata['loop'] ?? false), 'muted' => false, 'volume' => 1, 'fit' => 'contain', 'opaque' => true];
+                $state->background = [...$asset->only('id', 'title', 'kind', 'source', 'url'), 'metadata' => $metadata, 'page' => $index + 1, 'playback_id' => (string) Str::uuid(), 'playing' => in_array($asset->kind, ['video', 'slideshow'], true), 'position' => $asset->kind === 'slideshow' ? $index * $metadata['interval'] : 0, 'anchor_at' => now()->getTimestampMs(), 'loop' => $asset->kind === 'slideshow' && ($metadata['loop'] ?? false), 'muted' => (bool) ($metadata['mute_on_take'] ?? false), 'volume' => 1, 'fit' => 'contain', 'opaque' => true];
                 if (! $navigating || ($state->snapshot['kind'] ?? null) !== 'lower_third') {
                     $state->snapshot = null;
                 }
@@ -466,6 +540,9 @@ class CompanionController extends Controller
             if (in_array($data['action'], ['bible', 'item'], true)) {
                 $state->background = null;
                 $state->prepared_media = null;
+            }
+            if (in_array($data['action'], ['bible', 'item', 'media', 'lower_third', 'ticker'], true)) {
+                $state->openOutputsForLive();
             }
             $state->revision++;
             $state->save();

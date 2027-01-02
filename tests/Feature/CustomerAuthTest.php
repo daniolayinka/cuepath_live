@@ -50,7 +50,7 @@ class CustomerAuthTest extends TestCase
         $url = URL::temporarySignedRoute('verification.verify', now()->addMinutes(60), ['id' => $customer->id, 'hash' => sha1($customer->email)], absolute: false);
         $this->get($url)->assertRedirect('/onboarding');
         $this->get('/')->assertRedirect('/onboarding');
-        $this->post('/onboarding', ['workspace_name' => 'New team'])->assertRedirect('/companion');
+        $this->post('/onboarding', ['workspace_name' => 'New team'])->assertRedirect('/');
         $customer->refresh();
         $this->assertFalse($customer->onboarding_required);
         $this->assertSame('New team', $customer->workspace_name);
@@ -60,7 +60,7 @@ class CustomerAuthTest extends TestCase
         $this->assertNull($newState->snapshot);
         $this->getJson('/studio/library')->assertOk()->assertJsonCount(0, 'items')->assertJsonCount(0, 'logos');
         $this->deleteJson('/studio/items/'.$item->id)->assertNotFound();
-        $this->post('/onboarding', ['workspace_name' => 'Do not overwrite'])->assertRedirect('/companion');
+        $this->post('/onboarding', ['workspace_name' => 'Do not overwrite'])->assertRedirect('/');
         $this->assertSame('New team', $customer->fresh()->workspace_name);
         $this->assertSame($state->output_token, $state->fresh()->output_token);
     }
@@ -111,7 +111,7 @@ class CustomerAuthTest extends TestCase
         $this->assertGuest();
         $this->assertTrue(Hash::check('New-password-12345', $user->fresh()->password));
         $this->post('/reset-password', $body)->assertSessionHasErrors('email');
-        $this->post('/login', ['email' => 'CUSTOMER@example.test', 'password' => 'New-password-12345'])->assertRedirect('/companion');
+        $this->post('/login', ['email' => 'CUSTOMER@example.test', 'password' => 'New-password-12345'])->assertRedirect('/');
     }
 
     public function test_inactive_accounts_cannot_use_recovery_and_expired_tokens_are_rejected(): void

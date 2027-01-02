@@ -9,6 +9,7 @@ use App\Models\LogoAsset;
 use App\Models\StudioState;
 use App\Models\User;
 use App\PreviewComposition;
+use App\ProgrammeLink;
 use App\RemoteProductionStatus;
 use App\SongLyrics;
 use App\StudioAudioTransport;
@@ -29,7 +30,9 @@ class StudioController extends Controller
     {
         $state = StudioState::forUser();
 
-        return Inertia::render('Studio', [...$this->libraryData($request->user()), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => route('output', $state->output_token), 'tvUrl' => route('companion.tv'), 'preparedBibleEditions' => $state->prepared_bible_editions, 'tvPairUrl' => route('studio.display.pair'), 'castReceiverId' => config('services.cast.receiver_id'), 'localRecordingEnabled' => (bool) config('programme-stream.local_recording'), 'settings' => OutputController::reverbSettings()]);
+        ProgrammeLink::presence($state);
+
+        return Inertia::render('Studio', [...$this->libraryData($request->user()), 'branding' => StudioState::forUser(User::findOrFail($request->user()->workspaceId()))->branding, 'live' => $state->livePayload(), 'outputToken' => $state->output_token, 'outputUrl' => ProgrammeLink::address($state), 'tvUrl' => route('companion.tv'), 'preparedBibleEditions' => $state->prepared_bible_editions, 'tvPairUrl' => route('studio.display.pair'), 'castReceiverId' => config('services.cast.receiver_id'), 'localRecordingEnabled' => (bool) config('programme-stream.local_recording'), 'settings' => OutputController::reverbSettings()]);
     }
 
     public function library(Request $request): JsonResponse
@@ -200,6 +203,7 @@ class StudioController extends Controller
             $config['reference'] = $hasTitleSlide && $index === 0 ? ($data['artist'] ?? '') : '';
         }
         if (trim($data['kind'] === 'lower_third' ? $config['name'] : $config['body']) === '') {
+            $state->openOutputsForLive();
             throw ValidationException::withMessages(['content' => 'Add text before sending this item to Live.']);
         }
         $logo = LogoAsset::workspaceSelection($request->user());
@@ -247,6 +251,9 @@ class StudioController extends Controller
         $state->save();
     }
 
+            if ($data['enabled']) {
+                $state->openOutputsForLive();
+            }
     public function setLogoOverlay(Request $request): JsonResponse
     {
         app(WorkspaceAccess::class)->requireFeature($request->user(), 'branding');
@@ -336,7 +343,7 @@ class StudioController extends Controller
             report($exception);
         }
 
-        return response()->json(['token' => $state->output_token, 'url' => route('output', $state->output_token)]);
+        return response()->json(['token' => $state->output_token, 'url' => ProgrammeLink::address($state)]);
     }
 
     private function notify(StudioState $state): void

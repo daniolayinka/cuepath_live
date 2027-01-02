@@ -1,4 +1,5 @@
 <script setup>
+import OutputSessionControls from "../Components/OutputSessionControls.vue";
 import RemoteCuePreview from "../Components/RemoteCuePreview.vue";
 import RemoteTickerControls from "../Components/RemoteTickerControls.vue";
 import RemoteAssetPreview from "../Components/RemoteAssetPreview.vue";
@@ -10,7 +11,6 @@ import CompanionSlideStrip from "../Components/CompanionSlideStrip.vue";
 import ProjectorLauncher from "../Components/ProjectorLauncher.vue";
 import CompanionStudioSettings from "../Components/CompanionStudioSettings.vue";
 import CompanionCopyLink from "../Components/CompanionCopyLink.vue";
-import CompanionTv from "../Components/CompanionTv.vue";
 import CuePathGlyph from "../Components/CuePathGlyph.vue";
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { Head } from "@inertiajs/vue3";
@@ -448,7 +448,11 @@ function connectivity() {
     librarySyncedAt = 0;
     if (online.value) sync(true);
 }
+let backgroundPresence;
 onMounted(() => {
+    backgroundPresence = setInterval(() => {
+        if (document.hidden && navigator.onLine) api("/studio/companion/output/access").catch(() => {});
+    }, 60000);
     sync();
     timer = setInterval(() => {
         now.value = Date.now();
@@ -460,6 +464,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
     stopped = true;
+    clearInterval(backgroundPresence);
     clearInterval(timer);
     document.removeEventListener("visibilitychange", connectivity);
     window.removeEventListener("online", connectivity);
@@ -752,22 +757,16 @@ onBeforeUnmount(() => {
             <div v-if="data" class="connect-destinations">
                 <section>
                     <h2>Projector</h2>
-                    <p>{{ phone ? "Open the projector link on the laptop connected to your projector. Use this phone to control slides." : "Choose the connected display and open the projector in fullscreen. To present from another computer, copy the projector link." }}</p>
+                    <p>{{ phone ? "Open the projector on the device connected to the display. You can control slides from this phone." : "Choose the connected display and open it in fullscreen. Projector Audio is controlled separately." }}</p>
                     <div class="connect-actions">
-                        <CompanionCopyLink v-if="phone" :url="data.projector_url" label="Copy projector link" />
                         <button class="companion-upload" @click="projectorLauncher?.show()">{{ phone ? "Project from this device" : "Open projector" }}</button>
-                        <CompanionCopyLink v-if="!phone" :url="data.projector_url" label="Copy projector link" />
                     </div>
                 </section>
                 <section>
-                    <h2>OBS</h2>
-                    <p>Paste your private output link into an OBS Browser Source.</p>
-                    <CompanionCopyLink :url="data.output_url" label="Copy OBS output link" />
-                </section>
-                <section>
-                    <h2>TV</h2>
-                    <p>Your TV needs an internet connection to show the Live programme.</p>
-                    <CompanionTv :url="tvUrl" :projector="data.projector_url" :receiver-id="castReceiverId" />
+                    <h2>Programme link</h2>
+                    <p>Open this link on a TV or paste it into an OBS Browser Source. Both receive Stream Audio. Double-tap the picture to mute that screen.</p>
+                    <CompanionCopyLink :url="data.output_url" label="Copy programme link" />
+                    <OutputSessionControls remote :locked="locked" :remote-status="data.output_access" />
                 </section>
                 <section>
                     <label>Remote appearance

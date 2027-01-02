@@ -220,7 +220,8 @@ class MediaController extends Controller
         $background = app(MediaBackground::class)->forAsset($asset);
         $state = DB::transaction(function () use ($background, $asset): StudioState {
             User::whereKey($asset->user_id)->lockForUpdate()->firstOrFail();
-            abort_unless(MediaAsset::lockForUpdate()->find($asset->id)?->status === 'ready', 409, 'This media is no longer available.');
+            $asset = MediaAsset::lockForUpdate()->find($asset->id);
+            abort_unless($asset?->status === 'ready', 409, 'This media is no longer available.');
             $state = StudioState::forUser(lock: true);
             if (($state->prepared_media ?? []) !== $background) {
                 $state->prepared_media = $background;
@@ -315,8 +316,14 @@ class MediaController extends Controller
         if (in_array($mediaAsset->kind, ['docx', 'presentation'], true) || isset($mediaAsset->metadata['original_format'])) {
             return response()->json($mediaAsset);
         }
-        $data = $request->validate(['duration' => ['sometimes', 'numeric', 'min:0', 'max:864000'], 'pages' => ['sometimes', 'integer', 'between:1,2000']]);
-        $mediaAsset->update(['metadata' => [...($mediaAsset->metadata ?? []), ...$data]]);
+        $data = $request->validate(['duration' => ['sometimes', 'numeric', 'min:0', 'max:864000'], 'pages' => ['sometimes', 'integer', 'between:1,2000'], 'mute_on_take' => ['sometimes', 'boolean']]);
+        abort_if(isset($data['mute_on_take']) && $mediaAsset->kind !== 'video', 422, 'Choose a video to set its audio.');
+        $mediaAsset = DB::transaction(function () use ($mediaAsset, $data): MediaAsset {
+            $asset = MediaAsset::lockForUpdate()->findOrFail($mediaAsset->id);
+            $asset->update(['metadata' => [...($asset->metadata ?? []), ...$data]]);
+
+            return $asset;
+        });
 
         return response()->json($mediaAsset);
     }
@@ -361,18 +368,20 @@ class MediaController extends Controller
         $background = app(MediaBackground::class)->forAsset($asset);
         $state = DB::transaction(function () use ($asset, $data, $background, $request): StudioState {
             User::whereKey($asset->user_id)->lockForUpdate()->firstOrFail();
-            abort_unless(MediaAsset::lockForUpdate()->find($asset->id)?->status === 'ready', 409, 'This media is no longer available.');
+            $asset = MediaAsset::lockForUpdate()->find($asset->id);
+            abort_unless($asset?->status === 'ready', 409, 'This media is no longer available.');
             $state = StudioState::forUser(lock: true);
             if (array_key_exists('keep_graphics', $data)) {
                 $state->snapshot = $data['keep_graphics'] && $state->snapshot
                     ? [...$state->snapshot, 'transparent' => true]
                     : null;
             }
-            $state->background = [...$background, 'playback_id' => (string) Str::uuid(), 'playing' => $data['playing'] ?? false, 'position' => $data['position'] ?? 0, 'anchor_at' => (int) round(microtime(true) * 1000), 'page' => $data['page'] ?? 1, 'loop' => $data['loop'] ?? ($asset->metadata['loop'] ?? false), 'muted' => $data['muted'] ?? false, 'volume' => $data['volume'] ?? 1, 'fit' => $data['fit'] ?? 'contain'];
+            $state->background = [...$background, 'playback_id' => (string) Str::uuid(), 'playing' => $data['playing'] ?? false, 'position' => $data['position'] ?? 0, 'anchor_at' => (int) round(microtime(true) * 1000), 'page' => $data['page'] ?? 1, 'loop' => $data['loop'] ?? ($asset->metadata['loop'] ?? false), 'muted' => $data['muted'] ?? (bool) ($asset->metadata['mute_on_take'] ?? false), 'volume' => $data['volume'] ?? 1, 'fit' => $data['fit'] ?? 'contain'];
             if (isset($data['take_request_id'])) {
                 $state->background = [...$state->background, 'take_request_id' => $data['take_request_id']];
             }
             app(PreviewComposition::class)->apply($request, $state);
+            $state->openOutputsForLive();
             $state->revision++;
             $state->save();
 

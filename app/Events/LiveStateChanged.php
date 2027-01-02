@@ -4,6 +4,7 @@ namespace App\Events;
 
 use App\Models\StudioState;
 use App\Models\User;
+use App\ProgrammeLink;
 use App\WorkspaceAccess;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -28,6 +29,10 @@ class LiveStateChanged implements ShouldBroadcastNow
             return $this->payload;
         }
         $state = StudioState::where('output_token', $this->token)->first();
+
+        if ($state && ProgrammeLink::closed($state)) {
+            return ['outputs_closed' => true];
+        }
 
         return app(WorkspaceAccess::class)->filterOutput($state ? User::find($state->user_id) : null, $this->payload);
     }

@@ -26,6 +26,7 @@ class StudioAudioController extends Controller
     {
         $this->access($request);
         $data = $request->validate([
+            'projector_sent' => 'sometimes|boolean',
             'main_sent' => 'sometimes|boolean', 'main_muted' => 'sometimes|boolean', 'main_gain' => 'sometimes|numeric|between:0,1',
             'live_input_playback' => 'sometimes|required|uuid',
             'clip_muted' => 'sometimes|boolean', 'clip_gain' => 'sometimes|numeric|between:0,1',

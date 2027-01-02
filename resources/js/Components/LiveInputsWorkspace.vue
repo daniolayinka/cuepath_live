@@ -1,5 +1,6 @@
 <script setup>
 import OpenInCompanion from "./OpenInCompanion.vue";
+import ProductionControls from "./ProductionControls.vue";
 import { nextTick, ref, computed, markRaw, onMounted, onBeforeUnmount, watch } from "vue";
 import PhoneCameraInvite from "./PhoneCameraInvite.vue";
 import CaptureDeviceSelect from "./CaptureDeviceSelect.vue";
@@ -751,6 +752,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
     <aside v-show="active" class="library panel live-input-library">
+            <OpenInCompanion />
         <div class="panel-heading">
             <small>YOUR LIBRARY</small>
             <h2>Live Inputs</h2>
@@ -791,7 +793,7 @@ onBeforeUnmount(() => {
         </p>
     </aside>
     <section v-show="active" class="editor panel live-input-editor">
-        <OpenInCompanion />
+        <ProductionControls />
         <div v-if="adding || !selected" class="panel-heading">
             <h2>
                 {{

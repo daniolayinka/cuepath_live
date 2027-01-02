@@ -269,7 +269,7 @@ test("operator prepares, publishes, switches, clears, and rotates a live output 
     await expect(output.locator(".canvas")).toHaveCSS("--fade", "650ms");
     await page.getByRole("button", { name: "Outputs", exact: true }).click();
     await page
-        .getByRole("button", { name: "Regenerate output link", exact: false })
+        .getByRole("button", { name: "Replace programme link", exact: false })
         .click();
     await page.getByRole("button", { name: "Regenerate link", exact: true }).click();
     const nextUrl = await copyProgrammeLink(page);

@@ -7,7 +7,15 @@ export async function copyProgrammeLink(page) {
             value: { writeText: async (url) => { window.copiedProgrammeLink = url; } },
         });
     });
-    await page.getByRole("button", { name: /^Copy (output|new) link$/ }).click();
+    const copy = page.getByRole("button", { name: /^Copy (new )?programme link$/ });
+    if (!await copy.isVisible()) await page.getByText("Programme link", { exact: true }).click();
+    await copy.click();
     await page.waitForFunction(() => Boolean(window.copiedProgrammeLink));
     return page.evaluate(() => window.copiedProgrammeLink);
+}
+
+export async function readProgrammeState(page, link) {
+    const response = await page.request.get(link, { headers: { "X-Inertia": "true", Accept: "text/html" } });
+    const { props } = await response.json();
+    return (await page.request.get("/output/" + props.token + "/state")).json();
 }

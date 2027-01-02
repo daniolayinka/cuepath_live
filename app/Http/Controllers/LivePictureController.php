@@ -51,6 +51,7 @@ class LivePictureController extends Controller
             $audioAvailable = $d['audio_enabled'] ?? false;
             $state->background = ['id' => $input->id, 'title' => $input->name, 'kind' => 'live_input', 'source' => 'live_input', 'playback_id' => (string) Str::uuid(), 'input_generation' => $s->generation, 'fit' => $d['fit'] ?? 'contain', 'hidden' => false, 'audio_available' => $audioAvailable, 'source_audio_muted' => $d['source_audio_muted'] ?? true, 'muted' => ! $audioAvailable, 'volume' => 1, 'status' => 'live', 'confirmed_at' => now()->getTimestampMs()];
             $state->prepared_media = null;
+            $state->openOutputsForLive();
             $state->revision++;
             $state->save();
             $s->update(['live_input_id' => $input->id]);

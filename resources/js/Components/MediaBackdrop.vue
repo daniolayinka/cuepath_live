@@ -28,6 +28,17 @@ function cachedImages() {
               .slice(-3)
         : [];
 }
+function retryImageOnTake(layer) {
+    const take = props.background?.playback_id;
+    if (!take || layer.key !== desired.value || layer.background.kind !== "image" ||
+        !layer.error || layer.imageAttempt === take) return;
+    const player = players.get(layer.key);
+    if (!player) return;
+    layer.imageAttempt = take;
+    layer.error = "";
+    failure.value = "";
+    player.retry();
+}
 function reconcile() {
     if (!props.background) {
         active.value = "";
@@ -44,13 +55,14 @@ function reconcile() {
         const key = mediaKey(background);
         let layer = layers.value.find((layer) => layer.key === key);
         if (!layer) {
-            layer = { key, background, ready: false, error: "" };
+            layer = { key, background, ready: false, error: "", imageAttempt: background.playback_id };
             layers.value.push(layer);
         }
         layer.background = background;
         if (key === desired.value) {
             if (layer.ready) active.value = key;
             failure.value = layer.error;
+            retryImageOnTake(layer);
         }
     }
     layers.value = layers.value.filter(
@@ -81,8 +93,12 @@ watch([() => props.background, () => props.prepared], reconcile, {
     deep: true,
 });
 function failed(layer, message) {
+    if (!layers.value.includes(layer)) return;
     layer.error = message;
-    if (layer.key === desired.value) failure.value = message;
+    if (layer.key === desired.value) {
+        failure.value = message;
+        retryImageOnTake(layer);
+    }
 }
 function retry() {
     const layer = layers.value.find((layer) => layer.key === desired.value);

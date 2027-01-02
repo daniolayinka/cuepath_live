@@ -415,13 +415,16 @@ class StudioWorkflowTest extends TestCase
         $this->postJson('/studio/live', $this->graphic())->assertUnauthorized();
         $this->get('/login')->assertInertia(fn (AssertableInertia $page) => $page->component('Auth')->where('setup', true)->etc());
         $credentials = ['name' => 'Studio Owner', 'email' => 'owner@example.test', 'password' => 'Long-local-password!', 'password_confirmation' => 'Long-local-password!'];
-        $this->post('/setup', $credentials)->assertRedirect('/companion');
+        $this->post('/setup', $credentials)->assertRedirect('/');
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseCount('studio_states', 1);
         $this->post('/setup', [...$credentials, 'email' => 'second@example.test'])->assertForbidden();
         $this->post('/logout')->assertRedirect('/login');
         $this->get('/')->assertRedirect('/login');
-        $this->post('/login', ['email' => 'owner@example.test', 'password' => 'Long-local-password!'])->assertRedirect('/companion');
+        $this->post('/login', ['email' => 'owner@example.test', 'password' => 'Long-local-password!'])->assertRedirect('/');
+        $this->post('/logout')->assertRedirect('/login');
+        $this->withUnencryptedCookie('cuepath_layout', 'mobile')->post('/login', $credentials)->assertRedirect('/companion');
+        $this->withUnencryptedCookie('cuepath_layout', 'desktop')->withHeader('Sec-CH-UA-Mobile', '?1')->get('/login')->assertRedirect('/');
     }
 
     public function test_preview_edits_and_deletion_never_mutate_the_published_snapshot(): void

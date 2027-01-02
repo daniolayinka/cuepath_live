@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\StudioState;
+use App\ProgrammeLink;
 use App\RemoteProductionStatus;
 use App\WorkspaceAccess;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class ProgrammeRecordingController extends Controller
         abort_unless($request->header('X-CuePath-Recording-Format') === 'mp4', 409, 'Refresh Studio to start an MP4 recording.');
         $state = StudioState::forUser($user);
         $origin = config('customer.separate_hosts') ? config('customer.app_url') : config('app.url');
-        $url = rtrim($origin, '/').'/output/'.$state->output_token.'?renderer=1';
+        $url = ProgrammeLink::rendererUrl($state, $origin, ['renderer' => 1]);
         $lock = Cache::lock('programme-record-'.$state->id, 60);
         abort_unless($lock->get(), 409, 'A recording is already running for this Programme.');
 
@@ -43,7 +44,7 @@ class ProgrammeRecordingController extends Controller
             abort(503, 'All Programme recorders are busy. Try again shortly.');
         }
 
-        return response()->stream(function () use ($user, $state, $stop, $url, $lock, $slot, $access) {
+        return response()->stream(function () use ($user, $state, $session, $stop, $url, $lock, $slot, $access) {
             ignore_user_abort(true);
             set_time_limit(0);
             $process = new Process([config('programme-stream.node'), base_path('scripts/programme-buffer.mjs')], base_path());
@@ -56,6 +57,7 @@ class ProgrammeRecordingController extends Controller
             $nextStopCheck = 0;
             $nextReport = 0;
             try {
+                Cache::put('programme-active-recording-'.$state->id, $session, 60);
                 $process->start();
                 foreach ($process->getIterator(Process::ITER_NON_BLOCKING) as $type => $bytes) {
                     if ($type === Process::OUT && $bytes !== '') {
@@ -85,12 +87,15 @@ class ProgrammeRecordingController extends Controller
                     }
                     if (time() - $check >= 10) {
                         $check = time();
+                        $currentState = $state->fresh();
                         $operator = $user->fresh();
                         if (! $slot->refresh() || ! $lock->refresh() || ! $operator?->is_active || ! $access->allows($operator, 'live_inputs')
                             || (! $operator->isOwner() && ! $access->allows($operator, 'team'))
-                            || $state->fresh()?->output_token !== $state->output_token) {
+                            || $currentState?->output_token !== $state->output_token) {
                             break;
                         }
+                        Cache::put('programme-active-recording-'.$state->id, $session, 60);
+                        ProgrammeLink::presence($currentState);
                     }
                     if ($bytes === '') {
                         usleep(50000);
@@ -102,6 +107,9 @@ class ProgrammeRecordingController extends Controller
             } finally {
                 $process->stop(2);
                 RemoteProductionStatus::observe($user->id, 'recording', 'Recorder stopped');
+                if (ProgrammeLink::recording($state) === $session) {
+                    Cache::forget('programme-active-recording-'.$state->id);
+                }
                 $slot->release();
                 $lock->release();
                 Cache::forget($stop);

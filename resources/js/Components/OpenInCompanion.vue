@@ -59,8 +59,12 @@ const href = computed(() => {
 .companion-shortcut-row {
     display: flex;
     justify-content: flex-end;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:4px;
     flex: none;
-    padding: 3px 16px 0;
+    padding: 5px 8px;
+    border-bottom:1px solid var(--ui-border);
 }
 .connection-status {
     margin-inline-end: auto;

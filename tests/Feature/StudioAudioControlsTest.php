@@ -169,6 +169,15 @@ class StudioAudioControlsTest extends TestCase
         $this->assertEquals($background, $this->state->fresh()->background);
     }
 
+    public function test_projector_audio_is_off_by_default_and_independent_of_stream_audio(): void
+    {
+        $this->assertFalse($this->state->livePayload()['audio']['projector_sent']);
+        $this->patchJson('/studio/audio', ['projector_sent' => true])->assertOk()
+            ->assertJsonPath('audio.projector_sent', true)->assertJsonPath('audio.main_sent', false);
+        $this->patchJson('/studio/audio', ['main_sent' => true])->assertOk()->assertJsonPath('audio.projector_sent', true);
+        $this->patchJson('/studio/audio', ['projector_sent' => false])->assertOk()->assertJsonPath('audio.main_sent', true);
+    }
+
     public function test_operator_can_unmute_the_current_camera_while_sending_main_and_stop_the_mix(): void
     {
         $user = auth()->user();

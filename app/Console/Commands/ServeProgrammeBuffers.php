@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\StudioInputSession;
 use App\Models\StudioState;
 use App\ProgrammeBuffer;
+use App\ProgrammeLink;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -99,7 +100,7 @@ class ServeProgrammeBuffers extends Command
                 }
                 if (! $process) {
                     File::ensureDirectoryExists($directory, 0700);
-                    $url = rtrim(config('customer.separate_hosts') ? config('customer.app_url') : config('app.url'), '/').'/output/'.$state->output_token.'?delivery=immediate&renderer=1';
+                    $url = ProgrammeLink::rendererUrl($state, config('customer.separate_hosts') ? config('customer.app_url') : config('app.url'), ['delivery' => 'immediate', 'renderer' => 1]);
                     $process = new Process(['node', base_path('scripts/programme-buffer.mjs')], base_path());
                     $process->setInput(json_encode(['url' => $url, 'directory' => $directory], JSON_THROW_ON_ERROR));
                     $process->setTimeout(null)->disableOutput()->start();

@@ -29,6 +29,18 @@
     <link rel="apple-touch-icon" href="/brand/cuepath-touch.png">
     {{-- Shared tokens also style the initial frame before JavaScript/CSS chunks load. --}}
     <style>{!! file_get_contents(resource_path('css/brand-tokens.css')) !!}</style>
+    @if(request()->is('login', 'register', 'onboarding', 'verify-email', 'forgot-password', 'reset-password/*', '/', 'companion'))
+        <script>
+            (() => {
+                const mobile = window.matchMedia('(max-width: 800px)');
+                const rememberLayout = () => {
+                    document.cookie = 'cuepath_layout=' + (mobile.matches ? 'mobile' : 'desktop') + '; Path=/; SameSite=Lax';
+                };
+                rememberLayout();
+                mobile.addEventListener('change', rememberLayout);
+            })();
+        </script>
+    @endif
     @vite('resources/js/app.js')
     @inertiaHead
 </head>

@@ -1,5 +1,6 @@
 <script setup>
 import OpenInCompanion from "./OpenInCompanion.vue";
+import ProductionControls from "./ProductionControls.vue";
 import BibleAttribution from "./BibleAttribution.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
@@ -718,6 +719,7 @@ onUnmounted(() => {
 <template>
     <div class="bible-workspace">
         <aside class="library panel bible-library">
+            <OpenInCompanion :resource-status="loading ? 'Bible loading' : retryNavigation ? 'Bible load failed' : ''" library="bible" :context="{ translation, second_translation: second || undefined, book, chapter, verse: currentReference?.selected[0] }" />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">READ SCRIPTURE</p>
@@ -894,8 +896,8 @@ onUnmounted(() => {
             </p>
         </aside>
         <section class="editor panel bible-editor">
+            <ProductionControls />
             <p v-if="editionSyncError" role="alert">{{ editionSyncError }} <button @click="syncEditions">Retry</button></p>
-            <OpenInCompanion :resource-status="loading ? 'Bible loading' : retryNavigation ? 'Bible load failed' : ''" library="bible" :context="{ translation, second_translation: second || undefined, book, chapter, verse: currentReference?.selected[0] }" />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">PREPARE</p>

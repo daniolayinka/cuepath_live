@@ -21,11 +21,14 @@ class StudioState extends Model
 
     protected function casts(): array
     {
-        return ['prepared_bible_editions' => 'array', 'programme_stream' => 'encrypted:array', 'logo_overlay' => 'array', 'audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
+        return ['outputs_until' => 'datetime', 'outputs_closed' => 'boolean', 'prepared_bible_editions' => 'array', 'programme_stream' => 'encrypted:array', 'logo_overlay' => 'array', 'audio' => 'array', 'companion_cursor' => 'array', 'ticker' => 'array', 'prepared_media' => 'array', 'snapshot' => 'array', 'background' => 'array', 'branding' => 'array', 'revision' => 'integer', 'fade_ms' => 'integer', 'reduced_motion' => 'boolean'];
     }
 
     protected static function booted(): void
     {
+        static::creating(function (self $state): void {
+            $state->outputs_until ??= now()->addMinutes(15);
+        });
         static::saved(function (self $state): void {
             if ($state->wasChanged('background') && ($state->background['kind'] ?? null) !== 'live_input' && (($state->getRawOriginal('background') && str_contains($state->getRawOriginal('background'), 'live_input')) || $state->background === null)) {
                 if (Schema::hasTable('studio_input_sessions')) {
@@ -62,6 +65,13 @@ class StudioState extends Model
         }
 
         return $config;
+    }
+
+    public function openOutputsForLive(): void
+    {
+        $this->outputs_closed = false;
+        $this->output_closing_at = null;
+        $this->outputs_until = now()->addMinutes(15);
     }
 
     public function livePayload(): array

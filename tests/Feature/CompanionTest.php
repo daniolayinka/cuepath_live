@@ -9,6 +9,7 @@ use App\Models\MediaAsset;
 use App\Models\StudioState;
 use App\Models\TickerGroup;
 use App\Models\User;
+use App\ProgrammeLink;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -42,7 +43,7 @@ class CompanionTest extends TestCase
         $this->postJson('/studio/companion/display', ['code' => strtolower($code)])->assertOk();
         $this->postJson('/studio/companion/display', ['code' => $code])->assertUnprocessable();
         $this->withHeader('X-CuePath-Display', str_repeat('A', 48))->getJson('/tv/status')->assertOk()->assertJsonPath('projector', null);
-        $this->withHeader('X-CuePath-Display', $secret)->getJson('/tv/status')->assertOk()->assertJsonPath('projector', route('projector', ['token' => $state->output_token, 'display' => 1]));
+        $this->withHeader('X-CuePath-Display', $secret)->getJson('/tv/status')->assertOk()->assertJsonPath('projector', ProgrammeLink::address($state));
         $this->assertSame($revision, $state->fresh()->revision);
         Event::assertNotDispatched(LiveStateChanged::class);
     }
@@ -55,7 +56,7 @@ class CompanionTest extends TestCase
         $operator = $this->paid();
         $state = StudioState::forUser($operator);
         $this->actingAs($operator)->withSession(['companion_pairing' => 'unused-session'])->postJson('/studio/display', ['code' => $code])->assertOk();
-        $this->withHeader('X-CuePath-Display', $display->viewData('secret'))->getJson('/tv/status')->assertJsonPath('projector', route('projector', ['token' => $state->output_token, 'display' => 1]));
+        $this->withHeader('X-CuePath-Display', $display->viewData('secret'))->getJson('/tv/status')->assertJsonPath('projector', ProgrammeLink::address($state));
         $this->postJson('/studio/display', ['code' => $code])->assertUnprocessable();
         $this->assertSame($state->revision, $state->fresh()->revision);
         Event::assertNotDispatched(LiveStateChanged::class);

@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->encryptCookies(except: ['cuepath_layout']);
         $middleware->validateCsrfTokens(except: ['webhooks/squad', 'webhooks/campaign-events', 'webhooks/elastic-email', 'mail/unsubscribe/*']);
         $middleware->append(SeparatePublicSite::class);
         $middleware->append(CustomerSecurityHeaders::class);

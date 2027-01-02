@@ -1,5 +1,6 @@
 <script setup>
 import OpenInCompanion from "./OpenInCompanion.vue";
+import ProductionControls from "./ProductionControls.vue";
 import CuePathGlyph from "./CuePathGlyph.vue";
 import {
     computed,
@@ -28,6 +29,7 @@ import {
     Link2,
     RefreshCw,
     Volume2,
+    VolumeX,
     MoreHorizontal,
 } from "lucide-vue-next";
 import { api } from "../lib/api";
@@ -413,7 +415,6 @@ const previewPlaying = ref(false),
     fit = computed(() => props.previewFit),
     loop = ref(false),
     volume = ref(1),
-    muted = ref(false),
     now = ref(Date.now()),
     seek = ref(0),
     pageWindow = ref(0);
@@ -597,6 +598,19 @@ async function saveGroup() {
         }
         renaming.value = false;
         flash("Group saved.");
+    } catch (e) {
+        error.value = e.message;
+    } finally {
+        working.value = false;
+    }
+}
+async function toggleVideoAudio(asset) {
+    working.value = true;
+    try {
+        const saved = await api(`/studio/media/assets/${asset.id}/metadata`, "PATCH", {
+            mute_on_take: !asset.metadata?.mute_on_take,
+        });
+        assets.value = assets.value.map(row => row.id === saved.id ? saved : row);
     } catch (e) {
         error.value = e.message;
     } finally {
@@ -1262,7 +1276,6 @@ async function publish(composition, request) {
         position: asset.kind === "video" && previewDuration.value && start >= previewDuration.value - 0.08 ? 0 : start,
         fit: fit.value,
         loop: loop.value,
-        muted: muted.value,
         volume: volume.value,
     });
     confirmHandover(result.background);
@@ -1460,6 +1473,8 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
 <template>
     <div ref="workspace" class="media-workspace">
         <aside class="library panel">
+            <OpenInCompanion :library="kind === 'file' ? 'documents' : 'media'"
+                :context="groupDraft ? {} : { group: groupId, item: selectedId, index: page - 1 }" />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">YOUR LIBRARY</p>
@@ -1565,8 +1580,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
             </footer>
         </aside>
         <section class="editor panel">
-            <OpenInCompanion :library="kind === 'file' ? 'documents' : 'media'"
-                :context="groupDraft ? {} : { group: groupId, item: selectedId, index: page - 1 }" />
+            <ProductionControls />
             <div class="panel-heading">
                 <div>
                     <p class="eyebrow">PREPARE</p>
@@ -1843,6 +1857,15 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                                     }}</small>
                                 </span>
                             </div>
+                            <button v-if="asset.kind === 'video'" type="button" class="icon-button"
+                                :class="{ 'video-muted': asset.metadata?.mute_on_take }"
+                                :aria-label="`Mute ${asset.title} when sent live`"
+                                :aria-pressed="!!asset.metadata?.mute_on_take"
+                                :title="asset.metadata?.mute_on_take ? 'Unmute video on next take' : 'Mute video on next take'"
+                                :disabled="working || busy || asset.status !== 'ready'"
+                                @click.stop="toggleVideoAudio(asset)">
+                                <component :is="asset.metadata?.mute_on_take ? VolumeX : Volume2" :size="15" />
+                            </button>
                             <details
                                 class="media-row-actions"
                                 @toggle="
@@ -2227,7 +2250,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
                             ><input type="checkbox" v-model="loop" />Loop when
                             sent live</label
                         ><label class="media-checkbox"
-                            ><input type="checkbox" v-model="muted" />Mute when
+                            ><input type="checkbox" :checked="!!selected.metadata?.mute_on_take" :disabled="working || busy" @change="toggleVideoAudio(selected)" />Mute when
                             sent live</label
                         ></template
                     >
@@ -2655,6 +2678,7 @@ defineExpose({ publish, rememberMetadata, togglePreview, previewSeek });
     </div>
 </template>
 <style scoped>
+.video-muted { background: var(--ui-selected); }
 
 .editor > .panel-heading > div { min-width: 0; overflow-wrap: anywhere; }
 

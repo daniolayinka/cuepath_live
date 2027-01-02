@@ -473,12 +473,13 @@ test("one Save song action persists a new song title, lyrics, artist and design"
         0,
     );
     await page.getByRole("button", { name: "Outputs", exact: true }).click();
-    await page.getByRole("button", { name: "Copy output link", exact: true }).click();
+    await page.getByText("Programme link", { exact: true }).click();
+    await page.getByRole("button", { name: "Copy programme link", exact: true }).click();
     await expect(page.locator('.broadcast [role="status"]')).toHaveText(
         "Live output link copied.",
     );
     await page
-        .getByRole("button", { name: "Close Outputs", exact: true })
+        .getByRole("button", { name: "Dismiss Outputs", exact: true })
         .click();
     await songEdit(page).click();
     await page
@@ -584,7 +585,7 @@ test("song slides use smaller margins and fit long lyrics into the larger text a
     await page.getByRole("button", { name: "Outputs", exact: true }).click();
     const link = await copyProgrammeLink(page);
     await page
-        .getByRole("button", { name: "Close Outputs", exact: true })
+        .getByRole("button", { name: "Dismiss Outputs", exact: true })
         .click();
     const output = await context.newPage();
     await output.goto(link);

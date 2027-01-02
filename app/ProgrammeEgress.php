@@ -38,12 +38,18 @@ class ProgrammeEgress
         return Cache::lock('programme-stream-'.$state->id, 120)->block(3, function () use ($state, $action, $input) {
             $state->refresh();
             $session = $state->programme_stream;
+            if (isset($input['expected_generation'])) {
+                abort_unless(($session['generation'] ?? null) === $input['expected_generation'], 409, 'The stream changed. Review it again.');
+            }
             if ($action === 'start') {
                 abort_unless($this->configured(), 503, 'YouTube streaming is unavailable on this installation.');
                 abort_if($session && ! in_array($session['status'], ['ended', 'failed'], true), 409, 'An existing stream must finish first.');
                 $session = ['destination' => $input['destination'], 'profile' => $input['profile'], 'key' => $input['stream_key'] ?? app(YouTubeChannel::class)->prepare(User::findOrFail($state->user_id), $input['title']),
                     'generation' => (string) Str::uuid(), 'status' => 'connecting', 'started' => time(), 'attempts' => 0,
                     'output' => hash('sha256', $state->output_token)];
+                if (ProgrammeLink::closed($state)) {
+                    $state->update(['outputs_closed' => true]);
+                }
                 $this->launch($state, $session);
             } elseif ($session && ! in_array($session['status'], ['ended', 'failed'], true)) {
                 if ($action === 'stop' || $session['output'] !== hash('sha256', $state->output_token)) {
@@ -63,7 +69,7 @@ class ProgrammeEgress
     {
         $s['attempts']++;
         $s['started'] = time();
-        $s['url'] = rtrim(config('programme-stream.origin'), '/').'/output/'.$state->output_token.'?broadcast='.$s['generation'].'-'.$s['attempts'];
+        $s['url'] = ProgrammeLink::rendererUrl($state, config('programme-stream.origin'), ['broadcast' => $s['generation'].'-'.$s['attempts']]);
         unset($s['id']);
         $state->update(['programme_stream' => $s, 'programme_stream_active' => true]);
         $info = $this->rpc('StartWebEgress', ['url' => $s['url'],
@@ -132,7 +138,7 @@ class ProgrammeEgress
             RemoteProductionStatus::observe($state->user_id, 'stream', $labels[$s['status']]);
         }
         if ($state->programme_stream !== $s) {
-            $state->update(['programme_stream' => $s, 'programme_stream_active' => ! in_array($s['status'], ['ended', 'failed'], true)]);
+            $state->update(['programme_stream' => $s, 'outputs_until' => now()->addMinutes(15), 'programme_stream_active' => ! in_array($s['status'], ['ended', 'failed'], true)]);
         }
     }
 

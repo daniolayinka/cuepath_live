@@ -70,6 +70,7 @@ class BibleController extends Controller
             $state = StudioState::forUser(lock: true);
             $state->snapshot = $snapshot;
             app(PreviewComposition::class)->apply($request, $state);
+            $state->openOutputsForLive();
             $state->revision++;
             $state->save();
 

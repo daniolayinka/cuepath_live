@@ -1,5 +1,6 @@
 <script setup>
 import OpenInCompanion from "./OpenInCompanion.vue";
+import ProductionControls from "./ProductionControls.vue";
 import StudioLiveFeatures from "./StudioLiveFeatures.vue";
 import { computed } from "vue";
 const props = defineProps({ kind: String, plan: Object, lostCameraAccess: Boolean });
@@ -20,6 +21,7 @@ const section = computed(() => sections[props.kind]);
     <section class="workspace locked-section">
         <article class="panel locked-content" v-if="section">
             <OpenInCompanion />
+            <ProductionControls />
             <header>
                 <h2>{{ section[0] }}</h2>
                 <a v-if="kind !== 'live_input' && plan?.is_owner" class="primary" href="/billing">Upgrade plan</a>
@@ -43,6 +45,7 @@ const section = computed(() => sections[props.kind]);
         </article>
         <article v-else class="panel locked-content">
             <OpenInCompanion />
+            <ProductionControls />
             <header><h2>Bible is currently unavailable</h2></header>
         </article>
     </section>

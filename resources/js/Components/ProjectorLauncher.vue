@@ -258,6 +258,7 @@ const supported =
             }"
             @dismiss="emit('dismiss')"
         >
+            <template #heading-actions><slot name="heading-actions" /></template>
             <template #trigger
                 ><Cast :size="16" /> Outputs
                 <span
@@ -324,8 +325,7 @@ const supported =
             </p>
             </section>
             </component>
-            <slot name="tv" />
-            <details v-if="!modal" class="studio-output-group" name="studio-output"><summary>Broadcast software (OBS)</summary>
+            <details v-if="!modal" class="studio-output-group" name="studio-output"><summary>Programme link</summary>
             <section class="output-section">
             <slot />
             </section></details>

@@ -1,17 +1,22 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from "vue";
+import { computed, ref, onMounted, onUnmounted } from "vue";
 import { Head } from "@inertiajs/vue3";
 import { Maximize } from "lucide-vue-next";
+import ReceiverCountdown from "../Components/ReceiverCountdown.vue";
 import GraphicStage from "../Components/GraphicStage.vue";
 import { useLiveFeed } from "../lib/feed";
 const props = defineProps({ token: String, settings: Object, initial: Object });
-const { state, revoked, clockOffset } = useLiveFeed(
+const { closingAt, closed, state, revoked, clockOffset } = useLiveFeed(
     `/output/${props.token}/state`,
     props.token,
     props.settings,
     props.initial,
 );
 const tvDisplay = new URLSearchParams(location.search).get("display") === "1";
+const projectorAudio = computed(() => ({
+    ...state.value?.audio,
+    main_sent: !!state.value?.audio?.projector_sent,
+}));
 const screen = ref(null),
     fullscreen = ref(false),
     error = ref("");
@@ -151,15 +156,16 @@ onUnmounted(() => {
     <main class="projector-page">
         <Head title="Projector" />
         <div ref="screen" class="projector-screen" @dblclick="enterFullscreen">
-            <GraphicStage
-                :audio="state?.audio"
+            <ReceiverCountdown v-if="closingAt && !closed && !revoked" :deadline="closingAt" :clock-offset="clockOffset" />
+            <GraphicStage v-if="state && !closed && !revoked"
+                :audio="projectorAudio"
                 :output-token="token"
                 :snapshot="state?.snapshot"
                 :logo-overlay="state?.logo_overlay"
                 :ticker="state?.ticker"
                 :background="state?.background"
                 :prepared="state?.prepared_media"
-                :quiet="true"
+                :quiet="!projectorAudio.main_sent || tvDisplay || revoked"
                 :clock-offset="clockOffset"
                 :revision="state?.revision"
                 :fade="state?.fade_ms ?? 300"

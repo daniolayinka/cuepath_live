@@ -74,7 +74,10 @@ class WorkspaceAccess
 
     public function landingRoute(User $user): string
     {
-        return $this->allows($user, 'companion') ? 'companion' : 'studio';
+        $layout = request()->cookie('cuepath_layout');
+        $mobile = $layout === 'mobile' || ($layout === null && request()->header('Sec-CH-UA-Mobile') === '?1');
+
+        return $mobile && $this->allows($user, 'companion') ? 'companion' : 'studio';
     }
 
     public function requireFeature(User $user, string $feature): void

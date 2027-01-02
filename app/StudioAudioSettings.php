@@ -38,6 +38,7 @@ class StudioAudioSettings
             'main_reserved' => (bool) ($session?->client_id && $session->expires_at?->isFuture()),
             'main_generation' => $session?->generation,
             'main_expires_at' => $session?->expires_at?->getTimestampMs(),
+            'projector_sent' => (bool) ($saved['projector_sent'] ?? false),
             'main_sent' => (bool) ($saved['main_sent'] ?? false),
             'main_muted' => (bool) ($saved['main_muted'] ?? false),
             'main_gain' => (float) ($saved['main_gain'] ?? 1),

@@ -7,7 +7,7 @@
 const receiver = cast.framework.CastReceiverContext.getInstance();
 receiver.addCustomMessageListener('urn:x-cast:com.cuepath.projector', event => {
     const path = event.data?.path;
-    if (typeof path !== 'string' || !/^\/projector\/[a-zA-Z0-9]{64}$/.test(path)) return;
+    if (typeof path !== 'string' || !/^\/(?:projector\/[a-zA-Z0-9]{64}|[a-z0-9][a-z0-9-]*-[a-z2-9]{6})$/.test(path)) return;
     const frame = document.querySelector('iframe');
     frame.src = path + '?display=1';
     frame.hidden = false;

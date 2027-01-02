@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
         @pointerenter="enter"
         @pointerleave="leave"
     >
-        <header v-if="heading" class="control-heading"><strong>{{ label }}</strong><button type="button" class="icon-button" :aria-label="'Close ' + label" @click="panel.hidePopover(); trigger.focus()"><X :size="18" /></button></header>
+        <header v-if="heading" class="control-heading"><strong>{{ label }}</strong><slot name="heading-actions" /><button type="button" class="icon-button" :aria-label="'Dismiss ' + label" @click="panel.hidePopover(); trigger.focus()"><X :size="18" /></button></header>
         <slot />
     </div>
 </template>
@@ -139,6 +139,8 @@ onBeforeUnmount(() => {
 }
 .control-panel { width:min(420px,calc(100vw - 16px)); padding:16px; }
 .control-heading {display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--ui-border);padding-bottom:10px;margin-bottom:12px;font-size:18px;}
-.control-heading button {width:32px;height:32px;}
+.control-heading > strong {margin-inline-end:auto;}
+.control-heading {gap:8px;}
+.control-heading > .icon-button {width:32px;height:32px;}
 .control-panel :deep(select), .control-panel :deep(input[type=text]), .control-panel :deep(input[readonly]) {box-sizing:border-box;width:100%;min-height:36px;border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-panel);color:var(--ui-ink);padding:5px 9px;}
 </style>

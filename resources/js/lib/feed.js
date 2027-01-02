@@ -15,7 +15,15 @@ export function useLiveFeed(url, token, settings, initial) {
         echo = null,
         busy = false,
         generation = 0;
+    const closed = ref(false);
+    const closingAt = ref(null);
+    const audienceClosed = ref(null);
     const receive = (data, g = generation) => {
+        if (data.output_access_changed || data.outputs_closed || data.outputs_reopened) {
+            if (g === generation) sync();
+            return;
+        }
+        if (closed.value) return;
         if (
             g === generation &&
             !revoked.value &&
@@ -48,6 +56,15 @@ export function useLiveFeed(url, token, settings, initial) {
                 headers: { Accept: "application/json" },
             });
             if (g !== generation) return;
+            if (r.status === 423) {
+                closingAt.value = null;
+                closed.value = true;
+                programmeBuffer.value = null;
+                state.value = null;
+                reachable.value = true;
+                connection.value = "Outputs closed";
+                return;
+            }
             if (r.status === 404 || r.status === 410) {
                 revoke(g);
                 return;
@@ -66,6 +83,9 @@ export function useLiveFeed(url, token, settings, initial) {
                     data.server_time - (sentAt + Date.now()) / 2;
             if (!Number.isFinite(data.server_time))
                 throw Error("Missing server acknowledgement");
+            closingAt.value = Number(data.output_closing_at) || null;
+            closed.value = false;
+            if ("audience_closed" in data) audienceClosed.value = data.audience_closed;
             if ("programme_buffer" in data) programmeBuffer.value = data.programme_buffer;
             slowResponses = Date.now() - sentAt >= 1500 ? slowResponses + 1 : 0;
             responseState.value = slowResponses >= 2 ? "slow" : "connected";
@@ -89,6 +109,7 @@ export function useLiveFeed(url, token, settings, initial) {
     function revoke(g) {
         if (g !== generation) return;
         responseState.value = "expired";
+        closingAt.value = null;
         revoked.value = true;
         programmeBuffer.value = null;
         state.value = null;
@@ -103,6 +124,7 @@ export function useLiveFeed(url, token, settings, initial) {
         const g = generation;
         stopped = false;
         revoked.value = false;
+        closed.value = false;
         echo?.disconnect();
         channel?.close();
         channel =
@@ -151,5 +173,5 @@ export function useLiveFeed(url, token, settings, initial) {
         channel?.close();
         echo?.disconnect();
     });
-    return { programmeBuffer, responseState, reachable, state, connection, revoked, sync, clockOffset };
+    return { closingAt, closed, audienceClosed, programmeBuffer, responseState, reachable, state, connection, revoked, sync, clockOffset };
 }

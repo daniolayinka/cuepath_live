@@ -1,10 +1,11 @@
 <script setup>
+import OutputSessionControls from "../Components/OutputSessionControls.vue";
 import OpenInCompanion from "../Components/OpenInCompanion.vue";
+import ProductionControls from "../Components/ProductionControls.vue";
 import { useOutputLinkCopy } from "../lib/output-link-copy";
 import CuePathGlyph from "../Components/CuePathGlyph.vue";
 import ProgrammeStream from "../Components/ProgrammeStream.vue";
 import ProgrammeOutputs from "../Components/ProgrammeOutputs.vue";
-import CompanionTv from "../Components/CompanionTv.vue";
 import ProjectorLauncher from "../Components/ProjectorLauncher.vue";
 import BrandLogo from "../Components/BrandLogo.vue";
 import StudioPopover from "../Components/StudioPopover.vue";
@@ -80,6 +81,10 @@ import { useInternetSpeed } from "../lib/internet-speed";
 import { useLiveFeed } from "../lib/feed";
 import { stillSlideshow, mediaPosition } from "../lib/media";
 import { usePreviewBackground } from "../lib/preview-background";
+const streamControls = ref(null);
+const recorderControls = ref(null);
+provide("streamControls", streamControls);
+provide("recorderControls", recorderControls);
 const props = defineProps({
     audioTransportAvailable: Boolean,
     canSelectLogo: Boolean,
@@ -106,7 +111,6 @@ const requestedKind = studioQuery.get("section");
 const companionEntry = studioQuery.get("from") === "companion" &&
     ["song", "excerpt", "lower_third", "ticker", "bible", "video", "file"].includes(requestedKind);
 const landing = companionEntry ? Object.fromEntries(studioQuery) : {};
-const tvSetupMounted = ref(false);
 const freeWorkspace = computed(() => props.plan?.plan === "free");
 provide("companionAvailable", computed(() => props.plan?.features?.companion ?? !freeWorkspace.value));
 const lostCameraAccess = ref(false);
@@ -359,13 +363,14 @@ const items = ref(
     fileInput = ref(null);
 const {
     state: live,
+    audienceClosed,
     connection,
     responseState,
     reachable,
     clockOffset,
     programmeBuffer,
 } = useLiveFeed(
-    () => `/output/${token.value}/state?buffer=1`,
+    () => `/output/${token.value}/state?buffer=1&studio_monitor=1`,
     token,
     props.settings,
     props.live,
@@ -1743,31 +1748,24 @@ onUnmounted(() => {
                 </button>
             </nav>
             <div class="top-actions">
-                <ProgrammeStream v-if="liveInputsAllowed" />
+                <ProgrammeStream v-if="liveInputsAllowed" ref="streamControls" />
                 <ProjectorLauncher @dismiss="dismissOutputs" :token="token" :user="user">
-                    <p>Use this private link as a browser source in OBS or another production tool.</p>
-                    <div class="panel-actions"><button class="primary" @click="copyLink"><Copy :size="15" />{{ linkReplaced ? 'Copy new link' : 'Copy output link' }}</button></div>
+                    <template #heading-actions><OutputSessionControls :locked="!browserOnline" :audience-closed="audienceClosed" :has-live="Boolean(live?.snapshot || live?.background || live?.ticker || live?.logo_overlay?.enabled)" /></template>
+                    <p>Open this link on any screen or paste it into an OBS Browser Source. It includes Stream Audio. Double-click the picture to mute that screen.</p>
+                    <div class="panel-actions"><button class="primary" @click="copyLink"><Copy :size="15" />{{ linkReplaced ? 'Copy new programme link' : 'Copy programme link' }}</button></div>
                     <label v-if="manualCopy" class="manual-output-link">Copy the link manually
                         <input ref="manualLink" readonly aria-label="Live output URL" :value="programmeUrl" @focus="$event.target.select()" />
                     </label>
                     <details class="output-details"><summary>Setup details</summary>
                         <p>In OBS, add a Browser source, paste the URL and set it to 1920 × 1080. Keep the default transparent background.</p>
-                        <p>Send Live controls what appears here. Anyone with the link can see the output and hear enabled programme audio. The projector is silent.</p>
+                        <p>Send Live controls what appears here. Anyone with the link can see the output and hear enabled programme audio. Projector Audio is controlled separately.</p>
                     </details>
-                    <button v-if="!confirmRotation" class="text-button danger rotate-link" @click="confirmRotation = true"><RefreshCw :size="14" /> Regenerate output link</button>
+                    <button v-if="!confirmRotation" class="text-button danger rotate-link" @click="confirmRotation = true"><RefreshCw :size="14" /> Replace programme link</button>
                     <div v-else class="rotation-confirm"><strong>Replace the current link?</strong><p>The old link will stop working. Update every browser source that uses it.</p>
                         <div class="panel-actions"><button class="secondary" :disabled="busy" @click="confirmRotation = false">Cancel</button><button class="secondary danger" :disabled="busy" @click="regenerate">Regenerate link</button></div>
                     </div>
                     <p v-if="noticeArea === 'output' && (notice || error)" role="status">{{ error || notice }}</p>
-                    <template #tv>
-                        <details class="studio-tv-output studio-output-group" name="studio-output" @toggle="tvSetupMounted ||= $event.target.open">
-                            <summary>Present on TV</summary>
-                            <p>Your TV needs an internet connection to show the Live programme.</p>
-                            <CompanionTv v-if="tvSetupMounted" inline :url="tvUrl" :pair-url="tvPairUrl" :receiver-id="castReceiverId"
-                                :projector="'/projector/' + encodeURIComponent(token)" />
-                        </details>
-                    </template>
-                    <template #programme><ProgrammeOutputs :key="user.id" :editor-id="user.id" :enabled="localRecordingEnabled" :allowed="liveInputsAllowed" /></template>
+                    <template #programme><ProgrammeOutputs ref="recorderControls" :key="user.id" :editor-id="user.id" :enabled="localRecordingEnabled" :allowed="liveInputsAllowed" /></template>
                 </ProjectorLauncher>
                 <StudioPopover v-if="canSelectLogo || !freeWorkspace" label="Studio settings" open-on-hash="#studio-settings" button-class="secondary studio-settings-trigger" align-end heading>
                     <template #trigger><Settings :size="15" aria-hidden="true" /> Studio</template>
@@ -2162,6 +2160,7 @@ onUnmounted(() => {
                     'song-editor-open': libraryView === 'editor',
                 }"
             >
+                <OpenInCompanion :library="kind" :context="{ item: draft.id, index: kind === 'song' ? selectedSection : selectedEntry }" />
                 <div class="panel-heading">
                     <div>
                         <p class="eyebrow">YOUR LIBRARY</p>
@@ -2385,7 +2384,7 @@ onUnmounted(() => {
                     'song-editing': kind === 'song' && songEditing,
                 }"
             >
-                <OpenInCompanion :library="kind" :context="{ item: draft.id, index: kind === 'song' ? selectedSection : selectedEntry }" />
+                <ProductionControls />
                 <div class="panel-heading presentation-heading">
                     <div class="presentation-title">
                         <h2>

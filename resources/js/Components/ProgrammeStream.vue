@@ -4,6 +4,8 @@ import { Radio } from "lucide-vue-next";
 import StudioPopover from "./StudioPopover.vue";
 import { api } from "../lib/api";
 
+const settings = ref(null);
+const online = ref(navigator.onLine);
 const state = ref(null);
 const profile = ref("720p30");
 const title = ref("CuePath Programme");
@@ -22,6 +24,32 @@ const description = computed(() => {
     if (labels[state.value.status]) return labels[state.value.status];
     return state.value.configured ? "Ready to stream" : "";
 });
+const streamStatus = computed(() => {
+    if (!online.value) return "Disconnected";
+    if (statusError.value) return "Status unavailable";
+    if (!state.value) return "Checking…";
+    if (state.value.status === "reconnecting") return "Disconnected · reconnecting";
+    if (["ended", "idle"].includes(state.value.status)) return "Stopped";
+    return labels[state.value.status] ?? "Status unknown";
+});
+const canToggle = computed(() => online.value && !busy.value && !!state.value && !statusError.value &&
+    !["connecting", "stopping", "unconfirmed"].includes(state.value.status));
+function toggle() {
+    if (!canToggle.value) return;
+    if (!active.value && (!state.value.channel || !state.value.configured || !title.value.trim())) {
+        settings.value?.show();
+        return;
+    }
+    return control(!active.value);
+}
+defineExpose({ status: streamStatus, active, canToggle, toggle, error: actionError });
+function connectionChanged() {
+    online.value = navigator.onLine;
+    if (online.value) {
+        statusError.value = true;
+        refresh();
+    }
+}
 let poll, timer, disposed = false;
 async function refresh() {
     if (disposed || busy.value || poll || document.hidden) return;
@@ -61,10 +89,14 @@ async function control(start) {
 }
 onMounted(() => {
     refresh();
+    window.addEventListener("online", connectionChanged);
+    window.addEventListener("offline", connectionChanged);
     timer = setInterval(refresh, 10000);
     document.addEventListener("visibilitychange", refresh);
 });
 onBeforeUnmount(() => {
+    window.removeEventListener("online", connectionChanged);
+    window.removeEventListener("offline", connectionChanged);
     disposed = true;
     poll?.abort();
     poll = null;
@@ -74,7 +106,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
     <div class="programme-stream">
-        <StudioPopover :label="trigger" button-class="secondary stream-trigger" align-end heading @opened="refresh">
+        <StudioPopover ref="settings" :label="trigger" button-class="secondary stream-trigger" align-end heading @opened="refresh">
             <template #trigger>
                 <Radio :size="17" aria-hidden="true" />{{ trigger }}
                 <span v-if="trigger === 'Streaming'" class="sending-dot" aria-hidden="true"></span>

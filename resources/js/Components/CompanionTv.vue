@@ -38,7 +38,7 @@ async function pair() {
     try {
         await api(props.pairUrl, "POST", { code: code.value.trim().toUpperCase() });
         code.value = "";
-        message.value = "TV paired. Opening the live projector.";
+        message.value = "TV paired. Opening the live programme.";
     } catch (error) { message.value = error.message; }
     finally { busy.value = false; }
 }
@@ -47,7 +47,7 @@ async function startCast() {
     try {
         await context.requestSession();
         await context.getCurrentSession().sendMessage("urn:x-cast:com.cuepath.projector", { path: new URL(props.projector, location.href).pathname });
-        message.value = "Projector sent to TV.";
+        message.value = "Programme sent to TV.";
     } catch { message.value = "Casting did not start. Try again or use a TV code."; }
     finally { busy.value = false; }
 }

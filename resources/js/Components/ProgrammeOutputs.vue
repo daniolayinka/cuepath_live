@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onBeforeUnmount, watch } from "vue";
+import { computed, ref, onBeforeUnmount, watch } from "vue";
 import {
     recoverRecording,
     interruptedRecordings,
@@ -7,6 +7,8 @@ import {
 } from "../lib/programme-recording";
 import { pickRecordingFolder, recordingFolderPreference } from "../lib/recording-folder";
 const props = defineProps({ allowed: Boolean, enabled: Boolean, editorId: { type: Number, required: true } });
+
+const outcome = ref("");
 const recordingAt = ref(0),
     elapsed = ref(0);
 let elapsedTimer;
@@ -20,10 +22,31 @@ const interrupted = ref([]);
 let savedFolder;
 let folderRevision = 0;
 
-async function useFolder(folder, revision) {
-    const recoverable = await interruptedRecordings(folder);
+const visibleStatus = computed(() => {
+    if (!props.allowed || !supported || !props.enabled) return "Unavailable";
+    if (recording.value === "recording") {
+        return `Recording ${Math.floor(elapsed.value / 60)}:${String(elapsed.value % 60).padStart(2, "0")}`;
+    }
+    if (recording.value === "choosing") return "Choosing folder…";
+    if (recording.value === "starting") return "Starting…";
+    if (recording.value === "saving") return "Saving…";
+    return outcome.value || "Stopped";
+});
+const active = computed(() => recording.value === "recording");
+const canToggle = computed(() => props.allowed && props.enabled && supported &&
+    ["idle", "ready", "recording"].includes(recording.value));
+function toggle() {
+    if (canToggle.value) return active.value ? stop() : start();
+}
+defineExpose({ status: visibleStatus, active, canToggle, toggle, notice });
+function useFolder(folder, revision) {
     if (!mounted || revision !== folderRevision) return false;
-    interrupted.value = recoverable;
+    interrupted.value = [];
+    interruptedRecordings(folder).then(found => {
+        if (mounted && revision === folderRevision) interrupted.value = found;
+    }).catch(() => {
+        if (mounted && revision === folderRevision) notice.value = "Could not check this folder for interrupted recordings.";
+    });
     parentFolder = folder;
     destinationFolder.value = folder.name;
     recording.value = "ready";
@@ -38,7 +61,7 @@ async function restoreFolder() {
         savedFolder = folder;
         destinationFolder.value = folder.name;
         if (await folder.queryPermission({ mode: "readwrite" }) === "granted") {
-            await useFolder(folder, revision);
+            useFolder(folder, revision);
         }
     } catch {
         // Private browsing, revoked grants and removed directories can still use the picker.
@@ -60,11 +83,12 @@ async function prepare(reconnect = false) {
         } else {
             folder = await pickRecordingFolder(props.editorId, parentFolder || savedFolder);
         }
-        if (!mounted || revision !== folderRevision || !(await useFolder(folder, revision))) return;
+        if (!mounted || revision !== folderRevision || !useFolder(folder, revision)) return;
         savedFolder = folder;
-        await recordingFolderPreference(props.editorId, folder).catch(() => {
+        recordingFolderPreference(props.editorId, folder).catch(() => {
             if (mounted) notice.value = "Folder selected for this session. Your browser could not remember it.";
         });
+        return true;
     } catch (error) {
         if (error.name !== "AbortError") notice.value = error.message;
         if (error.name === "NotFoundError") {
@@ -79,6 +103,9 @@ async function prepare(reconnect = false) {
     }
 }
 async function start() {
+    if (recording.value === "idle" && !await prepare(!!savedFolder)) return;
+    if (recording.value !== "ready" || !parentFolder) return;
+    outcome.value = "";
     recording.value = "starting";
     notice.value = "";
     recordingRequest = new AbortController();
@@ -100,8 +127,10 @@ async function start() {
                 );
             },
         });
+        outcome.value = "Saved";
         notice.value = "Saved " + filename;
     } catch (error) {
+        outcome.value = error.name === "AbortError" ? "Cancelled" : "Interrupted";
         if (error.name !== "AbortError") notice.value = error.message;
         if (mounted && parentFolder)
             interrupted.value = await interruptedRecordings(parentFolder).catch(
@@ -130,8 +159,10 @@ async function recover(dir) {
     try {
         notice.value =
             "Recovered " + dir.name + "/" + (await recoverRecording(dir));
+        outcome.value = "Saved";
         interrupted.value = await interruptedRecordings(parentFolder);
     } catch (error) {
+        outcome.value = "Recovery failed";
         notice.value = error.message;
     } finally {
         recording.value = "ready";
@@ -176,11 +207,9 @@ onBeforeUnmount(() => {
                 </button>
             </div>
             <p v-if="!destinationFolder && recording === 'idle'">The folder picker starts in Movies or Videos on supported devices.</p>
-            <button v-if="recording === 'idle'" @click="prepare(!!destinationFolder)">
-                {{ destinationFolder ? "Allow folder access" : "Choose save folder" }}
-            </button>
-            <button v-if="recording === 'ready'" class="primary" @click="start">
-                Start recording
+            <button v-if="['idle', 'ready', 'choosing'].includes(recording)" class="primary"
+                :disabled="recording === 'choosing'" @click="start">
+                {{ recording === 'choosing' ? 'Waiting for folder access…' : 'Start recording' }}
             </button>
             <button v-if="recording === 'recording'" @click="stop">
                 Stop recording

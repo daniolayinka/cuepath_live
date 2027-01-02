@@ -153,6 +153,7 @@ class TranscriptController extends Controller
             $config['logo_id'] = $logo?->id;
             $state->snapshot = ['kind' => 'transcribe', ...$config, 'body' => $transcriptEntry->body, 'reference' => '', 'entry_id' => $transcriptEntry->id, 'logo_url' => $logo?->url];
             app(PreviewComposition::class)->apply($request, $state);
+            $state->openOutputsForLive();
             $state->revision++;
             $state->save();
 

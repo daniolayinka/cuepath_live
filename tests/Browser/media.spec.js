@@ -1,4 +1,4 @@
-import { copyProgrammeLink } from "./copy-programme-link.js";
+import { copyProgrammeLink, readProgrammeState } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 const fixture = (name) => path.resolve("tests/Fixtures", name);
@@ -74,7 +74,7 @@ async function outputLink(page) {
     await page.getByRole("button", { name: "Outputs", exact: true }).click();
     const url = await copyProgrammeLink(page);
     await page
-        .getByRole("button", { name: "Close Outputs", exact: true })
+        .getByRole("button", { name: "Dismiss Outputs", exact: true })
         .click();
     return url;
 }
@@ -111,7 +111,7 @@ test("direct cloud upload plays in an independent output page and keeps running 
     const modal = page.getByRole("group", { name: "Outputs", exact: true });
     const link = await copyProgrammeLink(page);
     await modal
-        .getByRole("button", { name: "Close Outputs", exact: true })
+        .getByRole("button", { name: "Dismiss Outputs", exact: true })
         .click();
     const output = await context.newPage();
     await output.goto(link);
@@ -899,7 +899,7 @@ test("slideshow Preview can be tested before Live then stays still while text is
         timeout: 6000,
     });
     await expect(preview).toHaveAttribute("alt", frame);
-    const before = await (await page.request.get(outputUrl + "/state")).json();
+    const before = await readProgrammeState(page, outputUrl);
     const published = await page.evaluate(async () => {
         const cookie = document.cookie
             .split("; ")

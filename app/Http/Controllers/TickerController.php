@@ -117,6 +117,7 @@ class TickerController extends Controller
             } elseif (($state->companion_cursor['revision'] ?? null) === $state->revision) {
                 $state->companion_cursor = [...$state->companion_cursor, 'revision' => $state->revision + 1];
             }
+            $state->openOutputsForLive();
             $state->revision++;
             $state->save();
 

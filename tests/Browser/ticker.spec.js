@@ -1,4 +1,4 @@
-import { copyProgrammeLink } from "./copy-programme-link.js";
+import { copyProgrammeLink, readProgrammeState } from "./copy-programme-link.js";
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 const workspace = (page) => page.locator(".ticker-workspace:visible");
@@ -75,7 +75,7 @@ async function outputLink(page) {
     await page.getByRole("button", { name: "Outputs", exact: true }).click();
     const link = await copyProgrammeLink(page);
     await page
-        .getByRole("button", { name: "Close Outputs", exact: true })
+        .getByRole("button", { name: "Dismiss Outputs", exact: true })
         .click();
     return link;
 }
@@ -148,7 +148,7 @@ test("ticker groups, pause and resume, overlay layout and independent output sur
             }),
     );
     expect(link).toContain("127.0.0.1:8098");
-    const published = await (await page.request.get(link + "/state")).json();
+    const published = await readProgrammeState(page, link);
     expect(published.ticker?.name).toBe("Sunday notices");
     await output.goto(link);
     expect(errors).toEqual([]);
@@ -175,7 +175,7 @@ test("ticker groups, pause and resume, overlay layout and independent output sur
         .getByRole("button", { name: "Resume ticker", exact: true })
         .click();
     await expect.poll(() => x(line)).toBeGreaterThan(paused + 25);
-    const before = await (await page.request.get(link + "/state")).json();
+    const before = await readProgrammeState(page, link);
     await tab(page, "Lower thirds").click();
     await expect(tab(page, "Ticker").locator(".capture-badge")).toBeVisible();
     const graphic = await request(page, "/studio/live", "POST", {

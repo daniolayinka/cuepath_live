@@ -286,6 +286,8 @@ Route::middleware(['auth', EnsureCustomerOnboarding::class, EnsurePlanAccess::cl
     Route::delete('/studio/output/record/{session}', ProgrammeRecordingController::class)->whereUuid('session')->middleware('throttle:12,1,record-stop:');
     Route::get('/studio/youtube/connect', [YouTubeConnectionController::class, 'connect'])->middleware('throttle:10,1,youtube-connect:')->name('youtube.connect');
     Route::get('/studio/youtube/connected', [YouTubeConnectionController::class, 'connected'])->name('youtube.connected');
+    Route::match(['get', 'patch'], '/studio/output/access', [CompanionController::class, 'outputAccess']);
+    Route::match(['get', 'patch'], '/studio/companion/output/access', [CompanionController::class, 'outputAccess'])->name('companion.output.access');
     Route::get('/studio/youtube/callback', [YouTubeConnectionController::class, 'callback'])->middleware('throttle:10,1,youtube-callback:')->name('youtube.callback');
     Route::get('/studio/output/stream', ProgrammeStreamController::class)->middleware('throttle:40,1,stream-status:');
     Route::match(['post', 'delete'], '/studio/output/stream', ProgrammeStreamController::class)->middleware('throttle:40,1,stream-control:');
@@ -296,6 +298,10 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 
 Route::post('/webhooks/elastic-email', ElasticEmailWebhookController::class)->middleware('throttle:600,1')->name('webhooks.elastic-email');
 
+
+Route::get('/{programmeAlias}', [OutputController::class, 'alias'])
+    ->where('programmeAlias', '[a-z0-9][a-z0-9-]*-[a-z2-9]{6}')
+    ->middleware('throttle:30,1,programme-link:')->name('programme.link');
 require __DIR__.'/live-inputs.php';
 
 require __DIR__.'/studio-audio.php';

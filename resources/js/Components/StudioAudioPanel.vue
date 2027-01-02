@@ -50,15 +50,23 @@ watch(() => props.controller.state.mainStatus, status => {
     }
 }, { immediate: true });
 const a = computed(() => props.audio || {});
+const deliveryEnabled = computed(() => !!(a.value.main_sent || a.value.projector_sent));
 const mediaAudioStatus = computed(() => {
     if (!a.value.clip_available) return "No audio";
     if (props.sourceMuted) return "Source muted";
     if (a.value.clip_muted || a.value.clip_gain === 0) return "Media muted";
-    if (!a.value.main_sent) return "Local only";
+    if (!deliveryEnabled.value) return "Local only";
     if (a.value.programme_muted || a.value.programme_gain === 0) return "Programme muted";
     return a.value.clip_status === "playing" ? "On air" : a.value.clip_status;
 });
-const sendingMix = computed(() => !!a.value.main_sent && !a.value.programme_muted);
+function toggleDestination(key) {
+    const enabled = !a.value[key];
+    const settings = { [key]: enabled };
+    if (enabled && !deliveryEnabled.value && a.value.programme_muted) {
+        settings.programme_muted = false;
+    }
+    props.controller.settings(settings);
+}
 const mediaMuted = computed(() => props.sourceMuted || !!a.value.clip_muted);
 function toggleMediaMute() {
     props.controller.settings(props.liveInputPlayback
@@ -70,7 +78,7 @@ const stateLabel = computed(() =>
     local.value
         ? a.value.main_active && props.controller.state.mainPublishing
             ? props.controller.state.mainLabel
-            : a.value.main_sent
+            : deliveryEnabled.value
               ? props.controller.busy.value
                   ? "Connecting delivery…"
                   : `${props.controller.state.mainLabel} · Local input`
@@ -109,19 +117,19 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
         <div class="audio-channel">
             <div class="channel-name">
                 <strong
-                    >Main
+                    >Direct Audio
                     <span
                         class="route-status"
-                        :class="{ sending: a.main_sent && a.main_active }"
+                        :class="{ sending: deliveryEnabled && a.main_active }"
                         :title="
-                            a.main_sent
+                            deliveryEnabled
                                 ? a.main_active
-                                    ? 'Main is being sent to OBS'
-                                    : 'Main delivery requested'
-                                : 'Main is local only'
+                                    ? 'Direct Audio is being sent'
+                                    : 'Direct Audio delivery requested'
+                                : 'Direct Audio is local only'
                         "
                         >{{
-                            a.main_sent
+                            deliveryEnabled
                                 ? a.main_active
                                     ? "Sending"
                                     : "Pending"
@@ -134,11 +142,11 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                     min="0"
                     max="1"
                     :value="controller.state.mainLevel"
-                    aria-label="Main input level"
+                    aria-label="Direct Audio input level"
                 ></meter>
             </div>
             <input
-                aria-label="Main volume"
+                aria-label="Direct Audio volume"
                 type="range"
                 min="0"
                 max="100"
@@ -147,9 +155,9 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
             />
             <button
                 class="mute-control"
-                :aria-label="a.main_muted ? 'Unmute Main' : 'Mute Main'"
+                :aria-label="a.main_muted ? 'Unmute Direct Audio' : 'Mute Direct Audio'"
                 :title="
-                    a.main_muted ? 'Unmute Main for OBS' : 'Mute Main for OBS'
+                    a.main_muted ? 'Unmute Direct Audio in the programme' : 'Mute Direct Audio in the programme'
                 "
                 :aria-pressed="!!a.main_muted"
                 :class="{ muted: a.main_muted }"
@@ -160,18 +168,18 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
 
         </div>
         <button
-            v-if="local && a.main_sent && !controller.state.mainPublishing"
+            v-if="local && deliveryEnabled && !controller.state.mainPublishing"
             @click="controller.takeoverMain()"
         >
             {{
                 a.main_reserved || a.main_active
-                    ? "Take over Main delivery"
-                    : "Start Main delivery"
+                    ? "Take over Direct Audio delivery"
+                    : "Start Direct Audio delivery"
             }}
         </button>
         <div class="audio-channel">
             <div class="channel-name">
-                <strong>Live media</strong
+                <strong>Studio Audio</strong
                 ><small :title="title">{{
                     a.clip_available
                         ? `${title || "Video"} · ${a.clip_status}`
@@ -179,7 +187,7 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                 }}</small>
             </div>
             <input
-                aria-label="Live media volume"
+                aria-label="Studio Audio volume"
                 type="range"
                 min="0"
                 max="100"
@@ -191,12 +199,12 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                 :disabled="!a.clip_available"
                 class="mute-control"
                 :aria-label="
-                    mediaMuted ? 'Unmute Live media' : 'Mute Live media'
+                    mediaMuted ? 'Unmute Studio Audio' : 'Mute Studio Audio'
                 "
                 :title="
                     mediaMuted
-                        ? 'Unmute Live media for OBS'
-                        : 'Mute Live media for OBS'
+                        ? 'Unmute Studio Audio in the programme'
+                        : 'Mute Studio Audio in the programme'
                 "
                 :aria-pressed="!!mediaMuted"
                 :class="{ muted: mediaMuted && a.clip_available }"
@@ -211,25 +219,34 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
         <div v-if="a.clip_available && a.main_active" class="duck-status">
             <span>{{
                 a.ducking
-                    ? `Main reduced to ${Math.round((a.duck_level ?? 0.25) * 100)}%`
+                    ? `Direct Audio reduced to ${Math.round((a.duck_level ?? 0.25) * 100)}%`
                     : a.main_restored
-                      ? "Main restored manually"
-                      : "Main at normal level"
+                      ? "Direct Audio restored manually"
+                      : "Direct Audio at normal level"
             }}</span><button
                 @click="controller.settings({ restore_main: !a.main_restored })"
             >
                 {{
-                    a.main_restored ? "Use automatic reduction" : "Restore Main"
+                    a.main_restored ? "Use automatic reduction" : "Restore Direct Audio"
                 }}
             </button>
         </div>
         <div class="programme-send">
-            <strong>Programme audio</strong>
-            <button class="send-control" :aria-pressed="sendingMix"
-                title="Send unmuted Main and Live media to the programme output and recording"
-                @click="controller.settings({ main_sent: !sendingMix, programme_muted: sendingMix })">
-                {{ sendingMix ? "Stop send" : "Send to OBS" }}
-            </button>
+            <strong>Audio Out</strong>
+            <div class="programme-destinations">
+                <button class="send-control" :aria-pressed="!!a.main_sent"
+                    title="Send programme audio to OBS and livestreams"
+                    :aria-label="'Stream Audio'"
+                    @click="toggleDestination('main_sent')">
+                    <component :is="a.main_sent ? Volume2 : VolumeX" :size="15" aria-hidden="true" /> Stream
+                </button>
+                <button class="send-control" :aria-pressed="!!a.projector_sent"
+                    title="Play programme audio on the projector"
+                    :aria-label="'Projector Audio'"
+                    @click="toggleDestination('projector_sent')">
+                    <component :is="a.projector_sent ? Volume2 : VolumeX" :size="15" aria-hidden="true" /> Projector
+                </button>
+            </div>
         </div>
         <div class="listen-row">
             <span><Headphones :size="13" />Monitor</span>
@@ -237,18 +254,17 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                 <button
                     v-for="choice in [
                         ['', 'Off'],
-                        ['main', 'Main'],
-                        ['preview', 'Preview'],
+                        ['main', 'Direct Audio'],
+                        ['preview', 'Studio Audio'],
                         ['live', 'Live'],
                     ]"
                     :key="choice[0]"
-                    :aria-label="
-                        choice[0] === 'live' ? 'Live media' : choice[1]
-                    "
                     :title="
                         choice[0] === ''
                             ? 'Turn local monitoring off'
-                            : `Monitor ${choice[1]} on this computer only`
+                            : choice[0] === 'preview'
+                              ? 'Listen to the Studio source in Preview on this computer only'
+                              : `Monitor ${choice[1]} on this computer only`
                     "
                     :aria-pressed="listen === choice[0]"
                     :disabled="
@@ -269,7 +285,7 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
         </p>
         <div v-if="open" class="audio-setup">
             <header>
-                <strong>Main input & output</strong
+                <strong>Direct Audio input & output</strong
                 ><button
                     @click="emit('open', false)"
                     aria-label="Close audio setup"
@@ -278,12 +294,12 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                 </button>
             </header>
             <p>
-                Main is independent of video. Choose a specific sound card or
+                Direct Audio is independent of video. Choose a specific sound card or
                 microphone; nothing connects automatically.
             </p>
             <label
-                >Main audio input<select
-                    aria-label="Main audio input"
+                >Direct Audio input<select
+                    aria-label="Direct Audio input"
                     v-model="device"
                     :disabled="controller.busy.value || local"
                 >
@@ -309,11 +325,11 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                 </select></label
             >
             <p v-if="!transportAvailable">
-                OBS delivery for Main is not configured. You can still connect
-                and monitor Main locally.
+                Programme delivery for Direct Audio is not configured. You can still connect
+                and monitor Direct Audio locally.
             </p>
             <button v-if="local" @click="controller.disconnect()">
-                Disconnect Main
+                Disconnect Direct Audio
             </button>
             <button
                 v-else
@@ -324,8 +340,8 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                     controller.busy.value
                         ? "Connecting…"
                         : a.main_reserved
-                          ? "Take over Main"
-                          : "Connect Main"
+                          ? "Take over Direct Audio"
+                          : "Connect Direct Audio"
                 }}
             </button>
             <label
@@ -345,10 +361,10 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                 </select></label
             >
             <label
-                >Main level during clip playback
+                >Direct Audio level during clip playback
                 <strong>{{ Math.round((a.duck_level ?? 0.25) * 100) }}%</strong
                 ><input
-                    aria-label="Main reduction during clip playback"
+                    aria-label="Direct Audio reduction during clip playback"
                     type="range"
                     min="0"
                     max="99"
@@ -356,7 +372,7 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
                     @change="level('duck_level', $event)"
             /></label>
             <p>
-                Main returns on pause, end, stop, failure or clip mute. Main
+                Direct Audio returns on pause, end, stop, failure or clip mute. Direct Audio
                 mute stays as you set it.
             </p>
             <label
@@ -379,12 +395,14 @@ onBeforeUnmount(() => navigator.mediaDevices?.removeEventListener("devicechange"
             </button>
             <p>
                 Monitor plays one source on this computer only. Turning it off
-                does not mute OBS. The projector is always silent.
+                does not mute OBS. Projector Audio has its own switch.
             </p>
         </div>
     </section>
 </template>
 <style scoped>
+.programme-destinations { display: flex; flex-wrap: wrap; gap: 4px; }
+.programme-destinations button { display: inline-flex; align-items: center; gap: 4px; }
 .programme-send { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .studio-audio-panel {
     flex: none;

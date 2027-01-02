@@ -84,7 +84,7 @@ async function outputUrl(page) {
     await page.getByRole("button", { name: "Outputs", exact: true }).click();
     const url = await copyProgrammeLink(page);
     await page
-        .getByRole("button", { name: "Close Outputs", exact: true })
+        .getByRole("button", { name: "Dismiss Outputs", exact: true })
         .click();
     return url;
 }
@@ -296,7 +296,7 @@ test("two browsers share ongoing transcription, capture independently and keep s
         .poll(async () =>
             (
                 await owner.request.get(
-                    new URL(memberOutput).pathname + "/state",
+                    new URL(memberOutput).pathname,
                 )
             ).status(),
         )
@@ -305,7 +305,7 @@ test("two browsers share ongoing transcription, capture independently and keep s
         .poll(async () =>
             (
                 await owner.request.get(
-                    new URL(ownerOutput).pathname + "/state",
+                    new URL(ownerOutput).pathname,
                 )
             ).status(),
         )

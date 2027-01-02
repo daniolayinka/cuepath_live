@@ -1,5 +1,6 @@
 <script setup>
 import OpenInCompanion from "./OpenInCompanion.vue";
+import ProductionControls from "./ProductionControls.vue";
 import { migrateBrowserKey } from "../lib/browser-storage";
 import {
     computed,
@@ -735,6 +736,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="workspace-body">
             <aside class="library-panel panel">
+                <OpenInCompanion />
                 <div class="library-heading">
                     <p class="eyebrow">YOUR COLLECTION</p>
                     <h2>
@@ -805,7 +807,7 @@ onBeforeUnmount(() => {
                 </div>
             </aside>
             <section class="content-panel panel">
-                <OpenInCompanion />
+                <ProductionControls />
                 <header class="content-heading">
                     <div>
                         <p class="eyebrow">

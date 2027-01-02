@@ -18,6 +18,7 @@
     --ui-bookmark: #687800;
     --ui-focus: #4059b4;
     --ui-danger: #b72535;
+    --ui-state-on: #17663f;
     --ui-live-bg: #8d2029;
     --ui-live-ink: #ffffff;
     --ui-shadow: 0 2px 8px #0f2b6a08;
@@ -41,6 +42,7 @@
     --ui-bookmark: #b5cd10;
     --ui-focus: #b6c0ff;
     --ui-danger: #ff9ba6;
+    --ui-state-on: #75dba2;
     --ui-live-bg: #8d2029;
     --ui-live-ink: #ffffff;
     --ui-shadow: none;
@@ -1152,43 +1154,14 @@
     box-shadow: inset 0 -3px currentColor;
 }
 
-.studio-app .companion-shortcut-row + .panel-heading {
-    padding-block: 3px 6px;
+.studio-app.studio-app :is(.programme-destinations, .preview-toolbar) button[aria-pressed]:enabled {
+    color: var(--ui-ink);
+    background: var(--ui-control);
+    border-color: var(--ui-border);
 }
-
-/* Keep the shortcut and editor visually separate within the same grid column. */
-.studio-app.studio-app .panel:has(> .companion-shortcut-row) {
-    --editor-padding: 1px;
-    --shortcut-height: 36px;
-    --shortcut-gap: 2px;
-    position: relative;
-    isolation: isolate;
-    padding: 0 var(--editor-padding) var(--editor-padding);
-    background: transparent;
-    border: 0;
-    box-shadow: none;
+.studio-app :is(.programme-destinations, .preview-toolbar) button[aria-pressed="false"]:enabled svg {
+    color: var(--ui-danger);
 }
-.studio-app.studio-app .panel > .companion-shortcut-row,
-.studio-app.studio-app .panel:has(> .companion-shortcut-row)::before {
-    background: var(--ui-surface);
-    border: 1px solid var(--ui-border);
-}
-.studio-app.studio-app .panel > .companion-shortcut-row {
-    box-sizing: border-box;
-    height: var(--shortcut-height);
-    align-items: center;
-    padding-block: 0;
-    margin: 0 calc(-1 * var(--editor-padding)) var(--shortcut-gap);
-    border-radius: 12px 12px 0 0;
-}
-.studio-app.studio-app .panel:has(> .companion-shortcut-row)::before {
-    content: "";
-    position: absolute;
-    inset: calc(var(--shortcut-height) + var(--shortcut-gap)) 0 0;
-    border-radius: 0 0 12px 12px;
-    pointer-events: none;
-    z-index: -1;
-}
-.studio-app.studio-app .locked-content:has(> .companion-shortcut-row) {
-    --editor-padding: 1rem;
+.studio-app :is(.programme-destinations, .preview-toolbar) button[aria-pressed="true"]:enabled svg {
+    color: var(--ui-state-on);
 }

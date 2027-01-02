@@ -25,7 +25,7 @@ export function useStudioAudio(live, changed, audible) {
     const lease = () => ({ client_id: client, generation });
     function apply() {
         const a = live.value?.audio || {};
-        mixer.setProgrammeSource(a.main_sent ? "main" : "none");
+        mixer.setProgrammeSource((a.main_sent || a.projector_sent) ? "main" : "none");
         mixer.setChannelGain(
             "main",
             (a.main_gain ?? 1) * (a.ducking ? (a.duck_level ?? 0.25) : 1),
@@ -119,7 +119,7 @@ export function useStudioAudio(live, changed, audible) {
             busy.value = false;
         }
         const audio = live.value?.audio;
-        if (audio?.main_sent && !audio.main_reserved && !audio.main_active) {
+        if ((audio?.main_sent || audio?.projector_sent) && !audio.main_reserved && !audio.main_active) {
             await publishMain();
         }
     }
@@ -262,7 +262,7 @@ export function useStudioAudio(live, changed, audible) {
         { deep: true, immediate: true },
     );
     watch(
-        () => live.value?.audio?.main_sent,
+        () => !!(live.value?.audio?.main_sent || live.value?.audio?.projector_sent),
         async (sent) => {
             if (sent) await publishMain();
             else await stopPublication();
