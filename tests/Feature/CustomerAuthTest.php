@@ -50,7 +50,7 @@ class CustomerAuthTest extends TestCase
         $url = URL::temporarySignedRoute('verification.verify', now()->addMinutes(60), ['id' => $customer->id, 'hash' => sha1($customer->email)], absolute: false);
         $this->get($url)->assertRedirect('/onboarding');
         $this->get('/')->assertRedirect('/onboarding');
-        $this->post('/onboarding', ['workspace_name' => 'New team'])->assertRedirect('/');
+        $this->post('/onboarding', ['workspace_name' => 'New team'])->assertRedirect('/companion');
         $customer->refresh();
         $this->assertFalse($customer->onboarding_required);
         $this->assertSame('New team', $customer->workspace_name);
@@ -60,7 +60,7 @@ class CustomerAuthTest extends TestCase
         $this->assertNull($newState->snapshot);
         $this->getJson('/studio/library')->assertOk()->assertJsonCount(0, 'items')->assertJsonCount(0, 'logos');
         $this->deleteJson('/studio/items/'.$item->id)->assertNotFound();
-        $this->post('/onboarding', ['workspace_name' => 'Do not overwrite'])->assertRedirect('/');
+        $this->post('/onboarding', ['workspace_name' => 'Do not overwrite'])->assertRedirect('/companion');
         $this->assertSame('New team', $customer->fresh()->workspace_name);
         $this->assertSame($state->output_token, $state->fresh()->output_token);
     }
@@ -89,6 +89,14 @@ class CustomerAuthTest extends TestCase
         $this->post('/logout')->assertRedirect('/login');
     }
 
+    public function test_customer_without_companion_access_lands_in_studio(): void
+    {
+        config(['billing.enforce' => true]);
+        $user = User::factory()->create();
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/');
+    }
+
     public function test_password_recovery_uses_a_single_use_token_and_a_generic_response(): void
     {
         $user = User::factory()->create(['email' => 'customer@example.test']);
@@ -103,7 +111,7 @@ class CustomerAuthTest extends TestCase
         $this->assertGuest();
         $this->assertTrue(Hash::check('New-password-12345', $user->fresh()->password));
         $this->post('/reset-password', $body)->assertSessionHasErrors('email');
-        $this->post('/login', ['email' => 'CUSTOMER@example.test', 'password' => 'New-password-12345'])->assertRedirect('/');
+        $this->post('/login', ['email' => 'CUSTOMER@example.test', 'password' => 'New-password-12345'])->assertRedirect('/companion');
     }
 
     public function test_inactive_accounts_cannot_use_recovery_and_expired_tokens_are_rejected(): void

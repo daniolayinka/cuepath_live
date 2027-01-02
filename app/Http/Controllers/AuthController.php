@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StudioState;
 use App\Models\User;
 use App\StaffAccess;
+use App\WorkspaceAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,7 +22,7 @@ class AuthController extends Controller
     public function show(Request $request): Response|RedirectResponse
     {
         if ($request->user()) {
-            return redirect()->route(StaffAccess::allows($request->user(), 'admin.access') ? 'admin.index' : ($request->user()->onboarding_required ? ($request->user()->hasVerifiedEmail() ? 'onboarding' : 'verification.notice') : 'studio'));
+            return redirect()->route(StaffAccess::allows($request->user(), 'admin.access') ? 'admin.index' : ($request->user()->onboarding_required ? ($request->user()->hasVerifiedEmail() ? 'onboarding' : 'verification.notice') : app(WorkspaceAccess::class)->landingRoute($request->user())));
         }
 
         return Inertia::render('Auth', ['setup' => ! User::exists(), 'mode' => 'login', 'googleEnabled' => GoogleAuthController::enabled(), 'status' => $request->session()->get('status')]);
@@ -46,7 +47,7 @@ class AuthController extends Controller
         $request->session()->regenerate();
         $request->session()->put('auth_version', (int) $request->user()->session_version);
 
-        return redirect()->route('studio');
+        return redirect()->route(app(WorkspaceAccess::class)->landingRoute($request->user()));
     }
 
     public function login(Request $request): RedirectResponse
@@ -69,7 +70,11 @@ class AuthController extends Controller
             return redirect()->route($request->user()->hasVerifiedEmail() ? 'onboarding' : 'verification.notice');
         }
 
-        return redirect()->intended(route(StaffAccess::allows($request->user(), 'admin.access') ? 'admin.index' : 'studio'));
+        if ($request->session()->get('url.intended') === route('studio')) {
+            $request->session()->forget('url.intended');
+        }
+
+        return redirect()->intended(route(app(WorkspaceAccess::class)->landingRoute($request->user())));
     }
 
     public function logout(Request $request): RedirectResponse

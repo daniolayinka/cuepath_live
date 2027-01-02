@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\CustomerJourney;
 use App\Models\StudioState;
 use App\Models\User;
+use App\WorkspaceAccess;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
@@ -127,7 +128,7 @@ class CustomerAuthController extends Controller
     public function onboarding(Request $request): Response|RedirectResponse
     {
         if (! $request->user()->onboarding_required) {
-            return redirect()->route('studio');
+            return redirect()->route(app(WorkspaceAccess::class)->landingRoute($request->user()));
         }
 
         return Inertia::render('Auth', ['mode' => 'workspace']);
@@ -154,6 +155,6 @@ class CustomerAuthController extends Controller
         $request->user()->refresh();
         app(CustomerJourney::class)->record('onboarding_completed', $request->user(), request: $request);
 
-        return redirect()->route('studio');
+        return redirect()->route(app(WorkspaceAccess::class)->landingRoute($request->user()));
     }
 }

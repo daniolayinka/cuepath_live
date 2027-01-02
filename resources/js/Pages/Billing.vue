@@ -659,11 +659,11 @@ function checkout() {
                                 </li>
                                 <li>
                                     Local programme recording —
-                                    Where enabled, save the finished picture and sound to your
+                                    Save the finished picture and sound to your
                                     device.
                                 </li>
                                 <li>
-                                    Direct livestreaming — Where enabled, stream
+                                    Direct livestreaming — Stream
                                     your programme to YouTube (beta). Facebook streaming is coming soon.
                                 </li>
                             </ul>
