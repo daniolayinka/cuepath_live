@@ -203,7 +203,6 @@ class StudioController extends Controller
             $config['reference'] = $hasTitleSlide && $index === 0 ? ($data['artist'] ?? '') : '';
         }
         if (trim($data['kind'] === 'lower_third' ? $config['name'] : $config['body']) === '') {
-            $state->openOutputsForLive();
             throw ValidationException::withMessages(['content' => 'Add text before sending this item to Live.']);
         }
         $logo = LogoAsset::workspaceSelection($request->user());
@@ -216,6 +215,7 @@ class StudioController extends Controller
             }
             $state->snapshot = ['kind' => $data['kind'], ...$config];
             app(PreviewComposition::class)->apply($request, $state);
+            $state->openOutputsForLive();
             $state->revision++;
             $state->save();
 
@@ -251,9 +251,6 @@ class StudioController extends Controller
         $state->save();
     }
 
-            if ($data['enabled']) {
-                $state->openOutputsForLive();
-            }
     public function setLogoOverlay(Request $request): JsonResponse
     {
         app(WorkspaceAccess::class)->requireFeature($request->user(), 'branding');
@@ -266,6 +263,9 @@ class StudioController extends Controller
         $state = DB::transaction(function () use ($data, $request) {
             $state = StudioState::forUser(lock: true);
             $logo = isset($data['logo_id']) ? LogoAsset::where('user_id', $request->user()->workspaceId())->findOrFail($data['logo_id']) : null;
+            if ($data['enabled']) {
+                $state->openOutputsForLive();
+            }
             $state->logo_overlay = [...$data, 'url' => $logo?->url];
             $this->saveAppearance($state);
 
