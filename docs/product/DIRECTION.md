@@ -31,7 +31,7 @@ Use the short copy below on the homepage. Put Studio Live beneath the Studio car
 - Video and Audio Playback — Preview a video and play it on cue. Audio playback · Coming soon — Upload and play audio tracks from your Studio library.
 - Live transcription — Transcribe a meeting from your microphone or sound card, edit the wording and send captions on screen when they’re ready.
 - Live output link — Bring your entire live Studio output into OBS in real time through a single URL. Add it once as a Browser Source. Each time you send a cue live in CuePath, it appears in OBS.
-- Phone companion — Control slides from your phone, whether you’re in the room or across the ocean.
+- CuePath Remote — Control slides from your phone, whether you’re in the room or across the ocean.
 - Shared Workspace for team collaboration.
 
 **Studio Live.** Requires CuePath Studio. Connect a professional camera through a capture card or send a camera invite to a contributor on location. Check the picture and sound in Preview, then take the shot live with your graphics and captions in place.
@@ -90,6 +90,28 @@ Include native local programme recording and direct streaming to YouTube or Face
 ## Word to Slides and release status
 
 [Word to Slides](../features/studio/WORD-TO-SLIDES-HANDOVER.md) is implemented by Studio Development: native editable slides, two templates, source images and structured headings/lists, without PowerPoint download, permanent source retention or regeneration. On 17 December 2026 the user explicitly authorised reconciling, merging and pushing the Studio work to `version-1.1` for release preparation. Source reconciliation includes Studio handoff `fa6fd3d` at `version-1.1` checkpoint `f406fba`; final combined validation is pending. This authorisation does not establish final release acceptance, a `main` merge or production deployment. Real output, device, provider and sustained-session checks remain explicit gates. Release Integration records the final tested commit and remaining gaps.
+
+## CuePath Remote
+
+Use **CuePath Remote** as the customer-facing name for the experience previously called Phone Companion or Companion Mode. Use **Remote** where the CuePath brand is already visible. Apply the name to Studio entry points, the Remote header and browser title, pairing instructions, help, and references in the feature guide. Preserve existing links, QR codes and bookmarks on the `/companion` route. Keep Control, Library and Settings as the three primary tabs.
+
+The owner confirms that switching between Remote and Studio now preserves context. Treat this as completed and regression-check the selected group, item or slide and the return destination. Offer a contextual **Edit in Studio** action for advanced work wherever the current flow lacks one.
+
+| Delivery order | Operator task | Intended behaviour |
+| --- | --- | --- |
+| First | Introduce a speaker | Select a saved lower third, correct the name or role, preview, send and clear just that overlay. Saving a correction leaves the on-air version intact until sent. |
+| First | Use an asset received on the phone | Upload an image or finished PDF into a chosen group. Show upload and processing progress, failure and retry. Open the ready asset in Preview and allow explicit Send Live. |
+| First | Pause an announcement | Add Pause and Resume beside Stop for the active ticker. Show the confirmed playback state. Studio retains speed, direction, position and styling. |
+| Next | Correct words mid-event | Edit the selected lyric or excerpt and preview the correction before sending. Keep full song arrangement and imports in Studio. |
+| Next | Advance bilingual Scripture | Reuse the two prepared translations and their left/right order. Change the passage once for both columns. Show the operator when either translation lacks the passage before offering to send. |
+| Next | Check production from the room | Show the active camera, recording, streaming and connection states available from the controlling Studio session. Distinguish confirmed, stale and unavailable status. |
+| Later design evaluation | Switch shots or approve captions | Assess taking a prepared camera and approving a prepared caption on the phone. Document a recommendation before scheduling these controls. |
+
+Design evaluation: defer camera switching until a prepared source has fresh delivery evidence and an output-specific private shot preview. A future take should require an explicit Send to Live. Evaluate caption approval separately against a frozen text revision. An edit invalidates approval, and sending stays with Studio.
+
+Keep output identity visible for personal and paired sessions. Respect existing workspace permissions for uploads and edits independently of permission to control a paired output. Preserve paused controls on lost connection and re-read Live before enabling them again. Keep Word-to-Slides design, deck restructuring, slideshow arrangement, device setup, audio routing and destination configuration in Studio.
+
+Product Design owns one mobile interaction handoff. Studio Development owns implementation after that handoff. Verify the event-day flows on a phone-sized screen with a different cue already live, including failed upload, reconnect and paired-output cases. Record device and output coverage with the results.
 
 ## Decisions and verification
 
