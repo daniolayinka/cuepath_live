@@ -1,4 +1,5 @@
 <script setup>
+import OpenInCompanion from "./OpenInCompanion.vue";
 import { migrateBrowserKey } from "../lib/browser-storage";
 import {
     computed,
@@ -804,6 +805,7 @@ onBeforeUnmount(() => {
                 </div>
             </aside>
             <section class="content-panel panel">
+                <OpenInCompanion />
                 <header class="content-heading">
                     <div>
                         <p class="eyebrow">
